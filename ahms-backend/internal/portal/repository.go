@@ -24,7 +24,12 @@ type Repository interface {
 	FindPatientByID(id uuid.UUID) (*models.Patient, error)
 	FindAppointmentsByPatient(patientID uuid.UUID) ([]models.Appointment, error)
 	FindPrescriptionsByPatient(patientID uuid.UUID) ([]models.Prescription, error)
+	FindPrescriptionByIDForPatient(patientID, id uuid.UUID) (*models.Prescription, error)
 	FindBillsByPatient(patientID uuid.UUID) ([]models.Bill, error)
+	FindBillByIDForPatient(patientID, id uuid.UUID) (*models.Bill, error)
+	FindAdmissionsByPatient(patientID uuid.UUID) ([]models.Admission, error)
+	FindDietPlansByPatient(patientID uuid.UUID) ([]models.DietPlan, error)
+	FindDietPlanMenus(planIDs []uuid.UUID) ([]models.DietPlanMenu, error)
 	CreateAppointmentWithToken(appt *models.Appointment) error
 	FindRolePermissionsByName(name string) ([]string, error)
 }
@@ -70,18 +75,84 @@ func (r *repository) FindAppointmentsByPatient(patientID uuid.UUID) ([]models.Ap
 func (r *repository) FindPrescriptionsByPatient(patientID uuid.UUID) ([]models.Prescription, error) {
 	var list []models.Prescription
 	err := r.db.Joins("JOIN encounters ON encounters.id = prescriptions.encounter_id").
-		Preload("Doctor.User").Preload("Items").
+		Preload("Doctor.User", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
+		Preload("Doctor", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
+		Preload("Items").
 		Where("encounters.patient_id = ?", patientID).
 		Order("prescriptions.created_at desc").
 		Find(&list).Error
 	return list, err
 }
 
+func (r *repository) FindPrescriptionByIDForPatient(patientID, id uuid.UUID) (*models.Prescription, error) {
+	var p models.Prescription
+	err := r.db.Joins("JOIN encounters ON encounters.id = prescriptions.encounter_id").
+		Preload("Encounter.Patient").
+		Preload("Encounter.Department").
+		Preload("Encounter.Doctor", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
+		Preload("Encounter.Doctor.User", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
+		Preload("Doctor", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
+		Preload("Doctor.User", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
+		Preload("Items").
+		Where("prescriptions.id = ? AND encounters.patient_id = ?", id, patientID).
+		First(&p).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrNotFound
+	}
+	return &p, err
+}
+
 func (r *repository) FindBillsByPatient(patientID uuid.UUID) ([]models.Bill, error) {
 	var list []models.Bill
-	err := r.db.Preload("Items").Preload("Payments").
+	err := r.db.Preload("Items").Preload("Payments").Preload("BilledBy", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
 		Where("patient_id = ?", patientID).
 		Order("created_at desc").
+		Find(&list).Error
+	return list, err
+}
+
+func (r *repository) FindBillByIDForPatient(patientID, id uuid.UUID) (*models.Bill, error) {
+	var b models.Bill
+	err := r.db.Preload("Patient").Preload("Items").Preload("BilledBy", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).Preload("Payments").
+		Where("id = ? AND patient_id = ?", id, patientID).
+		First(&b).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrNotFound
+	}
+	return &b, err
+}
+
+// FindAdmissionsByPatient returns the patient's IPD stays with their current
+// bed/ward so the portal can label the diet chart.
+func (r *repository) FindAdmissionsByPatient(patientID uuid.UUID) ([]models.Admission, error) {
+	var list []models.Admission
+	err := r.db.Preload("Bed.Ward").
+		Where("patient_id = ?", patientID).
+		Order("admission_date desc").
+		Find(&list).Error
+	return list, err
+}
+
+// FindDietPlansByPatient returns all diet plans prescribed during the
+// patient's admissions, active ones first.
+func (r *repository) FindDietPlansByPatient(patientID uuid.UUID) ([]models.DietPlan, error) {
+	var list []models.DietPlan
+	err := r.db.Preload("OrderedByUser").
+		Where("patient_id = ?", patientID).
+		Order("is_active desc, start_date desc, created_at desc").
+		Find(&list).Error
+	return list, err
+}
+
+// FindDietPlanMenus returns the saved day-wise menu rows for the given plans.
+func (r *repository) FindDietPlanMenus(planIDs []uuid.UUID) ([]models.DietPlanMenu, error) {
+	if len(planIDs) == 0 {
+		return nil, nil
+	}
+	var list []models.DietPlanMenu
+	err := r.db.
+		Where("diet_plan_id IN ?", planIDs).
+		Order("day_no asc, group_sort asc, sort_order asc").
 		Find(&list).Error
 	return list, err
 }

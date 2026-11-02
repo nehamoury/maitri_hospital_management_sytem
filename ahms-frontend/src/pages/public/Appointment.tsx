@@ -101,10 +101,14 @@ export default function Appointment() {
     const params = new URLSearchParams(location.search)
     const deptParam = params.get('dept')
     const docParam = params.get('doc')
-    if (deptParam && docParam) {
+    if (deptParam) {
       setSelectedDept(deptParam)
-      setSelectedDocId(docParam)
-      setStep(2) // Jump to Date & time
+      if (docParam) {
+        setSelectedDocId(docParam)
+        setStep(2) // Jump to Date & time
+      } else {
+        setStep(1) // Jump to Doctor selection
+      }
     }
   }, [location])
 
@@ -140,7 +144,7 @@ export default function Appointment() {
   }, [doctors, selectedDept])
 
   const selectedDoctor = useMemo(() => {
-    return doctors.find(d => d.id === selectedDocId)
+    return doctors.find(d => d.id === selectedDocId || (d as any).slug === selectedDocId)
   }, [doctors, selectedDocId])
 
   // Fetch real-time slot availability whenever a doctor + date are chosen.

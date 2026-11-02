@@ -41,12 +41,71 @@ export interface MealOrder {
   diet_type: string
   pathya?: string
   apathya?: string
+  menu_text?: string
   special_instructions?: string
   patient_allergies?: string
   patient_chronic_diseases?: string
   cancelled_at?: string
   cancelled_by_name?: string
   cancellation_reason?: string
+}
+
+// ─── Food master (admin-managed groups and items) ───────────────────────────
+
+export interface DietFoodItem {
+  id: string
+  group_id: string
+  group_code?: string
+  group_name?: string
+  name: string
+  default_meals: string[]
+  portion?: string
+  sort_order: number
+  is_active: boolean
+}
+
+export interface DietFoodGroup {
+  id: string
+  code: string
+  name: string
+  description: string
+  sort_order: number
+  is_active: boolean
+  items: DietFoodItem[]
+}
+
+// ─── Day-wise prescribed menu ───────────────────────────────────────────────
+
+export interface DietPlanMenuItem {
+  id?: string
+  food_item_id?: string
+  text: string
+  sort_order?: number
+}
+
+export interface DietPlanMenuGroup {
+  group_id: string
+  group_code: string
+  group_name: string
+  items: DietPlanMenuItem[]
+}
+
+export interface DietPlanMenuMeal {
+  meal_type: 'BREAKFAST' | 'LUNCH' | 'DINNER' | 'SNACKS'
+  groups: DietPlanMenuGroup[]
+}
+
+export interface DietPlanMenuDay {
+  day_no: number
+  date: string
+  meals: DietPlanMenuMeal[]
+}
+
+export interface DietPlanMenu {
+  diet_plan_id: string
+  start_date: string
+  end_date: string
+  days: DietPlanMenuDay[]
 }
 
 export interface DietTemplate {

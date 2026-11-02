@@ -104,8 +104,7 @@ func (r *repository) syncEncounterPayment(tx *gorm.DB, encounterID uuid.UUID) er
 
 func (r *repository) FindBillByID(id uuid.UUID, scope *models.DataScope) (*models.Bill, error) {
 	var b models.Bill
-	query := r.db.Preload("Patient").Preload("Items").Preload("BilledBy").
-		Preload("Payments").
+	query := r.db.Preload("Patient").Preload("Items").Preload("BilledBy", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).Preload("Payments").
 		Where("bills.id = ?", id)
 	applyDoctorScope(query, scope)
 	err := query.First(&b).Error
@@ -117,8 +116,7 @@ func (r *repository) FindBillByID(id uuid.UUID, scope *models.DataScope) (*model
 
 func (r *repository) FindBillByNo(no string, scope *models.DataScope) (*models.Bill, error) {
 	var b models.Bill
-	query := r.db.Preload("Patient").Preload("Items").Preload("BilledBy").
-		Preload("Payments").
+	query := r.db.Preload("Patient").Preload("Items").Preload("BilledBy", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).Preload("Payments").
 		Where("bills.bill_no = ?", no)
 	applyDoctorScope(query, scope)
 	err := query.First(&b).Error
@@ -129,7 +127,7 @@ func (r *repository) FindBillByNo(no string, scope *models.DataScope) (*models.B
 }
 
 func (r *repository) ListBills(filter BillFilter, scope *models.DataScope) ([]models.Bill, error) {
-	query := r.db.Preload("Patient").Preload("Items").Preload("BilledBy").Where("bills.deleted_at IS NULL").Order("bills.created_at desc")
+	query := r.db.Preload("Patient").Preload("Items").Preload("BilledBy", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).Where("bills.deleted_at IS NULL").Order("bills.created_at desc")
 	applyDoctorScope(query, scope)
 	if filter.Status != "" {
 		query = query.Where("payment_status = ?", filter.Status)

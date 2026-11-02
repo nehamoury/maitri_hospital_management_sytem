@@ -47,25 +47,26 @@ type DietPlan struct {
 	AdmissionID uuid.UUID `gorm:"type:uuid;not null;index" json:"admission_id"`
 	PatientID   uuid.UUID `gorm:"type:uuid;not null;index" json:"patient_id"`
 
-	DietType           string    `gorm:"type:varchar(100);not null" json:"diet_type"` // e.g., "Laghu Ahar", "Peyadi"
-	Pathya             string    `gorm:"type:text" json:"pathya"`                    // Recommended foods/do's
-	Apathya            string    `gorm:"type:text" json:"apathya"`                   // Restricted foods/dont's
+	DietType            string    `gorm:"type:varchar(100);not null" json:"diet_type"` // e.g., "Laghu Ahar", "Peyadi"
+	Pathya              string    `gorm:"type:text" json:"pathya"`                     // Recommended foods/do's
+	Apathya             string    `gorm:"type:text" json:"apathya"`                    // Restricted foods/dont's
 	SpecialInstructions string    `gorm:"type:text" json:"special_instructions"`
-	StartDate          time.Time `gorm:"not null" json:"start_date"`
-	EndDate            time.Time `gorm:"not null" json:"end_date"`
-	IsActive           bool      `gorm:"default:true;index" json:"is_active"`
+	StartDate           time.Time `gorm:"not null" json:"start_date"`
+	EndDate             time.Time `gorm:"not null" json:"end_date"`
+	IsActive            bool      `gorm:"default:true;index" json:"is_active"`
 
 	OrderedByUserID uuid.UUID `gorm:"type:uuid;not null" json:"ordered_by_user_id"`
 	OrderedByUser   User      `gorm:"foreignKey:OrderedByUserID" json:"ordered_by_user,omitempty"`
 
 	// Cancel audit — plans are never hard-deleted; history is preserved via
 	// is_active=false plus these fields.
-	CancelledByUserID *uuid.UUID `gorm:"type:uuid;index" json:"cancelled_by_user_id,omitempty"`
-	CancelledByUser   *User      `gorm:"foreignKey:CancelledByUserID" json:"cancelled_by_user,omitempty"`
-	CancelledAt       *time.Time `json:"cancelled_at,omitempty"`
-	CancellationReason string    `gorm:"type:text" json:"cancellation_reason,omitempty"`
+	CancelledByUserID  *uuid.UUID `gorm:"type:uuid;index" json:"cancelled_by_user_id,omitempty"`
+	CancelledByUser    *User      `gorm:"foreignKey:CancelledByUserID" json:"cancelled_by_user,omitempty"`
+	CancelledAt        *time.Time `json:"cancelled_at,omitempty"`
+	CancellationReason string     `gorm:"type:text" json:"cancellation_reason,omitempty"`
 
-	MealOrders []MealOrder `gorm:"foreignKey:DietPlanID" json:"meal_orders,omitempty"`
+	MealOrders []MealOrder    `gorm:"foreignKey:DietPlanID" json:"meal_orders,omitempty"`
+	Menus      []DietPlanMenu `gorm:"foreignKey:DietPlanID" json:"menus,omitempty"`
 }
 
 func (DietPlan) TableName() string { return "diet_plans" }
@@ -91,6 +92,11 @@ type MealOrder struct {
 	// manual meal order carries the notes given at creation time.
 	SpecialInstructions string `gorm:"type:text" json:"special_instructions,omitempty"`
 
+	// MenuText is a snapshot of the day-wise menu resolved when this meal
+	// order was created, e.g. "A · Main Meal: Dal, Chawal\nB · Drinks: Dudh".
+	// Editing the diet plan later never rewrites an existing meal's menu.
+	MenuText string `gorm:"type:text" json:"menu_text,omitempty"`
+
 	PreparedAt *time.Time `json:"prepared_at,omitempty"`
 	PreparedBy *uuid.UUID `gorm:"type:uuid;index" json:"prepared_by,omitempty"`
 
@@ -102,9 +108,9 @@ type MealOrder struct {
 
 	// Cancel audit — terminal lifecycle for PENDING meals. Cancellation is a
 	// soft operation; rows are never deleted.
-	CancelledByUserID   *uuid.UUID `gorm:"type:uuid;index" json:"cancelled_by_user_id,omitempty"`
-	CancelledAt         *time.Time `json:"cancelled_at,omitempty"`
-	CancellationReason  string     `gorm:"type:text" json:"cancellation_reason,omitempty"`
+	CancelledByUserID  *uuid.UUID `gorm:"type:uuid;index" json:"cancelled_by_user_id,omitempty"`
+	CancelledAt        *time.Time `json:"cancelled_at,omitempty"`
+	CancellationReason string     `gorm:"type:text" json:"cancellation_reason,omitempty"`
 
 	Remarks string `gorm:"type:text" json:"remarks,omitempty"`
 }

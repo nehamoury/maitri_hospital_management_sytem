@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
-import { api, errorMessage } from '../../lib/api'
+import { api, errorMessage, downloadBillPdf } from '../../lib/api'
 import { Can } from '../../lib/can'
 import { hospitalInfo } from '../../design-system/tokens'
 import { Card, CardHeader, Badge, Table, EmptyState, Spinner, PageHeader, Button, Input, Select, Field } from '../../components/ui'
-import { Receipt, Trash2, Printer, AlertTriangle } from 'lucide-react'
+import { Receipt, Trash2, Printer, AlertTriangle, Download } from 'lucide-react'
 import { cn } from '../../lib/utils'
 
 interface Bill {
@@ -53,6 +53,8 @@ const statusColor = (s: string) => {
       return 'amber'
     case 'UNPAID':
       return 'red'
+    case 'REFUNDED':
+      return 'slate'
     default:
       return 'slate'
   }
@@ -438,6 +440,11 @@ export default function Billing() {
                 <Button variant="secondary" className="flex-1" onClick={() => printReceipt(expanded)}>
                   <Printer className="h-4.5 w-4.5 mr-1.5" /> Print Invoice Receipt
                 </Button>
+                <Can permission="bill.print">
+                  <Button variant="secondary" className="flex-1" onClick={() => downloadBillPdf(expanded.id, expanded.bill_no).catch(() => {})}>
+                    <Download className="h-4.5 w-4.5 mr-1.5" /> Download PDF
+                  </Button>
+                </Can>
               </div>
 
               <div className="rounded-xl border border-border p-4">

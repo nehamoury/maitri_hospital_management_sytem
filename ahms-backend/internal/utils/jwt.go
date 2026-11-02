@@ -14,12 +14,14 @@ var ErrInvalidToken = errors.New("invalid or expired token")
 
 // Claims is the JWT payload AHMS issues. RoleName is embedded directly
 // (rather than requiring a DB lookup on every request) so middleware can
-// authorize requests using only the token.
+// authorize requests using only the token. MustChangePassword lets
+// RequireAuth lock out accounts still using an admin-issued password.
 type Claims struct {
-	UserID    uuid.UUID `json:"user_id"`
-	Email     string    `json:"email"`
-	RoleName  string    `json:"role_name"`
-	TokenType string    `json:"token_type"` // "access" or "refresh"
+	UserID             uuid.UUID `json:"user_id"`
+	Email              string    `json:"email"`
+	RoleName           string    `json:"role_name"`
+	MustChangePassword bool      `json:"must_change_password,omitempty"`
+	TokenType          string    `json:"token_type"` // "access" or "refresh"
 	jwt.RegisteredClaims
 }
 
@@ -44,23 +46,24 @@ func NewJWTManager(secret string, accessTTL, refreshTTL time.Duration) *JWTManag
 
 // GenerateAccessToken creates a short-lived token used to authorize API
 // requests.
-func (m *JWTManager) GenerateAccessToken(userID uuid.UUID, email, roleName string) (string, error) {
-	return m.generate(userID, email, roleName, "access", m.accessTTL)
+func (m *JWTManager) GenerateAccessToken(userID uuid.UUID, email, roleName string, mustChangePassword bool) (string, error) {
+	return m.generate(userID, email, roleName, mustChangePassword, "access", m.accessTTL)
 }
 
 // GenerateRefreshToken creates a long-lived token used only to obtain a
 // new access token.
-func (m *JWTManager) GenerateRefreshToken(userID uuid.UUID, email, roleName string) (string, error) {
-	return m.generate(userID, email, roleName, "refresh", m.refreshTTL)
+func (m *JWTManager) GenerateRefreshToken(userID uuid.UUID, email, roleName string, mustChangePassword bool) (string, error) {
+	return m.generate(userID, email, roleName, mustChangePassword, "refresh", m.refreshTTL)
 }
 
-func (m *JWTManager) generate(userID uuid.UUID, email, roleName, tokenType string, ttl time.Duration) (string, error) {
+func (m *JWTManager) generate(userID uuid.UUID, email, roleName string, mustChangePassword bool, tokenType string, ttl time.Duration) (string, error) {
 	now := time.Now()
 	claims := Claims{
-		UserID:    userID,
-		Email:     email,
-		RoleName:  roleName,
-		TokenType: tokenType,
+		UserID:             userID,
+		Email:              email,
+		RoleName:           roleName,
+		MustChangePassword: mustChangePassword,
+		TokenType:          tokenType,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Issuer:    m.issuer,
 			Subject:   userID.String(),

@@ -4,7 +4,7 @@ export function Button({
   className = '',
   variant = 'primary',
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'danger' | 'ghost' }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'danger' | 'ghost' | 'outline' }) {
   const base =
     'inline-flex items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-teal-500'
   const styles: Record<string, string> = {
@@ -12,6 +12,7 @@ export function Button({
     secondary: 'bg-card text-foreground border border-border hover:border-border hover:bg-muted/30 shadow-sm hover:shadow hover:-translate-y-0.5',
     danger: 'bg-gradient-to-r from-red-600 to-red-500 text-white shadow-sm hover:shadow-md hover:shadow-red-900/20 hover:-translate-y-0.5 border border-transparent',
     ghost: 'text-muted-foreground hover:bg-muted',
+    outline: 'bg-transparent text-teal-700 dark:text-teal-400 border border-teal-600/30 hover:bg-teal-50 dark:hover:bg-teal-950/40 shadow-sm',
   }
   return <button className={`${base} ${styles[variant]} ${className}`} {...props} />
 }

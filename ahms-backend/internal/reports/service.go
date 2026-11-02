@@ -13,6 +13,9 @@ type Service interface {
 	Revenue(f Filters) (*RevenueReport, error)
 	PharmacyDispensing(f Filters) (*PharmacyDispensingReport, error)
 	PharmacyStock(expiryDays int) (*PharmacyStockReport, error)
+	PurchaseRegister(f Filters) (*PurchaseRegisterReport, error)
+	SalesRegister(f Filters) (*SalesRegisterReport, error)
+	StockValuation() (*StockValuationReport, error)
 	Doctors(f Filters) (*DoctorReport, error)
 	Patients(f Filters) (*PatientReport, error)
 	Panchakarma(f Filters) (*PanchakarmaReport, error)
@@ -435,6 +438,24 @@ func (s *service) Table(reportType string, f Filters) (*ReportTable, error) {
 		return &r.Table, nil
 	case "pharmacy-stock":
 		r, err := s.PharmacyStock(f.ExpiryDays)
+		if err != nil {
+			return nil, err
+		}
+		return &r.Table, nil
+	case "pharmacy-purchase":
+		r, err := s.PurchaseRegister(f)
+		if err != nil {
+			return nil, err
+		}
+		return &r.Table, nil
+	case "pharmacy-sales":
+		r, err := s.SalesRegister(f)
+		if err != nil {
+			return nil, err
+		}
+		return &r.Table, nil
+	case "pharmacy-valuation":
+		r, err := s.StockValuation()
 		if err != nil {
 			return nil, err
 		}

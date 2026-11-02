@@ -45,6 +45,10 @@ func serverErr(c *gin.Context, msg string, err error) {
 		utils.Fail(c, http.StatusConflict, "invalid state transition for this record")
 		return
 	}
+	if errors.Is(err, ErrInvalidInput) {
+		utils.Fail(c, http.StatusBadRequest, "invalid clinical observation timestamp")
+		return
+	}
 	utils.Fail(c, http.StatusInternalServerError, msg)
 }
 
@@ -149,15 +153,21 @@ func toAdmissionItem(a *models.Admission) AdmissionItemResponse {
 }
 
 func toNoteResponse(n *models.ProgressNote) NoteResponse {
-	return NoteResponse{
+	resp := NoteResponse{
 		ID:         n.ID.String(),
 		NoteType:   n.NoteType,
 		Notes:      n.Notes,
 		Shift:      n.Shift,
+		Treatment:  n.Treatment,
+		Advice:     n.Advice,
 		Vitals:     n.Vitals,
 		RecordedBy: n.RecordedBy.FullName,
 		CreatedAt:  fmtTime(n.CreatedAt),
 	}
+	if n.RecordedAt != nil {
+		resp.RecordedAt = fmtTime(*n.RecordedAt)
+	}
+	return resp
 }
 
 func toOrderResponse(o *models.AdmissionOrder) OrderResponse {
@@ -208,6 +218,7 @@ func toDischargeResponse(d *models.DischargeSummary) *DischargeResponse {
 	}
 	return &DischargeResponse{
 		DischargeType:        d.DischargeType,
+		DischargeTime:        d.DischargeTime,
 		FinalDiagnosis:       d.FinalDiagnosis,
 		TreatmentGiven:       d.TreatmentGiven,
 		ProceduresDone:       d.ProceduresDone,

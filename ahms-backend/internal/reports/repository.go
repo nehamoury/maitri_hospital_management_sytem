@@ -46,6 +46,11 @@ type Repository interface {
 	DispensingItems(f Filters) ([]DispenseRow, int64, int64, error)
 	StockSnapshot(expiryDays int) ([]StockRow, error)
 
+	// Batch-aware pharmacy reports (Phase 5).
+	PurchaseRegister(f Filters) ([]PurchaseRegisterRow, error)
+	SalesRegister(f Filters) ([]SalesRegisterRow, error)
+	StockValuation() ([]ValuationRow, error)
+
 	DoctorActivity(f Filters) ([]DoctorReportRow, error)
 
 	GenderBreakdown(f Filters) ([]LabelCount, error)
@@ -294,7 +299,6 @@ func (r *repository) BillingTotals(f Filters) (RevenueRow, error) {
 	return row, err
 }
 
-
 func (r *repository) RevenueByDay(f Filters) ([]RevenueRow, error) {
 	start, end := dayRange(f)
 	var rows []RevenueRow
@@ -458,8 +462,6 @@ func (r *repository) DoctorActivity(f Filters) ([]DoctorReportRow, error) {
 	}
 	return out, rows.Err()
 }
-
-
 
 func (r *repository) GenderBreakdown(f Filters) ([]LabelCount, error) {
 	start, end := dayRange(f)

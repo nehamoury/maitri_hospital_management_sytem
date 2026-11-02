@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
+import { useSearchParams, Link, useNavigate } from 'react-router-dom'
 import { api, errorMessage } from '../../lib/api'
 import { Can } from '../../lib/can'
 import { Card, CardHeader, Badge, Table, EmptyState, Spinner, PageHeader, Button, Input, Select, Field } from '../../components/ui'
-import { Search, Trash2, Edit, Eye, X } from 'lucide-react'
+import { Search, Trash2, Eye, X, Pencil, UserPlus, Phone } from 'lucide-react'
 
 interface Doctor {
   id: string
@@ -13,6 +14,8 @@ interface Doctor {
   department_name: string
   specialization: string
   qualification: string
+  designation?: string
+  registration_no?: string
   experience_years: number
   consultation_fee: number
   image_url: string
@@ -25,6 +28,7 @@ interface Department {
 }
 
 export default function Doctors() {
+  const navigate = useNavigate()
   const [doctors, setDoctors] = useState<Doctor[] | null>(null)
   const [departments, setDepartments] = useState<Department[]>([])
   const [error, setError] = useState('')
@@ -35,6 +39,16 @@ export default function Doctors() {
   const [uploading, setUploading] = useState(false)
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(1)
+
+  const [searchParams] = useSearchParams()
+
+  useEffect(() => {
+    if (searchParams.get('action') === 'add') {
+      setShowForm(true)
+      setEditingId(null)
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    }
+  }, [searchParams])
 
   useEffect(() => {
     setPage(1)
@@ -65,6 +79,8 @@ export default function Doctors() {
     department_id: '',
     specialization: '',
     qualification: '',
+    designation: '',
+    registration_no: '',
     experience_years: '',
     consultation_fee: '',
     image_url: '',
@@ -83,14 +99,33 @@ export default function Doctors() {
     api.get<{ data: Department[] }>('/departments').then((res) => setDepartments(res.data.data)).catch(() => {})
   }, [])
 
-  const filteredDoctors = (doctors || []).filter((d) => {
+  const getDoctorPriority = (d: Doctor): number => {
+    const des = (d.designation || '').toLowerCase()
+    if (des.includes('principal') || des.includes('superintendent') || des.includes('ms')) return 1
+    if (des.includes('specialist') || des.includes('professor') || des.includes('h.o.d') || des.includes('hod')) return 2
+    if (des.includes('d.m.s') || des.includes('reader')) return 3
+    if (des.includes('mo') || des.includes('medical officer')) return 4
+    return 5
+  }
+
+  const sortedDoctors = [...(doctors || [])].sort((a, b) => {
+    const pA = getDoctorPriority(a)
+    const pB = getDoctorPriority(b)
+    if (pA !== pB) return pA - pB
+    return (a.full_name || '').localeCompare(b.full_name || '')
+  })
+
+  const filteredDoctors = sortedDoctors.filter((d) => {
     const term = query.toLowerCase()
     return (
       d.full_name.toLowerCase().includes(term) ||
       d.email.toLowerCase().includes(term) ||
       d.mobile.toLowerCase().includes(term) ||
       d.department_name.toLowerCase().includes(term) ||
-      d.specialization.toLowerCase().includes(term)
+      d.specialization.toLowerCase().includes(term) ||
+      (d.designation && d.designation.toLowerCase().includes(term)) ||
+      (d.registration_no && d.registration_no.toLowerCase().includes(term)) ||
+      (d.qualification && d.qualification.toLowerCase().includes(term))
     )
   })
 
@@ -106,6 +141,8 @@ export default function Doctors() {
           department_id: form.department_id,
           specialization: form.specialization,
           qualification: form.qualification,
+          designation: form.designation,
+          registration_no: form.registration_no,
           experience_years: Number(form.experience_years) || 0,
           consultation_fee: Number(form.consultation_fee) || 0,
           image_url: form.image_url,
@@ -120,7 +157,7 @@ export default function Doctors() {
       }
       setShowForm(false)
       setEditingId(null)
-      setForm({ full_name: '', email: '', mobile: '', password: '', department_id: '', specialization: '', qualification: '', experience_years: '', consultation_fee: '', image_url: '', is_active: true })
+      setForm({ full_name: '', email: '', mobile: '', password: '', department_id: '', specialization: '', qualification: '', designation: '', registration_no: '', experience_years: '', consultation_fee: '', image_url: '', is_active: true })
       load()
     } catch (err) {
       setError(errorMessage(err, 'Failed to save doctor details'))
@@ -139,6 +176,8 @@ export default function Doctors() {
       department_id: d.department_id,
       specialization: d.specialization,
       qualification: d.qualification,
+      designation: d.designation || '',
+      registration_no: d.registration_no || '',
       experience_years: String(d.experience_years),
       consultation_fee: String(d.consultation_fee),
       image_url: d.image_url || '',
@@ -164,21 +203,15 @@ export default function Doctors() {
     <div className="space-y-6">
       <PageHeader
         title="Doctors Master"
-        subtitle="Manage hospital practitioners, specializations, login credentials, and fees."
+        subtitle="Manage hospital practitioners, designations, registrations, specializations, login credentials, and fees."
         action={
           <Can permission="doctor.create">
-            <Button 
-              onClick={() => {
-                if (showForm) {
-                  setEditingId(null)
-                  setForm({ full_name: '', email: '', mobile: '', password: '', department_id: '', specialization: '', qualification: '', experience_years: '', consultation_fee: '', image_url: '', is_active: true })
-                }
-                setShowForm((v) => !v)
-                setViewingDoc(null)
-              }}
-            >
-              {showForm ? 'Close Editor' : '+ Add Doctor'}
-            </Button>
+            <Link to="/admin/doctors/new">
+              <Button className="font-semibold shadow-xs">
+                <UserPlus className="h-4 w-4 mr-1.5" />
+                + Add Doctor
+              </Button>
+            </Link>
           </Can>
         }
       />
@@ -225,6 +258,18 @@ export default function Doctors() {
                 <p className="font-semibold text-foreground mt-0.5">{viewingDoc.full_name}</p>
               </div>
               <div>
+                <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Designation</p>
+                <p className="font-semibold text-foreground mt-0.5">{viewingDoc.designation || 'Specialist'}</p>
+              </div>
+              <div>
+                <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Registration Number</p>
+                <p className="font-mono font-semibold text-primary mt-0.5">{viewingDoc.registration_no || '—'}</p>
+              </div>
+              <div>
+                <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Department</p>
+                <p className="font-semibold text-foreground mt-0.5">{viewingDoc.department_name}</p>
+              </div>
+              <div>
                 <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Specialization</p>
                 <p className="font-semibold text-foreground mt-0.5">{viewingDoc.specialization}</p>
               </div>
@@ -237,12 +282,8 @@ export default function Doctors() {
                 <p className="font-semibold text-foreground mt-0.5">{viewingDoc.experience_years} Years</p>
               </div>
               <div>
-                <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Department</p>
-                <p className="font-semibold text-foreground mt-0.5">{viewingDoc.department_name}</p>
-              </div>
-              <div>
                 <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Consultation Fee</p>
-                <p className="font-semibold text-foreground mt-0.5 font-mono">₹{viewingDoc.consultation_fee.toFixed(2)}</p>
+                <p className="font-semibold text-foreground mt-0.5">₹{viewingDoc.consultation_fee.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
               </div>
               <div>
                 <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Mobile Number</p>
@@ -287,11 +328,17 @@ export default function Doctors() {
                 ))}
               </Select>
             </Field>
+            <Field label="Designation" hint="e.g. Principal/MS, Specialist, MO, DMS">
+              <Input value={form.designation} onChange={(e) => setForm({ ...form, designation: e.target.value })} placeholder="Principal/MS, Specialist, MO..." />
+            </Field>
+            <Field label="Registration No." hint="State Ayurvedic Council Reg. No.">
+              <Input value={form.registration_no} onChange={(e) => setForm({ ...form, registration_no: e.target.value })} placeholder="CG05030AYURVEDA" />
+            </Field>
             <Field label="Specialization *">
-              <Input value={form.specialization} onChange={(e) => setForm({ ...form, specialization: e.target.value })} required />
+              <Input value={form.specialization} onChange={(e) => setForm({ ...form, specialization: e.target.value })} required placeholder="Kayachikitsa, Shalya Tantra..." />
             </Field>
             <Field label="Qualification">
-              <Input value={form.qualification} onChange={(e) => setForm({ ...form, qualification: e.target.value })} placeholder="BAMS, MD (Kayachikitsa)" />
+              <Input value={form.qualification} onChange={(e) => setForm({ ...form, qualification: e.target.value })} placeholder="B.A.M.S., M.D., M.S., Ph.D." />
             </Field>
             <Field label="Experience (Years)">
               <Input type="number" min={0} value={form.experience_years} onChange={(e) => setForm({ ...form, experience_years: e.target.value })} />
@@ -378,7 +425,7 @@ export default function Doctors() {
               <Search className="h-4 w-4" />
             </span>
             <Input
-              placeholder="Search doctors by name, email, mobile, department, specialization..."
+              placeholder="Search doctors by name, designation, reg no, department, specialization, mobile..."
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               className="pl-9 pr-8"
@@ -399,52 +446,115 @@ export default function Doctors() {
           <EmptyState message="No doctors found matching queries" />
         ) : (
           <>
-            <Table headers={['Doctor Profile', 'Department', 'Specialization', 'Qualification', 'Exp', 'Consult Fee', 'Status', '']}>
+            <Table headers={['Doctor Profile', 'Contact Number', 'Designation / Reg No', 'Department', 'Specialization', 'Qualification', 'Status', 'Actions']}>
               {filteredDoctors.slice((page - 1) * 10, page * 10).map((d) => (
-                <tr key={d.id} className="hover:bg-muted/30 transition-colors">
+                <tr
+                  key={d.id}
+                  onClick={() => navigate(`/admin/doctors/${d.id}`)}
+                  className="hover:bg-muted/40 transition-colors cursor-pointer group"
+                >
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-3">
-                      {d.image_url ? (
-                        <img
-                          src={d.image_url}
-                          alt={d.full_name}
-                          className="h-10 w-10 rounded-full object-cover border border-border shrink-0"
-                          onError={(e) => {
-                            e.currentTarget.style.display = 'none';
-                          }}
-                        />
-                      ) : (
-                        <div className="h-10 w-10 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-sm border border-primary/20 shrink-0">
-                          {d.full_name.split(" ").filter(Boolean).map(n => n[0]).join("").toUpperCase() || 'DR'}
-                        </div>
-                      )}
+                      <Link
+                        to={`/admin/doctors/${d.id}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className="shrink-0 group-hover:opacity-85 transition-opacity"
+                        title="View Doctor Profile"
+                      >
+                        {d.image_url ? (
+                          <img
+                            src={d.image_url}
+                            alt={d.full_name}
+                            className="h-10 w-10 rounded-full object-cover border border-border shrink-0 shadow-2xs"
+                            onError={(e) => {
+                              e.currentTarget.style.display = 'none';
+                            }}
+                          />
+                        ) : (
+                          <div className="h-10 w-10 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-sm border border-primary/20 shrink-0 shadow-2xs">
+                            {d.full_name.split(" ").filter(Boolean).map(n => n[0]).join("").toUpperCase() || 'DR'}
+                          </div>
+                        )}
+                      </Link>
                       <div>
-                        <div className="font-semibold text-foreground">{d.full_name}</div>
+                        <Link
+                          to={`/admin/doctors/${d.id}`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="font-bold text-foreground hover:text-primary hover:underline transition-colors block text-sm"
+                        >
+                          {d.full_name}
+                        </Link>
                         <p className="text-[11px] text-muted-foreground font-normal">{d.email}</p>
                       </div>
                     </div>
                   </td>
-                  <td className="px-4 py-3 text-muted-foreground text-xs">{d.department_name}</td>
+                  <td className="px-4 py-3 whitespace-nowrap">
+                    {d.mobile ? (
+                      <a
+                        href={`tel:${d.mobile}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className="inline-flex items-center gap-1.5 text-xs font-bold text-foreground hover:text-primary transition-colors font-mono py-1 px-2.5 rounded-lg bg-slate-100/80 hover:bg-slate-200/80 dark:bg-slate-800/60 dark:hover:bg-slate-700/60 border border-slate-200/60 dark:border-slate-700/50"
+                        title="Call doctor"
+                      >
+                        <Phone className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                        <span>{d.mobile}</span>
+                      </a>
+                    ) : (
+                      <span className="text-xs text-muted-foreground font-mono">—</span>
+                    )}
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="font-semibold text-foreground text-xs">{d.designation || 'Specialist'}</div>
+                    {d.registration_no ? (
+                      <span className="inline-block mt-0.5 px-1.5 py-0.5 text-[10px] font-mono font-medium bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 rounded border border-emerald-200/50">
+                        {d.registration_no}
+                      </span>
+                    ) : (
+                      <span className="text-[10px] text-muted-foreground">—</span>
+                    )}
+                  </td>
+                  <td className="px-4 py-3 text-muted-foreground text-xs font-medium">{d.department_name}</td>
                   <td className="px-4 py-3 text-muted-foreground text-xs">{d.specialization}</td>
-                  <td className="px-4 py-3 text-muted-foreground text-xs font-semibold">{d.qualification}</td>
-                  <td className="px-4 py-3 text-muted-foreground text-xs font-mono">{d.experience_years}y</td>
-                  <td className="px-4 py-3 text-foreground font-mono font-bold text-xs">₹{d.consultation_fee.toFixed(2)}</td>
+                  <td className="px-4 py-3 text-foreground text-xs font-semibold">{d.qualification || '—'}</td>
                   <td className="px-4 py-3">
                     <Badge color={d.is_active ? 'green' : 'red'}>{d.is_active ? 'ACTIVE' : 'INACTIVE'}</Badge>
                   </td>
-                  <td className="px-4 py-3 text-right">
-                    <div className="flex gap-2 justify-end">
-                      <button onClick={() => setViewingDoc(d)} className="text-xs font-bold text-primary hover:underline cursor-pointer" title="View details">
-                        <Eye className="h-4.5 w-4.5" />
-                      </button>
+                  <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+                    <div className="flex items-center gap-1.5 justify-end">
+                      <Link
+                        to={`/admin/doctors/${d.id}`}
+                        title="View Doctor Details"
+                        aria-label="View Details"
+                        className="w-8 h-8 rounded-lg bg-blue-100/90 hover:bg-blue-200 text-blue-600 dark:bg-blue-950/60 dark:hover:bg-blue-900/60 dark:text-blue-400 flex items-center justify-center transition-colors cursor-pointer border border-blue-200/70 dark:border-blue-800/50 shadow-xs active:scale-95"
+                      >
+                        <Eye className="h-4 w-4" />
+                      </Link>
                       <Can permission="doctor.update">
-                        <button onClick={() => startEdit(d)} className="text-xs font-bold text-primary hover:underline cursor-pointer" title="Edit doctor">
-                          <Edit className="h-4.5 w-4.5" />
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            startEdit(d)
+                          }}
+                          title="Edit Doctor"
+                          aria-label="Edit"
+                          className="w-8 h-8 rounded-lg bg-emerald-100/90 hover:bg-emerald-200 text-emerald-600 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 dark:text-emerald-400 flex items-center justify-center transition-colors cursor-pointer border border-emerald-200/70 dark:border-emerald-800/50 shadow-xs active:scale-95"
+                        >
+                          <Pencil className="h-4 w-4" />
                         </button>
                       </Can>
                       <Can permission="doctor.delete">
-                        <button onClick={() => remove(d.id)} className="text-xs font-bold text-destructive hover:underline cursor-pointer" title="Delete doctor">
-                          <Trash2 className="h-4.5 w-4.5" />
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            remove(d.id)
+                          }}
+                          title="Delete Doctor"
+                          aria-label="Delete"
+                          className="w-8 h-8 rounded-lg bg-rose-100/90 hover:bg-rose-200 text-rose-500 dark:bg-rose-950/60 dark:hover:bg-rose-900/60 dark:text-rose-400 flex items-center justify-center transition-colors cursor-pointer border border-rose-200/70 dark:border-rose-800/50 shadow-xs active:scale-95"
+                        >
+                          <Trash2 className="h-4 w-4" />
                         </button>
                       </Can>
                     </div>

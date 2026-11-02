@@ -1,6 +1,7 @@
 import { motion } from 'framer-motion'
 import type { ReactNode } from 'react'
 import { fadeUp, staggerContainer, viewportOpts } from './animations'
+import { cn } from '../lib/utils'
 
 // ─── Section Container ────────────────────────────────────────────────────────
 interface SectionProps {
@@ -20,7 +21,7 @@ const bgStyles: Record<string, string> = {
 
 export function Section({ children, className = '', id, bg = 'transparent' }: SectionProps) {
   return (
-    <section id={id} className={`py-16 md:py-24 lg:py-[120px] ${bgStyles[bg]} ${className}`}>
+    <section id={id} className={cn('py-12 md:py-16 lg:py-20', bgStyles[bg], className)}>
       <div className="mx-auto max-w-[96%] px-4 sm:px-6 lg:px-12">
         {children}
       </div>

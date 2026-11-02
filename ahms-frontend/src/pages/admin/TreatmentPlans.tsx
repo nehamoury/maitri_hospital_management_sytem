@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { api, errorMessage } from '../../lib/api'
+import { api, errorMessage, openDocPrint } from '../../lib/api'
+import { Printer } from 'lucide-react'
 import { Can } from '../../lib/can'
 import { Card, CardHeader, Badge, Table, EmptyState, Spinner, PageHeader, Button, Select, Input, Field } from '../../components/ui'
 
@@ -493,9 +494,14 @@ export default function TreatmentPlans() {
                     <span className="font-medium text-slate-700">{selected.patient_name}</span> ({selected.patient_uh_id}) · Prescribed by <span className="font-medium">{selected.doctor_name}</span>
                   </p>
                 </div>
-                <button onClick={() => setSelected(null)} className="rounded-full bg-slate-100 p-2 text-slate-500 hover:bg-slate-200 transition-colors">
-                  ✕
-                </button>
+                <div className="flex items-center gap-2">
+                  <Button variant="secondary" className="text-xs" onClick={() => openDocPrint(`/treatment-plans/${selected.id}/print`).catch(() => {})}>
+                    <Printer size={13} className="mr-1" /> Print
+                  </Button>
+                  <button onClick={() => setSelected(null)} className="rounded-full bg-slate-100 p-2 text-slate-500 hover:bg-slate-200 transition-colors">
+                    ✕
+                  </button>
+                </div>
               </div>
 
               {/* Progress Bar */}

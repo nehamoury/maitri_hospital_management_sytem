@@ -18,6 +18,10 @@ var ErrNotFound = errors.New("appointment not found")
 // non-cancelled appointment for the same doctor on the same day.
 var ErrSlotAlreadyBooked = errors.New("appointment slot already booked")
 
+// ErrTokenLimitReached is returned when a doctor already has 30 tokens
+// (appointments + encounters combined) on the requested day.
+var ErrTokenLimitReached = errors.New("daily token limit reached (30) for this doctor")
+
 // Repository is the data-access layer for appointments.
 type Repository interface {
 	CreateWithToken(appt *models.Appointment) error
@@ -100,6 +104,24 @@ func (r *repository) CreateWithToken(appt *models.Appointment) error {
 			Row()
 		if err := row.Scan(&maxToken); err != nil {
 			return err
+		}
+
+		// Single source of truth: appointments and encounters share one
+		// token counter per doctor per day.
+		var encMax int
+		encRow := tx.Raw(
+			"SELECT COALESCE(MAX(token_number), 0) FROM encounters WHERE doctor_id = ? AND visit_date >= ? AND visit_date < ?",
+			appt.DoctorID, dayStart, dayEnd).Row()
+		if err := encRow.Scan(&encMax); err != nil {
+			return err
+		}
+		if encMax > maxToken {
+			maxToken = encMax
+		}
+
+		// Hospital daily token cap: 30 per doctor per day.
+		if maxToken >= 30 {
+			return ErrTokenLimitReached
 		}
 
 		appt.TokenNumber = maxToken + 1

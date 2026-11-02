@@ -15,6 +15,8 @@ type Doctor struct {
 
 	Specialization  string  `gorm:"type:varchar(150);not null" json:"specialization"`
 	Qualification   string  `gorm:"type:varchar(150)" json:"qualification"`
+	Designation     string  `gorm:"type:varchar(150)" json:"designation"`
+	RegistrationNo  string  `gorm:"type:varchar(100)" json:"registration_no"`
 	ExperienceYears int     `gorm:"default:0" json:"experience_years"`
 	ConsultationFee float64 `gorm:"type:decimal(10,2);default:0" json:"consultation_fee"`
 	ImageUrl        string  `gorm:"type:varchar(500)" json:"image_url"`

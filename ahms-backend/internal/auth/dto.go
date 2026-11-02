@@ -28,12 +28,13 @@ type ChangePasswordRequest struct {
 // UserResponse is the safe, public-facing shape of a user returned by
 // auth endpoints (never includes the password hash).
 type UserResponse struct {
-	ID          string   `json:"id"`
-	FullName    string   `json:"full_name"`
-	Email       string   `json:"email"`
-	Mobile      string   `json:"mobile"`
-	RoleName    string   `json:"role_name"`
-	Permissions []string `json:"permissions"`
+	ID                 string   `json:"id"`
+	FullName           string   `json:"full_name"`
+	Email              string   `json:"email"`
+	Mobile             string   `json:"mobile"`
+	RoleName           string   `json:"role_name"`
+	MustChangePassword bool     `json:"must_change_password"`
+	Permissions        []string `json:"permissions"`
 }
 
 // LoginResponse is returned on successful login/refresh.

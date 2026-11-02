@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Calendar, FileText, IndianRupee, ArrowRight, User2, MapPin, Phone, Droplet, Activity } from 'lucide-react'
+import { Calendar, FileText, IndianRupee, ArrowRight, User2, MapPin, Phone, Droplet, Activity, Apple } from 'lucide-react'
 import { portalApi, getPortalUser, errorMessage } from '../../lib/api'
 import { Card, CardHeader, Badge, Spinner, EmptyState, Button } from '../../components/ui'
 
@@ -208,6 +208,24 @@ export default function PortalHome() {
           </Card>
         </Link>
       </div>
+
+      {/* IPD diet chart shortcut */}
+      <Link to="/portal/diet" className="group block">
+        <Card className="flex flex-wrap items-center justify-between gap-4 border-emerald-100 bg-gradient-to-r from-emerald-50 via-white to-teal-50 p-5 transition-all hover:-translate-y-0.5 hover:shadow-md">
+          <div className="flex items-center gap-4">
+            <div className="rounded-2xl bg-emerald-600 p-3 text-white shadow-sm">
+              <Apple className="h-6 w-6" />
+            </div>
+            <div>
+              <p className="text-sm font-bold text-slate-800">My IPD Diet Chart</p>
+              <p className="text-xs text-slate-500">View the day-wise meals, Pathya and Apathya prescribed during your hospital stay.</p>
+            </div>
+          </div>
+          <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 group-hover:underline">
+            View diet chart <ArrowRight className="h-3.5 w-3.5" />
+          </span>
+        </Card>
+      </Link>
 
       {/* Main Dashboard Modules */}
       <div className="grid gap-6 lg:grid-cols-2">

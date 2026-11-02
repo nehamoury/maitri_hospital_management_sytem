@@ -176,7 +176,7 @@ export default function TokenBoard() {
                 <div className="font-semibold text-slate-800 text-base">{g.doctorName}</div>
                 <div className="text-sm text-slate-500">{g.department}</div>
               </div>
-              <div className="grid grid-cols-3 divide-x divide-slate-100 min-h-[200px]">
+              <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-slate-100 min-h-[200px]">
                 <div className="p-3">
                   <div className="px-1 pb-3 text-center text-[11px] font-bold uppercase tracking-wider text-amber-600">
                     Waiting ({g.waiting.length})

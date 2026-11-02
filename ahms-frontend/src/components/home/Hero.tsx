@@ -1,16 +1,32 @@
 import { useState, useEffect } from 'react'
+import { api } from '@/lib/api'
 import { motion } from 'framer-motion'
 import { heroTextVariants, fadeUp, staggerContainer } from '../../design-system/animations'
-import heroBg1 from '../../assets/maitri_ayurveda_hero.png'
-import heroBg2 from '../../assets/hero_treatment_room.png'
-import heroBg3 from '../../assets/hero_herbal_garden.png'
+import hero2 from '../../assets/hero2.jpg'
+import hero3 from '../../assets/hero3.jpeg'
+import hero4 from '../../assets/hero4.jpeg'
+import hero5 from '../../assets/hero5.jpeg'
+// import heroBg1 from '../../assets/maitri_ayurveda_hero.png'
+// import heroBg2 from '../../assets/hero_treatment_room.png'
+// import heroBg3 from '../../assets/hero_herbal_garden.png'
 
 import { HeroStatistics } from './HeroStatistics'
 
-const heroImages = [heroBg1, heroBg2, heroBg3]
+const heroImages = [hero2, hero3, hero4, hero5]
 
 export function Hero() {
   const [currentImageIndex, setCurrentImageIndex] = useState(0)
+  const [appointmentsEnabled, setAppointmentsEnabled] = useState(true)
+
+  useEffect(() => {
+    let cancelled = false
+    api.get<{ data: { pages: Record<string, boolean> } }>('/page-settings/enabled')
+      .then((res) => {
+        if (!cancelled) setAppointmentsEnabled(res.data.data?.pages?.appointments !== false)
+      })
+      .catch(() => { if (!cancelled) setAppointmentsEnabled(true) })
+    return () => { cancelled = true }
+  }, [])
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -21,7 +37,7 @@ export function Hero() {
 
   return (
     <div
-      className="relative w-full flex flex-col justify-center overflow-hidden pt-28 pb-12 min-h-screen"
+      className="relative w-full flex flex-col justify-center overflow-hidden pt-28 pb-8 md:pb-10 min-h-screen"
     >
       {/* Animated Carousel Background */}
       <div className="absolute inset-0 z-0 bg-foreground">
@@ -96,27 +112,29 @@ export function Hero() {
           </motion.p>
 
           <motion.div variants={fadeUp} className="flex flex-wrap items-center gap-4">
-            <a
-              href="/appointment"
-              className="inline-flex items-center justify-center rounded-full px-8 py-4 text-base font-semibold transition-all duration-300"
-              style={{
-                background: '#0F766E',
-                color: '#ffffff',
-                boxShadow: '0 4px 24px rgba(15,118,110,0.4)'
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.background = '#14B8A6'
-                e.currentTarget.style.transform = 'translateY(-2px)'
-                e.currentTarget.style.boxShadow = '0 8px 32px rgba(15,118,110,0.6)'
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.background = '#0F766E'
-                e.currentTarget.style.transform = 'translateY(0)'
-                e.currentTarget.style.boxShadow = '0 4px 24px rgba(15,118,110,0.4)'
-              }}
-            >
-              Book Appointment →
-            </a>
+            {appointmentsEnabled && (
+              <a
+                href="/appointment"
+                className="inline-flex items-center justify-center rounded-full px-8 py-4 text-base font-semibold transition-all duration-300"
+                style={{
+                  background: '#0F766E',
+                  color: '#ffffff',
+                  boxShadow: '0 4px 24px rgba(15,118,110,0.4)'
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.background = '#14B8A6'
+                  e.currentTarget.style.transform = 'translateY(-2px)'
+                  e.currentTarget.style.boxShadow = '0 8px 32px rgba(15,118,110,0.6)'
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.background = '#0F766E'
+                  e.currentTarget.style.transform = 'translateY(0)'
+                  e.currentTarget.style.boxShadow = '0 4px 24px rgba(15,118,110,0.4)'
+                }}
+              >
+                Book Appointment →
+              </a>
+            )}
             <a
               href="tel:1800123456"
               className="inline-flex items-center justify-center rounded-full px-8 py-4 text-base font-semibold transition-all duration-300"

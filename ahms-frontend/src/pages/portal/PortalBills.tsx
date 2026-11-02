@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Calendar, Receipt, ShieldAlert, CreditCard } from 'lucide-react'
-import { portalApi, errorMessage } from '../../lib/api'
+import { portalApi, errorMessage, openPortalDocPrint } from '../../lib/api'
+import { Printer } from 'lucide-react'
 import { Card, Badge, EmptyState, Spinner } from '../../components/ui'
 
 interface BillItem {
@@ -231,6 +232,12 @@ export default function PortalBills() {
                 </div>
               </div>
 
+              <button
+                onClick={() => openPortalDocPrint(`/portal/bills/${expanded.id}/print`).catch(() => {})}
+                className="w-full rounded-xl bg-emerald-600 py-3 text-sm font-semibold text-white hover:bg-emerald-700 transition-colors shadow-md flex items-center justify-center gap-2"
+              >
+                <Printer className="h-4 w-4" /> Print Receipt
+              </button>
               <button 
                 onClick={() => setExpanded(null)} 
                 className="w-full rounded-xl bg-slate-900 py-3 text-sm font-semibold text-white hover:bg-slate-800 transition-colors shadow-md"

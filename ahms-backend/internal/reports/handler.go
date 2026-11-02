@@ -226,6 +226,58 @@ func (h *Handler) GetReferrals(c *gin.Context) {
 	utils.Success(c, http.StatusOK, "referral report fetched", r)
 }
 
+// GetPurchaseRegister godoc
+// @Summary      Pharmacy purchase register (supplier purchases)
+// @Tags         reports
+// @Security     BearerAuth
+// @Router       /reports/pharmacy-purchase [get]
+func (h *Handler) GetPurchaseRegister(c *gin.Context) {
+	f, err := parseFilters(c)
+	if err != nil {
+		utils.Fail(c, http.StatusBadRequest, "invalid date range")
+		return
+	}
+	r, err := h.service.PurchaseRegister(f)
+	if err != nil {
+		utils.Fail(c, http.StatusInternalServerError, "failed to build purchase register")
+		return
+	}
+	utils.Success(c, http.StatusOK, "purchase register fetched", r)
+}
+
+// GetSalesRegister godoc
+// @Summary      Pharmacy sales / dispensing register with margin
+// @Tags         reports
+// @Security     BearerAuth
+// @Router       /reports/pharmacy-sales [get]
+func (h *Handler) GetSalesRegister(c *gin.Context) {
+	f, err := parseFilters(c)
+	if err != nil {
+		utils.Fail(c, http.StatusBadRequest, "invalid date range")
+		return
+	}
+	r, err := h.service.SalesRegister(f)
+	if err != nil {
+		utils.Fail(c, http.StatusInternalServerError, "failed to build sales register")
+		return
+	}
+	utils.Success(c, http.StatusOK, "sales register fetched", r)
+}
+
+// GetStockValuation godoc
+// @Summary      Pharmacy stock valuation (batch-weighted cost & retail)
+// @Tags         reports
+// @Security     BearerAuth
+// @Router       /reports/pharmacy-valuation [get]
+func (h *Handler) GetStockValuation(c *gin.Context) {
+	r, err := h.service.StockValuation()
+	if err != nil {
+		utils.Fail(c, http.StatusInternalServerError, "failed to build stock valuation")
+		return
+	}
+	utils.Success(c, http.StatusOK, "stock valuation fetched", r)
+}
+
 // Export godoc
 // @Summary      Export a report as CSV / Excel / print HTML
 // @Description  query: report, format, from, to, department_id, group_by, expiry_days

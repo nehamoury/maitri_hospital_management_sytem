@@ -36,6 +36,10 @@ services:
       DB_HOST: postgres
       REDIS_ADDR: redis:6379
       UPLOAD_DIR: /app/uploads
+      # Keep the container's listen port aligned with the published port
+      # (8080) and the frontend dev proxy. .env sets SERVER_PORT=8081 for
+      # bare-metal `go run`, which would otherwise break the container.
+      SERVER_PORT: 8080
     volumes:
       - ahms_uploads_data:/app/uploads
     ports:

@@ -23,7 +23,7 @@ type Service interface {
 	Refresh(refreshToken string) (*LoginResponse, error)
 	CurrentUser(id string) (*UserResponse, error)
 	UpdateProfile(userID string, req UpdateProfileRequest) (*UserResponse, error)
-	ChangePassword(userID, oldPassword, newPassword string) error
+	ChangePassword(userID, oldPassword, newPassword string) (*LoginResponse, error)
 	Logout(accessToken string)
 }
 
@@ -105,22 +105,28 @@ func (s *service) UpdateProfile(userID string, req UpdateProfileRequest) (*UserR
 }
 
 // ChangePassword verifies the current password before replacing the hash.
-func (s *service) ChangePassword(userID, oldPassword, newPassword string) error {
+// It clears the must-change-password lock and returns a fresh token pair
+// so the client can continue the session without re-login.
+func (s *service) ChangePassword(userID, oldPassword, newPassword string) (*LoginResponse, error) {
 	if newPassword == "" || len(newPassword) < 6 {
-		return errors.New("new password must be at least 6 characters")
+		return nil, errors.New("new password must be at least 6 characters")
 	}
 	user, err := s.repo.FindUserByID(userID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if !utils.CheckPassword(user.PasswordHash, oldPassword) {
-		return ErrInvalidCredentials
+		return nil, ErrInvalidCredentials
 	}
 	hash, err := utils.HashPassword(newPassword)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return s.repo.SetPassword(user.ID.String(), hash)
+	if err := s.repo.SetPassword(user.ID.String(), hash); err != nil {
+		return nil, err
+	}
+	user.MustChangePassword = false
+	return s.issueTokens(user)
 }
 
 func (s *service) Logout(accessToken string) {
@@ -128,11 +134,11 @@ func (s *service) Logout(accessToken string) {
 }
 
 func (s *service) issueTokens(user *models.User) (*LoginResponse, error) {
-	accessToken, err := s.jwtManager.GenerateAccessToken(user.ID, user.Email, user.Role.Name)
+	accessToken, err := s.jwtManager.GenerateAccessToken(user.ID, user.Email, user.Role.Name, user.MustChangePassword)
 	if err != nil {
 		return nil, err
 	}
-	refreshToken, err := s.jwtManager.GenerateRefreshToken(user.ID, user.Email, user.Role.Name)
+	refreshToken, err := s.jwtManager.GenerateRefreshToken(user.ID, user.Email, user.Role.Name, user.MustChangePassword)
 	if err != nil {
 		return nil, err
 	}
@@ -151,11 +157,12 @@ func toUserResponse(user *models.User) *UserResponse {
 		permissions = append(permissions, p.Name)
 	}
 	return &UserResponse{
-		ID:          user.ID.String(),
-		FullName:    user.FullName,
-		Email:       user.Email,
-		Mobile:      user.Mobile,
-		RoleName:    user.Role.Name,
-		Permissions: permissions,
+		ID:                 user.ID.String(),
+		FullName:           user.FullName,
+		Email:              user.Email,
+		Mobile:             user.Mobile,
+		RoleName:           user.Role.Name,
+		MustChangePassword: user.MustChangePassword,
+		Permissions:        permissions,
 	}
 }

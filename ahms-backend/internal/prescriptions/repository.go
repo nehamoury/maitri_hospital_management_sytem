@@ -81,8 +81,10 @@ func (r *repository) FindByIDForPrint(id uuid.UUID, scope *models.DataScope) (*m
 	query := r.db.
 		Preload("Encounter.Patient").
 		Preload("Encounter.Department").
-		Preload("Encounter.Doctor.User").
-		Preload("Doctor.User").
+		Preload("Encounter.Doctor", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
+		Preload("Encounter.Doctor.User", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
+		Preload("Doctor", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
+		Preload("Doctor.User", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
 		Preload("Items").
 		Where("prescriptions.id = ?", id)
 	query = doctorScope(query, scope)

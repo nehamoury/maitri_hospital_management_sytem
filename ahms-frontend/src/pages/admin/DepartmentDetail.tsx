@@ -77,9 +77,9 @@ export default function DepartmentDetail() {
           <Card className="border-teal-100 bg-teal-50/5">
             <CardHeader title="Department Information" />
             <div className="p-5 grid gap-4 text-sm text-slate-700">
-              <p><strong>Code:</strong> <code className="bg-slate-100 px-2 py-0.5 border rounded font-semibold text-teal-700">{department.code || '—'}</code></p>
+              <p><strong>Code:</strong> <span className="inline-flex items-center bg-primary/10 text-primary border border-primary/20 px-2.5 py-0.5 rounded text-xs font-semibold">{department.code || '—'}</span></p>
               <p><strong>Type:</strong> {department.type || '—'}</p>
-              <p><strong>Base Consultation Fee:</strong> ₹{department.default_fee || 0}</p>
+              <p><strong>Base Consultation Fee:</strong> ₹{(department.default_fee || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
               <p><strong>Status:</strong> <Badge color={department.is_active ? 'green' : 'red'}>{department.is_active ? 'ACTIVE' : 'INACTIVE'}</Badge></p>
               <p><strong>Description:</strong> {department.description || '—'}</p>
               <p><strong>Created At:</strong> {new Date(department.created_at).toLocaleString()}</p>

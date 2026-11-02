@@ -225,6 +225,12 @@ func (h *Handler) Download(c *gin.Context) {
 		return
 	}
 	path := filepath.Join(h.uploadDir, docUploadDir, filepath.Base(doc.FilePath))
+	if c.Query("inline") == "1" || c.Query("preview") == "1" {
+		// Inline stream so the browser can render PDFs/images in a tab
+		// (preview + print) instead of forcing a download.
+		c.File(path)
+		return
+	}
 	c.FileAttachment(path, doc.FileName)
 }
 

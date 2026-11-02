@@ -254,14 +254,14 @@ func (h *Handler) ListTransactions(c *gin.Context) {
 
 // Dispense godoc
 // @Summary      Dispense medicines against a prescription
-// @Description  Records actual dispensing, decrements stock, updates prescription status.
+// @Description  Allocates batches (FEFO), decrements stock, updates prescription status and generates the pharmacy bill.
 // @Tags         pharmacy
 // @Accept       json
 // @Produce      json
 // @Security     BearerAuth
 // @Param        id path string true "Prescription ID"
 // @Param        request body DispenseRequest true "Dispense details"
-// @Success      200 {object} utils.APIResponse{data=PrescriptionResponse}
+// @Success      200 {object} utils.APIResponse{data=DispenseResponse}
 // @Router       /prescriptions/{id}/dispense [post]
 func (h *Handler) Dispense(c *gin.Context) {
 	id, err := uuid.Parse(c.Param("id"))
@@ -277,21 +277,37 @@ func (h *Handler) Dispense(c *gin.Context) {
 	userIDStr, _ := c.Get("user_id")
 	userID, _ := uuid.Parse(userIDStr.(string))
 
-	rx, err := h.service.Dispense(id, req, userID, pharmacyScope(c))
+	disp, duplicate, err := h.service.Dispense(id, req, userID, pharmacyScope(c))
 	if err != nil {
-		if errors.Is(err, ErrNotFound) {
+		switch {
+		case errors.Is(err, ErrNotFound):
 			utils.Fail(c, http.StatusNotFound, "prescription not found")
 			return
-		}
-		if errors.Is(err, ErrInsufficientStock) {
+		case errors.Is(err, ErrInsufficientStock):
 			utils.Fail(c, http.StatusConflict, "insufficient medicine stock")
+			return
+		case errors.Is(err, ErrOverDispense):
+			utils.Fail(c, http.StatusConflict, "dispensing more than the remaining prescribed quantity")
+			return
+		case errors.Is(err, ErrBatchNotEligible):
+			utils.Fail(c, http.StatusConflict, "selected batch is not eligible for this medicine")
+			return
+		case errors.Is(err, ErrNoMedicineLink):
+			utils.Fail(c, http.StatusBadRequest, "a medicine must be selected for each dispensed line")
+			return
+		case errors.Is(err, ErrNoBatchesForMed):
+			utils.Fail(c, http.StatusConflict, "no eligible batches in stock for this medicine")
 			return
 		}
 		utils.Fail(c, http.StatusBadRequest, err.Error())
 		return
 	}
-	utils.Success(c, http.StatusOK, "medicines dispensed", toPrescriptionResponse(rx))
-	if h.audit != nil {
+
+	msg := "medicines dispensed"
+	if duplicate {
+		msg = "dispensing already recorded"
+	} else if h.audit != nil {
 		_ = h.audit.Log(c, "pharmacy.dispense", "prescription", id.String())
 	}
+	utils.Success(c, http.StatusOK, msg, toDispenseResponse(disp, duplicate))
 }

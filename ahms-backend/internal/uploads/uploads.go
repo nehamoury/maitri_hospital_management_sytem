@@ -14,6 +14,7 @@ import (
 
 	"github.com/ahms/backend/internal/middleware"
 	"github.com/ahms/backend/internal/models"
+	"github.com/ahms/backend/internal/pagesettings"
 	"github.com/ahms/backend/internal/utils"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -148,14 +149,14 @@ func (h *Handler) DoctorPhoto(c *gin.Context) {
 }
 
 // RegisterRoutes mounts the upload endpoints guarded by auth + permission.
-func RegisterRoutes(rg *gin.RouterGroup, handler *Handler, authMW *middleware.AuthMiddleware, permMW *middleware.PermissionMiddleware) {
+func RegisterRoutes(rg *gin.RouterGroup, handler *Handler, authMW *middleware.AuthMiddleware, permMW *middleware.PermissionMiddleware, pageGate func(...string) gin.HandlerFunc) {
 	group := rg.Group("/upload")
 	group.Use(authMW.RequireAuth())
 	{
 		// Only users who can register a patient may upload a patient photo.
-		group.POST("/patient-photo", permMW.RequirePermission(models.PermPatientCreate), handler.Photo)
+		group.POST("/patient-photo", pageGate(pagesettings.PagePatients), permMW.RequirePermission(models.PermPatientCreate), handler.Photo)
 		// Only users who can create a doctor may upload a doctor photo.
-		group.POST("/doctor-photo", permMW.RequirePermission(models.PermDoctorCreate), handler.DoctorPhoto)
+		group.POST("/doctor-photo", pageGate(pagesettings.PageDoctors), permMW.RequirePermission(models.PermDoctorCreate), handler.DoctorPhoto)
 	}
 }
 

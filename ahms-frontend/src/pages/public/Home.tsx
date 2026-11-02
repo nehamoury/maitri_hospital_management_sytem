@@ -20,8 +20,9 @@ import blogYoga from '../../assets/blog_yoga.jpg'
 
 interface Doctor {
   id: string; full_name: string; department_name: string
-  specialization: string; qualification: string
+  specialization: string; qualification?: string
   experience_years: number; consultation_fee: number; is_active: boolean
+  bio?: string; availability?: string; rating?: number; image?: string; slug?: string
 }
 interface Department {
   id: string; name: string; description: string; is_active: boolean
@@ -53,10 +54,15 @@ export default function Home() {
             full_name: d.name,
             department_name: d.department,
             specialization: d.title,
-            qualification: '',
+            qualification: (d as any).qualification || d.title,
             experience_years: d.experience,
             consultation_fee: d.fee,
             is_active: true,
+            bio: d.bio,
+            availability: d.availability,
+            rating: d.rating,
+            image: d.image,
+            slug: d.slug,
           }))
         )
         setDepartments(
@@ -84,13 +90,11 @@ export default function Home() {
     <div className="bg-card">
       <Hero />
 
-      <div className="pt-12 md:pt-16">
-        <DepartmentSection departments={departments} />
-      </div>
+      <DepartmentSection departments={departments} />
 
       <PanchakarmaSection />
 
-      <Section bg="white">
+      <Section bg="white" className="pb-8 md:pb-12 lg:pb-14">
         <SectionTitle
           tag="Our Philosophy"
           title="Why Choose Maitri Ayurveda?"

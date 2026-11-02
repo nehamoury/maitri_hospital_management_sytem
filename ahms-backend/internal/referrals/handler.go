@@ -9,6 +9,7 @@ import (
 
 	"github.com/ahms/backend/internal/audit"
 	"github.com/ahms/backend/internal/models"
+	"github.com/ahms/backend/internal/printdocs"
 	"github.com/ahms/backend/internal/utils"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -153,6 +154,27 @@ func (h *Handler) Get(c *gin.Context) {
 		return
 	}
 	utils.Success(c, http.StatusOK, "referral fetched", toResponse(referral))
+}
+
+// Print renders the referral letter as printable HTML.
+func (h *Handler) Print(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		utils.Fail(c, http.StatusBadRequest, "invalid referral id")
+		return
+	}
+	referral, err := h.service.GetByID(id, referralScope(c))
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			utils.Fail(c, http.StatusNotFound, "referral not found")
+			return
+		}
+		utils.Fail(c, http.StatusInternalServerError, "failed to fetch referral")
+		return
+	}
+	c.Header("Content-Type", "text/html; charset=utf-8")
+	c.Header("Cache-Control", "no-store, no-cache, must-revalidate, private")
+	c.String(http.StatusOK, printdocs.RenderReferralLetter(referral))
 }
 
 // UpdateStatus godoc

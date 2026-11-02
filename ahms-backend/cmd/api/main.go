@@ -36,12 +36,15 @@ import (
 	"github.com/ahms/backend/internal/lab"
 	"github.com/ahms/backend/internal/middleware"
 	"github.com/ahms/backend/internal/models"
+	"github.com/ahms/backend/internal/pagesettings"
 	"github.com/ahms/backend/internal/patientdocs"
 	"github.com/ahms/backend/internal/patients"
 	"github.com/ahms/backend/internal/pharmacy"
 	"github.com/ahms/backend/internal/portal"
 	"github.com/ahms/backend/internal/prescriptions"
+	"github.com/ahms/backend/internal/printdocs"
 	"github.com/ahms/backend/internal/public"
+	"github.com/ahms/backend/internal/records"
 	"github.com/ahms/backend/internal/referrals"
 	"github.com/ahms/backend/internal/reports"
 	"github.com/ahms/backend/internal/roles"
@@ -72,6 +75,10 @@ func main() {
 	if err := database.Migrate(db); err != nil {
 		log.Fatalf("migration error: %v", err)
 	}
+	pageSettingsService := pagesettings.NewService(pagesettings.NewRepository(db))
+	if err := pageSettingsService.Initialize(); err != nil {
+		log.Fatalf("page settings initialization error: %v", err)
+	}
 	if err := database.SeedRoles(db); err != nil {
 		log.Fatalf("role seeding error: %v", err)
 	}
@@ -101,6 +108,9 @@ func main() {
 	}
 	if err := database.SeedDietTemplates(db); err != nil {
 		log.Fatalf("diet templates seeding error: %v", err)
+	}
+	if err := database.SeedDietFoodMasters(db); err != nil {
+		log.Fatalf("diet food masters seeding error: %v", err)
 	}
 
 	if cfg.IsProduction() {
@@ -175,6 +185,10 @@ func main() {
 			c.JSON(401, gin.H{"error": "invalid token"})
 			return
 		}
+		if claims.MustChangePassword {
+			c.JSON(403, gin.H{"error": "password change required before continuing"})
+			return
+		}
 		if claims.RoleName == "PATIENT" {
 			c.JSON(403, gin.H{"error": "patients not allowed on system websocket"})
 			return
@@ -194,12 +208,17 @@ func main() {
 	{
 		auditService := audit.NewService(db)
 		auditRecorder := audit.NewRecorder(auditService)
+		pageGuard := pagesettings.NewGuard(pageSettingsService)
 
 		authRepo := auth.NewRepository(db)
 		authService := auth.NewService(authRepo, jwtManager, blacklist)
 		authHandler := auth.NewHandler(authService)
 		authHandler.SetAuditRecorder(auditRecorder)
 		auth.RegisterRoutesWithLimiter(apiV1, authHandler, authMiddleware, loginLimiter)
+
+		pageSettingsHandler := pagesettings.NewHandler(pageSettingsService)
+		pageSettingsHandler.SetAuditRecorder(auditRecorder)
+		pagesettings.RegisterEnabledRoute(apiV1, pageSettingsHandler, authMiddleware)
 
 		// ---- Staff-facing API -------------------------------------------------
 		// Everything under staffGroup is off-limits to patient-role tokens.
@@ -209,85 +228,113 @@ func main() {
 		// permission would otherwise match (e.g. patient.view).
 		staffGroup := apiV1.Group("", middleware.RequireStaff())
 		{
+			pagesettings.RegisterAdminRoutes(staffGroup, pageSettingsHandler, authMiddleware, permissionMiddleware)
+
+			// Most feature packages mount multiple endpoints below the supplied
+			// group. A parent group applies one centralized availability guard
+			// before the existing authentication, data-scope and RBAC middleware.
+			moduleGroup := func(keys ...string) *gin.RouterGroup {
+				group := staffGroup.Group("")
+				group.Use(pageGuard.RequireAny(keys...))
+				return group
+			}
+			sharedReadGroup := func(primary string, readDependencies ...string) *gin.RouterGroup {
+				group := staffGroup.Group("")
+				group.Use(pageGuard.RequirePrimaryWithSharedReads(primary, readDependencies...))
+				return group
+			}
 
 			deptRepo := departments.NewRepository(db)
 			deptService := departments.NewService(deptRepo)
 			deptHandler := departments.NewHandler(deptService)
-			departments.RegisterRoutes(staffGroup, deptHandler, authMiddleware, permissionMiddleware)
+			departments.RegisterRoutes(sharedReadGroup(pagesettings.PageDepartments,
+				pagesettings.PageDoctors, pagesettings.PageAppointments, pagesettings.PageOPD,
+				pagesettings.PageReferrals, pagesettings.PageIPD, pagesettings.PageReports),
+				deptHandler, authMiddleware, permissionMiddleware)
 
 			doctorRepo := doctors.NewRepository(db)
 			doctorService := doctors.NewService(doctorRepo)
 			doctorHandler := doctors.NewHandler(doctorService)
-			doctors.RegisterRoutes(staffGroup, doctorHandler, authMiddleware, permissionMiddleware)
+			doctors.RegisterRoutes(sharedReadGroup(pagesettings.PageDoctors,
+				pagesettings.PageAppointments, pagesettings.PageOPD, pagesettings.PageConsultations,
+				pagesettings.PageReferrals, pagesettings.PageTreatmentPlans, pagesettings.PageIPD,
+				pagesettings.PageLaboratory, pagesettings.PageReports),
+				doctorHandler, authMiddleware, permissionMiddleware)
 
 			patientRepo := patients.NewRepository(db)
 			patientService := patients.NewService(patientRepo)
 			patientHandler := patients.NewHandler(patientService)
 			patientHandler.SetAuditRecorder(auditRecorder)
 			patientHandler.SetUploadDir(uploadDir)
-			patients.RegisterRoutes(staffGroup, patientHandler, authMiddleware, permissionMiddleware, dataScopeMiddleware)
+			patients.RegisterRoutes(sharedReadGroup(pagesettings.PagePatients,
+				pagesettings.PageAppointments, pagesettings.PageOPD, pagesettings.PageConsultations,
+				pagesettings.PagePrescriptions, pagesettings.PageReferrals, pagesettings.PageTreatmentPlans,
+				pagesettings.PageIPD, pagesettings.PageLaboratory, pagesettings.PageBilling),
+				patientHandler, authMiddleware, permissionMiddleware, dataScopeMiddleware)
 
 			docRepo := patientdocs.NewRepository(db)
 			docService := patientdocs.NewService(docRepo)
 			docHandler := patientdocs.NewHandler(docService)
 			docHandler.SetAuditRecorder(auditRecorder)
 			docHandler.SetUploadDir(uploadDir)
-			patientdocs.RegisterRoutes(staffGroup, docHandler, authMiddleware, permissionMiddleware, dataScopeMiddleware)
+			patientdocs.RegisterRoutes(moduleGroup(pagesettings.PagePatients), docHandler, authMiddleware, permissionMiddleware, dataScopeMiddleware)
 
 			apptRepo := appointments.NewRepository(db, patientRepo)
 			apptService := appointments.NewService(apptRepo)
 			apptHandler := appointments.NewHandler(apptService)
 			apptHandler.SetAuditRecorder(auditRecorder)
 			apptHandler.SetWebSocketHub(wsHub)
-			appointments.RegisterRoutes(staffGroup, apptHandler, authMiddleware, permissionMiddleware, dataScopeMiddleware)
+			appointments.RegisterRoutes(moduleGroup(pagesettings.PageAppointments), apptHandler, authMiddleware, permissionMiddleware, dataScopeMiddleware)
 
 			publicGroup := apiV1.Group("/public")
 			{
-				publicGroup.POST("/appointments", apptHandler.PublicCreate)
-				publicGroup.GET("/slots", apptHandler.Slots)
+				publicGroup.POST("/appointments", pageGuard.RequireAny(pagesettings.PageAppointments), apptHandler.PublicCreate)
+				publicGroup.GET("/slots", pageGuard.RequireAny(pagesettings.PageAppointments), apptHandler.Slots)
 			}
 
 			dashboardRepo := dashboard.NewRepository(db)
 			dashboardService := dashboard.NewService(dashboardRepo)
 			dashboardHandler := dashboard.NewHandler(dashboardService)
-			dashboard.RegisterRoutes(staffGroup, dashboardHandler, authMiddleware, permissionMiddleware, dataScopeMiddleware)
+			dashboard.RegisterRoutes(moduleGroup(pagesettings.PageDashboard), dashboardHandler, authMiddleware, permissionMiddleware, dataScopeMiddleware)
 
 			encounterRepo := encounters.NewRepository(db)
 			encounterService := encounters.NewService(encounterRepo)
 			encounterHandler := encounters.NewHandler(encounterService)
 			encounterHandler.SetAuditRecorder(auditRecorder)
 			encounterHandler.SetWebSocketHub(wsHub)
-			encounters.RegisterRoutes(staffGroup, encounterHandler, authMiddleware, permissionMiddleware, dataScopeMiddleware)
+			encounters.RegisterRoutes(sharedReadGroup(pagesettings.PageOPD,
+				pagesettings.PageTokenBoard, pagesettings.PageConsultations, pagesettings.PagePrescriptions),
+				encounterHandler, authMiddleware, permissionMiddleware, dataScopeMiddleware)
 
 			consultationRepo := consultations.NewRepository(db)
 			consultationService := consultations.NewService(consultationRepo)
 			consultationHandler := consultations.NewHandler(consultationService)
 			consultationHandler.SetAuditRecorder(auditRecorder)
-			consultations.RegisterRoutes(staffGroup, consultationHandler, authMiddleware, permissionMiddleware, dataScopeMiddleware)
+			consultations.RegisterRoutes(moduleGroup(pagesettings.PageConsultations), consultationHandler, authMiddleware, permissionMiddleware, dataScopeMiddleware)
 
 			prescriptionRepo := prescriptions.NewRepository(db)
 			prescriptionService := prescriptions.NewService(prescriptionRepo)
 			prescriptionHandler := prescriptions.NewHandler(prescriptionService)
 			prescriptionHandler.SetAuditRecorder(auditRecorder)
-			prescriptions.RegisterRoutes(staffGroup, prescriptionHandler, authMiddleware, permissionMiddleware, dataScopeMiddleware)
+			prescriptions.RegisterRoutes(staffGroup, prescriptionHandler, authMiddleware, permissionMiddleware, dataScopeMiddleware, pageGuard.RequireAny)
 
 			timelineRepo := timeline.NewRepository(db)
 			timelineService := timeline.NewService(timelineRepo)
 			timelineHandler := timeline.NewHandler(timelineService)
-			timeline.RegisterRoutes(staffGroup, timelineHandler, authMiddleware, permissionMiddleware, dataScopeMiddleware)
+			timeline.RegisterRoutes(moduleGroup(pagesettings.PagePatients), timelineHandler, authMiddleware, permissionMiddleware, dataScopeMiddleware)
 
 			referralRepo := referrals.NewRepository(db)
 			referralService := referrals.NewService(referralRepo)
 			referralHandler := referrals.NewHandler(referralService)
 			referralHandler.SetAuditRecorder(auditRecorder)
 			referralHandler.SetUploadDir(uploadDir)
-			referrals.RegisterRoutes(staffGroup, referralHandler, authMiddleware, permissionMiddleware, dataScopeMiddleware)
+			referrals.RegisterRoutes(moduleGroup(pagesettings.PageReferrals), referralHandler, authMiddleware, permissionMiddleware, dataScopeMiddleware)
 
 			treatmentRepo := treatments.NewRepository(db)
 			treatmentService := treatments.NewService(treatmentRepo)
 			treatmentHandler := treatments.NewHandler(treatmentService)
 			treatmentHandler.SetAuditRecorder(auditRecorder)
-			treatments.RegisterRoutes(staffGroup, treatmentHandler, authMiddleware, permissionMiddleware)
+			treatments.RegisterRoutes(staffGroup, treatmentHandler, authMiddleware, permissionMiddleware, pageGuard.RequireAny)
 
 			publicHandler := public.NewHandler(deptService, doctorService, treatmentService)
 			public.RegisterRoutes(apiV1.Group("/public"), publicHandler)
@@ -296,123 +343,144 @@ func main() {
 			pharmacyService := pharmacy.NewService(pharmacyRepo)
 			pharmacyHandler := pharmacy.NewHandler(pharmacyService)
 			pharmacyHandler.SetAuditRecorder(auditRecorder)
-			pharmacy.RegisterRoutes(staffGroup, pharmacyHandler, authMiddleware, permissionMiddleware, dataScopeMiddleware)
+			pharmacy.RegisterRoutes(moduleGroup(pagesettings.PagePharmacy), pharmacyHandler, authMiddleware, permissionMiddleware, dataScopeMiddleware)
 
 			billingRepo := billing.NewRepository(db)
 			billingService := billing.NewService(billingRepo)
 			billingHandler := billing.NewHandler(billingService)
 			billingHandler.SetAuditRecorder(auditRecorder)
-			billing.RegisterRoutes(staffGroup, billingHandler, authMiddleware, permissionMiddleware, dataScopeMiddleware)
+			billing.RegisterRoutes(moduleGroup(pagesettings.PageBilling), billingHandler, authMiddleware, permissionMiddleware, dataScopeMiddleware)
 
 			auditHandler := audit.NewHandler(auditService)
-			audit.RegisterRoutes(staffGroup, auditHandler, authMiddleware, permissionMiddleware)
+			audit.RegisterRoutes(moduleGroup(pagesettings.PageAuditLogs), auditHandler, authMiddleware, permissionMiddleware)
 
 			userRepo := users.NewRepository(db)
 			userService := users.NewService(userRepo)
 			userHandler := users.NewHandler(userService)
-			users.RegisterRoutes(staffGroup, userHandler, authMiddleware, permissionMiddleware)
+			users.RegisterRoutes(moduleGroup(pagesettings.PageStaffUsers), userHandler, authMiddleware, permissionMiddleware)
 
 			roleRepo := roles.NewRepository(db)
 			roleService := roles.NewService(roleRepo)
 			roleHandler := roles.NewHandler(roleService)
-			roles.RegisterRoutes(staffGroup, roleHandler, authMiddleware, permissionMiddleware)
+			roles.RegisterRoutes(moduleGroup(pagesettings.PageRoles), roleHandler, authMiddleware, permissionMiddleware)
 
 			portalRepo := portal.NewRepository(db)
 			portalService := portal.NewService(portalRepo, jwtManager)
 			portalHandler := portal.NewHandler(portalService)
-			portal.RegisterRoutesWithLimiter(apiV1, portalHandler, authMiddleware, portalLoginLimiter)
+			portal.RegisterRoutesWithLimiter(apiV1, portalHandler, authMiddleware, portalLoginLimiter, pageGuard.RequireAny)
 
 			ipdRepo := ipd.NewRepository(db)
 			ipdService := ipd.NewService(ipdRepo)
 			ipdHandler := ipd.NewHandler(ipdService)
 			ipdHandler.SetAuditRecorder(auditRecorder)
-			ipd.RegisterRoutes(staffGroup, ipdHandler, authMiddleware, permissionMiddleware, dataScopeMiddleware)
+			ipd.RegisterRoutes(staffGroup, ipdHandler, authMiddleware, permissionMiddleware, dataScopeMiddleware, pageGuard.RequireAny)
+
+			// Printable hospital forms (OPD slip, indoor case file, vital
+			// chart, indoor progress, case history, consultation note,
+			// discharge slip). Documents are rendered from authorised,
+			// saved records only.
+			printHandler := printdocs.NewHandler(encounterService, ipdService, consultationService)
+			printHandler.SetAuditRecorder(auditRecorder)
+			printdocs.RegisterRoutes(staffGroup, printHandler, authMiddleware.RequireAuth(), permissionMiddleware.RequirePermission, dataScopeMiddleware, pageGuard.RequireAny)
 
 			reportsRepo := reports.NewRepository(db)
 			reportsService := reports.NewService(reportsRepo)
 			reportsHandler := reports.NewHandler(reportsService)
-			reports.RegisterRoutes(staffGroup, reportsHandler, authMiddleware, permissionMiddleware)
+			reports.RegisterRoutes(moduleGroup(pagesettings.PageReports), reportsHandler, authMiddleware, permissionMiddleware)
 
 			labRepo := lab.NewRepository(db)
 			labService := lab.NewService(labRepo)
 			labHandler := lab.NewHandler(labService)
-			lab.RegisterRoutes(staffGroup, labHandler, authMiddleware, permissionMiddleware, dataScopeMiddleware)
+			lab.RegisterRoutes(moduleGroup(pagesettings.PageLaboratory), labHandler, authMiddleware, permissionMiddleware, dataScopeMiddleware)
 
 			dietRepo := diet.NewRepository(db)
 			dietService := diet.NewService(dietRepo, db)
+			printHandler.SetDietReader(dietService)
 			dietHandler := diet.NewHandler(dietService)
 			dietHandler.SetAuditRecorder(auditRecorder)
-			diet.RegisterRoutes(staffGroup, dietHandler, authMiddleware, permissionMiddleware, dataScopeMiddleware)
+			diet.RegisterRoutes(moduleGroup(pagesettings.PageDiet), dietHandler, authMiddleware, permissionMiddleware, dataScopeMiddleware)
 
 			// Automatic daily meal generation (Asia/Kolkata, configurable time).
 			go diet.NewScheduler(dietService, cfg.MealAutoGen, cfg.MealGenTime).Run(context.Background())
 
 			uploadsHandler := uploads.NewHandler(uploadDir)
-			uploads.RegisterRoutes(staffGroup, uploadsHandler, authMiddleware, permissionMiddleware)
+			uploads.RegisterRoutes(staffGroup, uploadsHandler, authMiddleware, permissionMiddleware, pageGuard.RequireAny)
+
+			recordsRepo := records.NewRepository(db)
+			recordsService := records.NewService(recordsRepo, db)
+			recordsHandler := records.NewHandler(recordsService)
+			records.RegisterRoutes(staffGroup, recordsHandler, authMiddleware, permissionMiddleware)
 
 			staffGroup.GET("/search",
+				pageGuard.RequireAny(pagesettings.PagePatients, pagesettings.PageReferrals, pagesettings.PageBilling),
 				authMiddleware.RequireAuth(),
 				permissionMiddleware.RequirePermission(models.PermPatientView),
 				dataScopeMiddleware,
 				func(c *gin.Context) {
-				q := c.Query("q")
-				if q == "" {
-					utils.Success(c, 200, "ok", gin.H{"patients": []interface{}{}, "referrals": []interface{}{}, "bills": []interface{}{}})
-					return
-				}
-				like := "%" + q + "%"
-
-				// Doctor scoping: doctors only see patients they have treated,
-				// with their referrals and bills. Other staff see everything.
-				var doctorConds string
-				var doctorArgs []interface{}
-				if raw, ok := c.Get("data_scope"); ok {
-					if scope, ok2 := raw.(*models.DataScope); ok2 && scope.DoctorID != nil {
-						doctorConds = "AND EXISTS (SELECT 1 FROM encounters WHERE encounters.patient_id = p.patient_id AND encounters.doctor_id = ? AND encounters.deleted_at IS NULL)"
-						doctorArgs = []interface{}{*scope.DoctorID}
+					q := c.Query("q")
+					if q == "" {
+						utils.Success(c, 200, "ok", gin.H{"patients": []interface{}{}, "referrals": []interface{}{}, "bills": []interface{}{}})
+						return
 					}
-				}
+					like := "%" + q + "%"
 
-				type PatientResult struct {
-					ID       string `json:"id"`
-					UHID     string `json:"uh_id"`
-					FullName string `json:"full_name"`
-					Mobile   string `json:"mobile"`
-					Gender   string `json:"gender"`
-				}
-				args := []interface{}{like, like, like}
-				args = append(args, doctorArgs...)
-				var patResults []PatientResult
-				db.Raw(`SELECT id, uh_id, full_name, mobile, gender FROM patients p WHERE p.deleted_at IS NULL AND (p.full_name ILIKE ? OR p.mobile ILIKE ? OR p.uh_id ILIKE ?)`+doctorConds+` LIMIT 10`, args...).Scan(&patResults)
+					// Doctor scoping: doctors only see patients they have treated,
+					// with their referrals and bills. Other staff see everything.
+					var doctorConds string
+					var doctorArgs []interface{}
+					if raw, ok := c.Get("data_scope"); ok {
+						if scope, ok2 := raw.(*models.DataScope); ok2 && scope.DoctorID != nil {
+							doctorConds = "AND EXISTS (SELECT 1 FROM encounters WHERE encounters.patient_id = p.patient_id AND encounters.doctor_id = ? AND encounters.deleted_at IS NULL)"
+							doctorArgs = []interface{}{*scope.DoctorID}
+						}
+					}
 
-				type ReferralResult struct {
-					ID          string `json:"id"`
-					PatientID   string `json:"patient_id"`
-					PatientName string `json:"patient_name"`
-					Department  string `json:"from_department_name"`
-					Status      string `json:"status"`
-					CreatedAt   string `json:"created_at"`
-				}
-				args = []interface{}{like, like}
-				args = append(args, doctorArgs...)
-				var refResults []ReferralResult
-				db.Raw(`SELECT r.id, r.patient_id, COALESCE(p.full_name,'') AS patient_name, COALESCE(d.name,'') AS from_department_name, r.status, r.created_at::text FROM referrals r LEFT JOIN patients p ON p.id = r.patient_id LEFT JOIN departments d ON d.id = r.from_department_id WHERE r.deleted_at IS NULL AND (p.full_name ILIKE ? OR r.referral_no ILIKE ?)`+doctorConds+` LIMIT 10`, args...).Scan(&refResults)
+					type PatientResult struct {
+						ID       string `json:"id"`
+						UHID     string `json:"uh_id"`
+						FullName string `json:"full_name"`
+						Mobile   string `json:"mobile"`
+						Gender   string `json:"gender"`
+					}
+					var patResults []PatientResult
+					if pageSettingsService.IsEnabled(pagesettings.PagePatients) {
+						args := []interface{}{like, like, like}
+						args = append(args, doctorArgs...)
+						db.Raw(`SELECT id, uh_id, full_name, mobile, gender FROM patients p WHERE p.deleted_at IS NULL AND (p.full_name ILIKE ? OR p.mobile ILIKE ? OR p.uh_id ILIKE ?)`+doctorConds+` LIMIT 10`, args...).Scan(&patResults)
+					}
 
-				type BillResult struct {
-					ID          string  `json:"id"`
-					BillNo      string  `json:"bill_no"`
-					PatientID   string  `json:"patient_id"`
-					PatientName string  `json:"patient_name"`
-					Total       float64 `json:"total_amount"`
-					Status      string  `json:"status"`
-				}
-				args = []interface{}{like, like}
-				args = append(args, doctorArgs...)
-				var billResults []BillResult
-				db.Raw(`SELECT b.id, b.bill_no, b.patient_id, COALESCE(p.full_name,'') AS patient_name, b.total_amount, b.status FROM bills b LEFT JOIN patients p ON p.id = b.patient_id WHERE b.deleted_at IS NULL AND (b.bill_no ILIKE ? OR p.full_name ILIKE ?)`+doctorConds+` LIMIT 10`, args...).Scan(&billResults)
+					type ReferralResult struct {
+						ID          string `json:"id"`
+						PatientID   string `json:"patient_id"`
+						PatientName string `json:"patient_name"`
+						Department  string `json:"from_department_name"`
+						Status      string `json:"status"`
+						CreatedAt   string `json:"created_at"`
+					}
+					var refResults []ReferralResult
+					if pageSettingsService.IsEnabled(pagesettings.PageReferrals) {
+						args := []interface{}{like, like}
+						args = append(args, doctorArgs...)
+						db.Raw(`SELECT r.id, r.patient_id, COALESCE(p.full_name,'') AS patient_name, COALESCE(d.name,'') AS from_department_name, r.status, r.created_at::text FROM referrals r LEFT JOIN patients p ON p.id = r.patient_id LEFT JOIN departments d ON d.id = r.from_department_id WHERE r.deleted_at IS NULL AND (p.full_name ILIKE ? OR r.referral_no ILIKE ?)`+doctorConds+` LIMIT 10`, args...).Scan(&refResults)
+					}
 
-				utils.Success(c, 200, "ok", gin.H{"patients": patResults, "referrals": refResults, "bills": billResults})
-			})
+					type BillResult struct {
+						ID          string  `json:"id"`
+						BillNo      string  `json:"bill_no"`
+						PatientID   string  `json:"patient_id"`
+						PatientName string  `json:"patient_name"`
+						Total       float64 `json:"total_amount"`
+						Status      string  `json:"status"`
+					}
+					var billResults []BillResult
+					if pageSettingsService.IsEnabled(pagesettings.PageBilling) {
+						args := []interface{}{like, like}
+						args = append(args, doctorArgs...)
+						db.Raw(`SELECT b.id, b.bill_no, b.patient_id, COALESCE(p.full_name,'') AS patient_name, b.total_amount, b.status FROM bills b LEFT JOIN patients p ON p.id = b.patient_id WHERE b.deleted_at IS NULL AND (b.bill_no ILIKE ? OR p.full_name ILIKE ?)`+doctorConds+` LIMIT 10`, args...).Scan(&billResults)
+					}
+
+					utils.Success(c, 200, "ok", gin.H{"patients": patResults, "referrals": refResults, "bills": billResults})
+				})
 		} // staffGroup
 	}
 

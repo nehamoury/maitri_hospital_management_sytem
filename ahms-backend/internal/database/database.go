@@ -67,6 +67,7 @@ func Migrate(db *gorm.DB) error {
 		&models.Permission{},
 		&models.Role{},
 		&models.User{},
+		&models.PageSetting{},
 		&models.Department{},
 		&models.Doctor{},
 		&models.Patient{},
@@ -83,7 +84,14 @@ func Migrate(db *gorm.DB) error {
 		&models.ReferralCounter{},
 		&models.ReferralAttachment{},
 		&models.Medicine{},
+		&models.MedicineBatch{},
 		&models.InventoryTransaction{},
+		&models.Supplier{},
+		&models.PurchaseInvoice{},
+		&models.PurchaseInvoiceItem{},
+		&models.Dispensing{},
+		&models.DispensingItem{},
+		&models.DispensingBatchAllocation{},
 		&models.Bill{},
 		&models.BillItem{},
 		&models.BillCounter{},
@@ -102,7 +110,10 @@ func Migrate(db *gorm.DB) error {
 		&models.InvestigationOrderCounter{},
 
 		// Diet / Kitchen
+		&models.DietFoodGroup{},
+		&models.DietFoodItem{},
 		&models.DietPlan{},
+		&models.DietPlanMenu{},
 		&models.MealOrder{},
 		&models.DietTemplate{},
 
@@ -116,6 +127,12 @@ func Migrate(db *gorm.DB) error {
 		&models.DietOrder{},
 		&models.DischargeSummary{},
 		&models.AdmissionCounter{},
+
+		// Vital Records (Birth & Death)
+		&models.BirthRecord{},
+		&models.BirthRecordCounter{},
+		&models.DeathRecord{},
+		&models.DeathRecordCounter{},
 	); err != nil {
 		return fmt.Errorf("database: migration failed: %w", err)
 	}
@@ -130,7 +147,129 @@ func Migrate(db *gorm.DB) error {
 		return fmt.Errorf("database: failed to migrate legacy meal statuses: %w", err)
 	}
 
+	if err := backfillOpeningBatches(db); err != nil {
+		return fmt.Errorf("database: failed to backfill opening medicine batches: %w", err)
+	}
+
 	log.Println("database: migrations complete")
+	return nil
+}
+
+// backfillOpeningBatches creates an opening MedicineBatch for every existing
+// medicine that still holds stock on the legacy Medicine.StockQty column but
+// has no batch rows yet, so the batch ledger reconciles with the cached
+// balance after the batch-wise inventory migration. Idempotent: a medicine with
+// any batch (or zero stock) is skipped, so re-running does nothing.
+func backfillOpeningBatches(db *gorm.DB) error {
+	var meds []models.Medicine
+	if err := db.Where("stock_qty > 0").Find(&meds).Error; err != nil {
+		return err
+	}
+	if len(meds) == 0 {
+		return nil
+	}
+
+	// inventory_transactions.created_by_user_id is NOT NULL with an FK to
+	// users, so uuid.Nil cannot be used. Attribute the system-generated
+	// opening transaction to the first live user instead.
+	var systemUserID uuid.UUID
+	var sysUser models.User
+	if err := db.Where("deleted_at IS NULL").Order("created_at asc").First(&sysUser).Error; err != nil {
+		log.Println("database: no user yet; skipping opening inventory transaction (batches still created)")
+	}
+	systemUserID = sysUser.ID
+
+	for i := range meds {
+		m := &meds[i]
+		var count int64
+		if err := db.Model(&models.MedicineBatch{}).Where("medicine_id = ?", m.ID).Count(&count).Error; err != nil {
+			return err
+		}
+		if count > 0 {
+			continue
+		}
+		batchNo := m.BatchNumber
+		if batchNo == "" {
+			batchNo = "OPENING"
+		}
+		batch := models.MedicineBatch{
+			MedicineID:    m.ID,
+			BatchNumber:   batchNo,
+			ExpiryDate:    m.ExpiryDate,
+			PurchasePrice: m.PurchasePrice,
+			ReceivedQty:   m.StockQty,
+			RemainingQty:  m.StockQty,
+			Status:        models.BatchActive,
+			Notes:         "Opening balance migrated from legacy single-batch stock",
+		}
+		batch.ID = uuid.New()
+		if err := db.Create(&batch).Error; err != nil {
+			return err
+		}
+		if systemUserID == uuid.Nil {
+			// Fresh database without users yet: keep the batch but skip the
+			// ledger row (FK requires a real user). Batches reconcile the
+			// stock; re-running once user seeding is done closes the gap via
+			// the medicines-with-batch-but-no-OPENING-row pass below.
+			log.Printf("database: skipped opening transaction for medicine %s (no user yet)", m.ID)
+			continue
+		}
+		if err := db.Create(&models.InventoryTransaction{
+			MedicineID:      m.ID,
+			BatchID:         &batch.ID,
+			Type:            models.InventoryPurchase,
+			Quantity:        m.StockQty,
+			BalanceAfter:    m.StockQty,
+			BatchNumber:     batchNo,
+			ReferenceID:     "OPENING",
+			Notes:           "Opening balance migration",
+			CreatedByUserID: systemUserID,
+		}).Error; err != nil {
+			return err
+		}
+	}
+
+	// Compensation pass: a previous crashed run may have created batches
+	// whose OPENING ledger row was never inserted. Close that gap so the
+	// batch ledger reconciles with the cached stock balance.
+	for i := range meds {
+		m := &meds[i]
+		var txCount int64
+		if err := db.Model(&models.InventoryTransaction{}).
+			Where("medicine_id = ? AND reference_id = 'OPENING'", m.ID).
+			Count(&txCount).Error; err != nil {
+			return err
+		}
+		if txCount > 0 {
+			continue
+		}
+		if m.StockQty <= 0 {
+			continue
+		}
+		// The ledger row must reflect the live stock, so use the first
+		// (oldest/active) batch currently holding quantity for the medicine.
+		var batch models.MedicineBatch
+		if err := db.Where("medicine_id = ? AND remaining_qty > 0", m.ID).
+			Order("created_at asc").First(&batch).Error; err != nil {
+			continue // no batch with stock; nothing to record
+		}
+		if systemUserID == uuid.Nil {
+			continue
+		}
+		if err := db.Create(&models.InventoryTransaction{
+			MedicineID:      m.ID,
+			BatchID:         &batch.ID,
+			Type:            models.InventoryPurchase,
+			Quantity:        batch.RemainingQty,
+			BalanceAfter:    batch.RemainingQty,
+			BatchNumber:     batch.BatchNumber,
+			ReferenceID:     "OPENING",
+			Notes:           "Opening balance migration (recovered ledger row)",
+			CreatedByUserID: systemUserID,
+		}).Error; err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -265,6 +404,12 @@ func SeedPermissions(db *gorm.DB) error {
 		{Name: models.PermAdmissionDischarge, Description: "Discharge IPD patients."},
 		{Name: models.PermNoteCreate, Description: "Add progress notes and admission orders."},
 		{Name: models.PermDietCreate, Description: "Add diet orders for IPD admissions."},
+
+		// Vital Records (Birth & Death)
+		{Name: models.PermRecordView, Description: "View birth and death records."},
+		{Name: models.PermRecordCreate, Description: "Create birth and death records."},
+		{Name: models.PermRecordUpdate, Description: "Update birth and death records."},
+		{Name: models.PermRecordDelete, Description: "Delete (archive) birth and death records."},
 	}
 
 	permByName := make(map[string]*models.Permission, len(permissions))
@@ -331,6 +476,8 @@ func SeedPermissions(db *gorm.DB) error {
 			models.PermWardView, models.PermWardManage,
 			models.PermAdmissionView, models.PermAdmissionCreate, models.PermAdmissionUpdate, models.PermAdmissionDischarge,
 			models.PermNoteCreate, models.PermDietCreate,
+			models.PermRecordView, models.PermRecordCreate, models.PermRecordUpdate, models.PermRecordDelete,
+			models.PermRecordView, models.PermRecordCreate, models.PermRecordUpdate, models.PermRecordDelete,
 		}, append(viewClinical, append(treatmentCreate, treatmentView...)...)...),
 		models.RoleHospitalAdmin: append([]string{
 			models.PermPatientView, models.PermPatientCreate, models.PermPatientEdit,
@@ -355,6 +502,7 @@ func SeedPermissions(db *gorm.DB) error {
 			models.PermWardView, models.PermWardManage,
 			models.PermAdmissionView, models.PermAdmissionCreate, models.PermAdmissionUpdate, models.PermAdmissionDischarge,
 			models.PermNoteCreate, models.PermDietCreate,
+			models.PermRecordView, models.PermRecordCreate, models.PermRecordUpdate,
 		}, append(viewClinical, append(treatmentCreate, treatmentView...)...)...),
 		models.RoleReceptionist: append([]string{
 			models.PermPatientView, models.PermPatientCreate, models.PermPatientUpdate,
@@ -365,6 +513,7 @@ func SeedPermissions(db *gorm.DB) error {
 			models.PermDoctorView,
 			models.PermDepartmentView,
 			models.PermBillingView, models.PermDashboardView,
+			models.PermRecordView, models.PermRecordCreate,
 		}, append(viewClinical, models.PermTreatmentView)...),
 		models.RoleDoctor: append([]string{
 			models.PermPatientView, models.PermPatientUpdate,
@@ -402,6 +551,7 @@ func SeedPermissions(db *gorm.DB) error {
 			models.PermDietServe,
 			models.PermWardView, models.PermAdmissionView, models.PermAdmissionUpdate,
 			models.PermNoteCreate, models.PermDietCreate,
+			models.PermRecordView, models.PermRecordCreate,
 		}, append(viewClinical, treatmentView...)...),
 		models.RoleTherapist: append([]string{
 			models.PermPatientView,
@@ -414,7 +564,7 @@ func SeedPermissions(db *gorm.DB) error {
 			models.PermPharmacyView, models.PermPharmacyDispense, models.PermPharmacyStock,
 			models.PermInventoryManage,
 			models.PermDoctorView,
-			models.PermBillingView, models.PermDashboardView,
+			models.PermBillingView, models.PermBillPrint, models.PermDashboardView,
 		}, models.PermClinicalView, models.PermEncounterView),
 		models.RoleBillingAccounts: {
 			models.PermPatientView,
@@ -1028,3 +1178,98 @@ func SeedDietTemplates(db *gorm.DB) error {
 	return nil
 }
 
+// dietFoodGroupRows seeds the default food groups. Administrators can rename
+// them, change their order, deactivate them or add further groups (D, E, ...)
+// through the diet master API.
+var dietFoodGroupRows = []struct {
+	Code        string
+	Name        string
+	Description string
+	SortOrder   int
+}{
+	{"A", "Main Meal", "Dal, Chawal, Roti, Sabji, Khichdi and other main-course items.", 1},
+	{"B", "Drinks", "Dudh, Chai, Juice, Buttermilk and other beverages.", 2},
+	{"C", "Fruits, Salad & Light Snacks", "Fruits, salad, poha, upma and other light snacks.", 3},
+}
+
+// dietFoodItemRows seeds a starter food master. DefaultMeals is only a
+// suggestion; prescribers can place any item in any meal slot.
+var dietFoodItemRows = []struct {
+	GroupCode string
+	Name      string
+	Meals     models.JSONList
+	SortOrder int
+}{
+	{"A", "Dal", models.JSONList{models.MealTypeLunch, models.MealTypeDinner}, 1},
+	{"A", "Chawal", models.JSONList{models.MealTypeLunch, models.MealTypeDinner}, 2},
+	{"A", "Roti", models.JSONList{models.MealTypeLunch, models.MealTypeDinner}, 3},
+	{"A", "Sabji", models.JSONList{models.MealTypeLunch, models.MealTypeDinner}, 4},
+	{"A", "Khichdi", models.JSONList{models.MealTypeLunch, models.MealTypeDinner}, 5},
+	{"B", "Dudh", models.JSONList{models.MealTypeBreakfast, models.MealTypeSnacks}, 1},
+	{"B", "Chai", models.JSONList{models.MealTypeBreakfast, models.MealTypeSnacks}, 2},
+	{"B", "Juice", models.JSONList{models.MealTypeBreakfast, models.MealTypeSnacks}, 3},
+	{"B", "Buttermilk", models.JSONList{models.MealTypeLunch}, 4},
+	{"C", "Fruits", models.JSONList{models.MealTypeBreakfast, models.MealTypeSnacks}, 1},
+	{"C", "Salad", models.JSONList{models.MealTypeLunch, models.MealTypeDinner}, 2},
+	{"C", "Halka Nasta", models.JSONList{models.MealTypeBreakfast, models.MealTypeSnacks}, 3},
+	{"C", "Poha", models.JSONList{models.MealTypeBreakfast}, 4},
+	{"C", "Upma", models.JSONList{models.MealTypeBreakfast}, 5},
+}
+
+// SeedDietFoodMasters creates the default food groups and food items once.
+// It is idempotent and never deletes or overwrites an administrator's edits.
+func SeedDietFoodMasters(db *gorm.DB) error {
+	groupByCode := map[string]*models.DietFoodGroup{}
+
+	for _, row := range dietFoodGroupRows {
+		var group models.DietFoodGroup
+		err := db.Where("code = ?", row.Code).First(&group).Error
+		if err != nil {
+			if !errors.Is(err, gorm.ErrRecordNotFound) {
+				return fmt.Errorf("database: failed to query diet food group %s: %w", row.Code, err)
+			}
+			group = models.DietFoodGroup{
+				BaseModel:   models.BaseModel{ID: uuid.New()},
+				Code:        row.Code,
+				Name:        row.Name,
+				Description: row.Description,
+				SortOrder:   row.SortOrder,
+				IsActive:    true,
+			}
+			if err := db.Create(&group).Error; err != nil {
+				return fmt.Errorf("database: failed to seed diet food group %s: %w", row.Code, err)
+			}
+		}
+		groupByCode[row.Code] = &group
+	}
+
+	for _, row := range dietFoodItemRows {
+		group, ok := groupByCode[row.GroupCode]
+		if !ok {
+			continue
+		}
+		var count int64
+		if err := db.Model(&models.DietFoodItem{}).
+			Where("group_id = ? AND name = ?", group.ID, row.Name).
+			Count(&count).Error; err != nil {
+			return fmt.Errorf("database: failed to query diet food item %s: %w", row.Name, err)
+		}
+		if count > 0 {
+			continue
+		}
+		item := models.DietFoodItem{
+			BaseModel:    models.BaseModel{ID: uuid.New()},
+			GroupID:      group.ID,
+			Name:         row.Name,
+			DefaultMeals: row.Meals,
+			SortOrder:    row.SortOrder,
+			IsActive:     true,
+		}
+		if err := db.Create(&item).Error; err != nil {
+			return fmt.Errorf("database: failed to seed diet food item %s: %w", row.Name, err)
+		}
+	}
+
+	log.Println("database: diet food groups and items seeded")
+	return nil
+}

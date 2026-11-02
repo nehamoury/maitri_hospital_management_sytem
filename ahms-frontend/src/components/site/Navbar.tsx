@@ -4,7 +4,7 @@ import { Menu, Phone, X, Leaf, ChevronDown, Stethoscope, Building2, FlaskConical
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { ThemeToggle } from '../ThemeToggle'
-import { getPortalToken, clearPortalAuth } from '@/lib/api'
+import { getPortalToken, clearPortalAuth, api } from '@/lib/api'
 
 // ─── All links for mobile drawer ─────────────────────────────────────────────
 const allLinks = [
@@ -187,6 +187,21 @@ export function Navbar() {
   const [hasScrolled, setHasScrolled] = useState(false)
   const [open, setOpen] = useState(false)
   const [progress, setProgress] = useState(0)
+  const [portalEnabled, setPortalEnabled] = useState(true)
+  const [appointmentsEnabled, setAppointmentsEnabled] = useState(true)
+
+  useEffect(() => {
+    let cancelled = false
+    api.get<{ data: { pages: Record<string, boolean> } }>('/page-settings/enabled')
+      .then((res) => {
+        if (!cancelled) {
+          setPortalEnabled(res.data.data?.pages?.patient_portal !== false)
+          setAppointmentsEnabled(res.data.data?.pages?.appointments !== false)
+        }
+      })
+      .catch(() => { if (!cancelled) { setPortalEnabled(true); setAppointmentsEnabled(true) } })
+    return () => { cancelled = true }
+  }, [])
 
   useEffect(() => {
     const onScroll = () => {
@@ -342,7 +357,7 @@ export function Navbar() {
         <div className="hidden lg:flex items-center gap-2.5">
           {isLoggedIn ? (
             <AuthDropdown onLogout={handleLogout} />
-          ) : (
+          ) : portalEnabled ? (
             <Link
               to="/portal/login"
               className={cn(
@@ -354,10 +369,12 @@ export function Navbar() {
             >
               <UserCircle2 className="h-3.5 w-3.5" /> Patient Portal
             </Link>
+          ) : null}
+          {appointmentsEnabled && (
+            <Button asChild size="sm" className="rounded-full text-xs">
+              <Link to="/appointment">Book Appointment</Link>
+            </Button>
           )}
-          <Button asChild size="sm" className="rounded-full text-xs">
-            <Link to="/appointment">Book Appointment</Link>
-          </Button>
           <ThemeToggle />
           <a
             href="tel:+911800123456"
@@ -371,7 +388,7 @@ export function Navbar() {
         <div className="hidden md:flex lg:hidden items-center gap-2">
           {isLoggedIn ? (
             <AuthDropdown onLogout={handleLogout} />
-          ) : (
+          ) : portalEnabled ? (
             <Link
               to="/portal/login"
               className={cn(
@@ -383,10 +400,12 @@ export function Navbar() {
             >
               <UserCircle2 className="h-3.5 w-3.5" /> Portal
             </Link>
+          ) : null}
+          {appointmentsEnabled && (
+            <Button asChild size="sm" className="rounded-full text-xs px-3">
+              <Link to="/appointment">Book</Link>
+            </Button>
           )}
-          <Button asChild size="sm" className="rounded-full text-xs px-3">
-            <Link to="/appointment">Book</Link>
-          </Button>
           <Button
             variant="ghost"
             size="icon"
@@ -442,13 +461,15 @@ export function Navbar() {
       {open && (
         <div className="lg:hidden glass-panel max-w-[96%] mx-auto mt-2 rounded-2xl p-3 grid gap-1">
           {/* Book Appointment CTA */}
-          <Link
-            to="/appointment"
-            onClick={() => setOpen(false)}
-            className="flex items-center justify-center gap-2 bg-primary text-primary-foreground rounded-xl px-4 py-2.5 text-sm font-semibold mb-1"
-          >
-            Book Appointment
-          </Link>
+          {appointmentsEnabled && (
+            <Link
+              to="/appointment"
+              onClick={() => setOpen(false)}
+              className="flex items-center justify-center gap-2 bg-primary text-primary-foreground rounded-xl px-4 py-2.5 text-sm font-semibold mb-1"
+            >
+              Book Appointment
+            </Link>
+          )}
 
           {/* All nav links in 2-column grid on tablet */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
@@ -478,7 +499,7 @@ export function Navbar() {
           {/* Patient Portal */}
           {isLoggedIn ? (
             <MobileAuthAccordion onLogout={handleLogout} closeNav={() => setOpen(false)} />
-          ) : (
+          ) : portalEnabled ? (
             <Link
               to="/portal/login"
               onClick={() => setOpen(false)}
@@ -486,7 +507,7 @@ export function Navbar() {
             >
               <UserCircle2 className="h-4 w-4" /> Patient Portal
             </Link>
-          )}
+          ) : null}
 
           {/* Emergency */}
           <a

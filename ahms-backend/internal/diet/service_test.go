@@ -2,6 +2,7 @@ package diet
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,11 +14,14 @@ import (
 // fakeRepo is an in-memory Repository used to test the diet service layer
 // without a database.
 type fakeRepo struct {
-	plans    map[uuid.UUID]*models.DietPlan
-	meals    map[uuid.UUID]*models.MealOrder
-	admis    map[uuid.UUID]*models.Admission
+	plans     map[uuid.UUID]*models.DietPlan
+	meals     map[uuid.UUID]*models.MealOrder
+	admis     map[uuid.UUID]*models.Admission
 	templates map[uuid.UUID]*models.DietTemplate
 	admToPlan map[uuid.UUID]uuid.UUID // admission -> active plan
+	groups    map[uuid.UUID]*models.DietFoodGroup
+	items     map[uuid.UUID]*models.DietFoodItem
+	menus     map[uuid.UUID][]models.DietPlanMenu
 }
 
 func newFakeRepo() *fakeRepo {
@@ -27,6 +31,9 @@ func newFakeRepo() *fakeRepo {
 		admis:     map[uuid.UUID]*models.Admission{},
 		templates: map[uuid.UUID]*models.DietTemplate{},
 		admToPlan: map[uuid.UUID]uuid.UUID{},
+		groups:    map[uuid.UUID]*models.DietFoodGroup{},
+		items:     map[uuid.UUID]*models.DietFoodItem{},
+		menus:     map[uuid.UUID][]models.DietPlanMenu{},
 	}
 }
 
@@ -34,6 +41,14 @@ func (f *fakeRepo) CreateDietPlan(plan *models.DietPlan) error {
 	plan.ID = uuid.New()
 	f.plans[plan.ID] = plan
 	return nil
+}
+
+func (f *fakeRepo) GetAdmissionByID(id uuid.UUID) (*models.Admission, error) {
+	adm, ok := f.admis[id]
+	if !ok {
+		return nil, gorm.ErrRecordNotFound
+	}
+	return adm, nil
 }
 
 func (f *fakeRepo) GetDietPlan(id uuid.UUID, _ *models.DataScope) (*models.DietPlan, error) {
@@ -210,6 +225,137 @@ func (f *fakeRepo) UpdateDietTemplate(t *models.DietTemplate) error {
 	return nil
 }
 
+// ─── Food groups, items and plan menus (new menu feature) ───────────────────
+
+func (f *fakeRepo) ListFoodGroups(activeOnly bool) ([]models.DietFoodGroup, error) {
+	var out []models.DietFoodGroup
+	for _, g := range f.groups {
+		if activeOnly && !g.IsActive {
+			continue
+		}
+		cp := *g
+		cp.Items = nil
+		for _, item := range f.items {
+			if item.GroupID == g.ID && (!activeOnly || item.IsActive) {
+				cp.Items = append(cp.Items, *item)
+			}
+		}
+		out = append(out, cp)
+	}
+	return out, nil
+}
+
+func (f *fakeRepo) GetFoodGroup(id uuid.UUID) (*models.DietFoodGroup, error) {
+	g, ok := f.groups[id]
+	if !ok {
+		return nil, gorm.ErrRecordNotFound
+	}
+	cp := *g
+	cp.Items = nil
+	for _, item := range f.items {
+		if item.GroupID == id {
+			cp.Items = append(cp.Items, *item)
+		}
+	}
+	return &cp, nil
+}
+
+func (f *fakeRepo) GetFoodGroupByCode(code string) (*models.DietFoodGroup, error) {
+	for _, g := range f.groups {
+		if g.Code == code {
+			cp := *g
+			return &cp, nil
+		}
+	}
+	return nil, gorm.ErrRecordNotFound
+}
+
+func (f *fakeRepo) CreateFoodGroup(g *models.DietFoodGroup) error {
+	g.ID = uuid.New()
+	f.groups[g.ID] = g
+	return nil
+}
+
+func (f *fakeRepo) UpdateFoodGroup(g *models.DietFoodGroup) error {
+	if _, ok := f.groups[g.ID]; !ok {
+		return ErrNotFound
+	}
+	f.groups[g.ID] = g
+	return nil
+}
+
+func (f *fakeRepo) ListFoodItems(groupID *uuid.UUID, activeOnly bool) ([]models.DietFoodItem, error) {
+	var out []models.DietFoodItem
+	for _, item := range f.items {
+		if groupID != nil && item.GroupID != *groupID {
+			continue
+		}
+		if activeOnly && !item.IsActive {
+			continue
+		}
+		cp := *item
+		if g, ok := f.groups[item.GroupID]; ok {
+			cp.Group = *g
+		}
+		out = append(out, cp)
+	}
+	return out, nil
+}
+
+func (f *fakeRepo) GetFoodItem(id uuid.UUID) (*models.DietFoodItem, error) {
+	item, ok := f.items[id]
+	if !ok {
+		return nil, gorm.ErrRecordNotFound
+	}
+	cp := *item
+	if g, ok := f.groups[item.GroupID]; ok {
+		cp.Group = *g
+	}
+	return &cp, nil
+}
+
+func (f *fakeRepo) CreateFoodItem(i *models.DietFoodItem) error {
+	i.ID = uuid.New()
+	f.items[i.ID] = i
+	return nil
+}
+
+func (f *fakeRepo) UpdateFoodItem(i *models.DietFoodItem) error {
+	if _, ok := f.items[i.ID]; !ok {
+		return ErrNotFound
+	}
+	f.items[i.ID] = i
+	return nil
+}
+
+func (f *fakeRepo) FoodItemExists(groupID uuid.UUID, name string, excludeID uuid.UUID) (bool, error) {
+	for _, item := range f.items {
+		if item.GroupID == groupID && item.ID != excludeID && strings.EqualFold(item.Name, name) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (f *fakeRepo) ListDietPlanMenus(planID uuid.UUID) ([]models.DietPlanMenu, error) {
+	return f.menus[planID], nil
+}
+
+func (f *fakeRepo) GetDietPlanMenuForDay(planID uuid.UUID, dayNo int) ([]models.DietPlanMenu, error) {
+	var out []models.DietPlanMenu
+	for _, row := range f.menus[planID] {
+		if row.DayNo == dayNo {
+			out = append(out, row)
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeRepo) ReplaceDietPlanMenus(planID uuid.UUID, rows []models.DietPlanMenu) error {
+	f.menus[planID] = rows
+	return nil
+}
+
 // seedActiveAdmission creates an admitted admission with an open bed
 // allocation and returns its id.
 func seedActiveAdmission(f *fakeRepo) uuid.UUID {
@@ -220,7 +366,7 @@ func seedActiveAdmission(f *fakeRepo) uuid.UUID {
 	adm := &models.Admission{
 		BaseModel:     models.BaseModel{ID: admID},
 		PatientID:     uuid.New(),
-		Patient:       models.Patient{BaseModel: models.BaseModel{ID: uuid.New()}, FullName: "Test Patient", UHID: "MCAH-2026-000001"},
+		Patient:       models.Patient{BaseModel: models.BaseModel{ID: uuid.New()}, FullName: "Test Patient", UHID: "2026000001"},
 		AdmissionDate: now,
 		Status:        models.AdmissionAdmitted,
 		BedHistory: []models.AdmissionBed{
@@ -265,6 +411,26 @@ func seedMeal(f *fakeRepo, admID uuid.UUID, status string) uuid.UUID {
 		panic(err)
 	}
 	return meal.ID
+}
+
+// seedMenuForAllMeals writes one menu row for each standard meal slot on the
+// given day, so generation tests keep producing all four meal orders.
+func seedMenuForAllMeals(f *fakeRepo, planID uuid.UUID, dayNo int) {
+	groupID := uuid.New()
+	for _, mt := range standardMealTypes {
+		f.menus[planID] = append(f.menus[planID], models.DietPlanMenu{
+			BaseModel:  models.BaseModel{ID: uuid.New()},
+			DietPlanID: planID,
+			DayNo:      dayNo,
+			MealType:   mt,
+			GroupID:    groupID,
+			GroupCode:  "A",
+			GroupName:  "Main Meal",
+			GroupSort:  1,
+			ItemName:   "Dal",
+			SortOrder:  1,
+		})
+	}
 }
 
 func newTestService() (*service, *fakeRepo) {
@@ -377,7 +543,7 @@ func TestCancelMealOnlyFromPending(t *testing.T) {
 	admID := seedActiveAdmission(f)
 	mealID := seedMeal(f, admID, models.MealStatusPreparing)
 
-	err := s.CancelMeal(mealID, uuid.New(), CancelMealRequest{Reason: "wrong"} )
+	err := s.CancelMeal(mealID, uuid.New(), CancelMealRequest{Reason: "wrong"})
 	if !errors.Is(err, ErrInvalidTransition) {
 		t.Fatalf("expected ErrInvalidTransition for PREPARING cancel, got %v", err)
 	}
@@ -436,8 +602,10 @@ func TestCreateManualMealDuplicate(t *testing.T) {
 func TestGenerateDailyMealsIdempotent(t *testing.T) {
 	s, f := newTestService()
 	admID := seedActiveAdmission(f)
-	seedActivePlan(f, admID)
+	planID := seedActivePlan(f, admID)
 	day := time.Now()
+	plan, _ := f.GetDietPlan(planID, nil)
+	seedMenuForAllMeals(f, planID, planDayNumber(plan.StartDate, day))
 
 	count1, err := s.GenerateDailyMeals(day)
 	if err != nil {
@@ -459,8 +627,10 @@ func TestGenerateDailyMealsIdempotent(t *testing.T) {
 func TestGenerateDailyMealsCopiesInstructions(t *testing.T) {
 	s, f := newTestService()
 	admID := seedActiveAdmission(f)
-	seedActivePlan(f, admID)
+	planID := seedActivePlan(f, admID)
 	day := time.Now()
+	plan, _ := f.GetDietPlan(planID, nil)
+	seedMenuForAllMeals(f, planID, planDayNumber(plan.StartDate, day))
 
 	if _, err := s.GenerateDailyMeals(day); err != nil {
 		t.Fatalf("generation failed: %v", err)
@@ -471,6 +641,9 @@ func TestGenerateDailyMealsCopiesInstructions(t *testing.T) {
 		}
 		if m.SpecialInstructions != "Serve warm" {
 			t.Fatalf("expected plan instructions copied to meal, got %q", m.SpecialInstructions)
+		}
+		if m.MenuText != "A · Main Meal: Dal" {
+			t.Fatalf("expected menu snapshot copied to meal, got %q", m.MenuText)
 		}
 	}
 }
@@ -483,8 +656,8 @@ func TestUpdateDietPlan(t *testing.T) {
 	planID := seedActivePlan(f, admID)
 
 	updated, err := s.UpdateDietPlan(planID, UpdateDietPlanRequest{
-		DietType: "Peyadi",
-		Pathya:   "Rice peya",
+		DietType:  "Peyadi",
+		Pathya:    "Rice peya",
 		StartDate: time.Now().AddDate(0, 0, -1).Format("2006-01-02"),
 		EndDate:   time.Now().AddDate(0, 0, 3).Format("2006-01-02"),
 	}, uuid.New(), nil)
@@ -549,5 +722,322 @@ func TestCancelDietPlanRecordsAudit(t *testing.T) {
 	}
 	if plan.CancellationReason != "changed regimen" {
 		t.Fatalf("reason not persisted: %q", plan.CancellationReason)
+	}
+}
+
+// ─── Day-wise menu: helpers and generation ──────────────────────────────────
+
+func TestPlanDayNumber(t *testing.T) {
+	start := time.Date(2026, 8, 17, 0, 0, 0, 0, time.UTC)
+	cases := []struct {
+		date time.Time
+		want int
+	}{
+		{start, 1},
+		{start.AddDate(0, 0, 1), 2},
+		{start.AddDate(0, 0, 7), 8},
+	}
+	for _, tc := range cases {
+		if got := planDayNumber(start, tc.date); got != tc.want {
+			t.Fatalf("planDayNumber(%s) = %d, want %d", tc.date.Format("2006-01-02"), got, tc.want)
+		}
+	}
+
+	// A late-evening local timestamp still belongs to its own calendar day.
+	ist := time.FixedZone("IST", 5*3600+1800)
+	local := time.Date(2026, 8, 18, 23, 45, 0, 0, ist)
+	if got := planDayNumber(start, local); got != 2 {
+		t.Fatalf("expected calendar day 2 for local timestamp, got %d", got)
+	}
+}
+
+func TestBuildMenuText(t *testing.T) {
+	groupA, groupB := uuid.New(), uuid.New()
+	rows := []models.DietPlanMenu{
+		{GroupID: groupA, GroupCode: "A", GroupName: "Main Meal", ItemName: "Dal"},
+		{GroupID: groupA, GroupCode: "A", GroupName: "Main Meal", ItemName: "Chawal"},
+		{GroupID: groupB, GroupCode: "B", GroupName: "Drinks", ItemName: "Dudh"},
+	}
+	want := "A · Main Meal: Dal, Chawal\nB · Drinks: Dudh"
+	if got := buildMenuText(rows); got != want {
+		t.Fatalf("buildMenuText = %q, want %q", got, want)
+	}
+	if got := buildMenuText(nil); got != "" {
+		t.Fatalf("expected empty text for no rows, got %q", got)
+	}
+}
+
+func TestGenerateDailyMealsOnlyConfiguredMeals(t *testing.T) {
+	s, f := newTestService()
+	admID := seedActiveAdmission(f)
+	planID := seedActivePlan(f, admID)
+	day := time.Now()
+	plan, _ := f.GetDietPlan(planID, nil)
+	dayNo := planDayNumber(plan.StartDate, day)
+
+	// Configure only breakfast and lunch for this day.
+	for _, mt := range []string{models.MealTypeBreakfast, models.MealTypeLunch} {
+		f.menus[planID] = append(f.menus[planID], models.DietPlanMenu{
+			BaseModel: models.BaseModel{ID: uuid.New()}, DietPlanID: planID,
+			DayNo: dayNo, MealType: mt, GroupID: uuid.New(),
+			GroupCode: "A", GroupName: "Main Meal", ItemName: "Dal", SortOrder: 1,
+		})
+	}
+
+	count, err := s.GenerateDailyMeals(day)
+	if err != nil {
+		t.Fatalf("generation failed: %v", err)
+	}
+	if count != 2 {
+		t.Fatalf("expected 2 configured meals, got %d", count)
+	}
+	seen := map[string]bool{}
+	for _, m := range f.meals {
+		seen[m.MealType] = true
+	}
+	if !seen[models.MealTypeBreakfast] || !seen[models.MealTypeLunch] {
+		t.Fatal("configured breakfast and lunch orders should exist")
+	}
+	if seen[models.MealTypeDinner] || seen[models.MealTypeSnacks] {
+		t.Fatal("unconfigured dinner/snacks orders must not be created")
+	}
+}
+
+func TestGenerateDailyMealsSkipsDayWithoutMenu(t *testing.T) {
+	s, f := newTestService()
+	admID := seedActiveAdmission(f)
+	seedActivePlan(f, admID)
+
+	count, err := s.GenerateDailyMeals(time.Now())
+	if err != nil {
+		t.Fatalf("generation failed: %v", err)
+	}
+	if count != 0 {
+		t.Fatalf("expected 0 meals when no menu is configured, got %d", count)
+	}
+	if len(f.meals) != 0 {
+		t.Fatalf("expected no meal rows, got %d", len(f.meals))
+	}
+}
+
+// ─── Day-wise menu: save/read ───────────────────────────────────────────────
+
+func seedGroupAndItems(t *testing.T, s *service) (DietFoodGroupResponse, DietFoodItemResponse) {
+	t.Helper()
+	group, err := s.CreateFoodGroup(DietFoodGroupRequest{
+		Code:      "A",
+		Name:      "Main Meal",
+		SortOrder: 1,
+	})
+	if err != nil {
+		t.Fatalf("create group: %v", err)
+	}
+	item, err := s.CreateFoodItem(DietFoodItemRequest{
+		GroupID:      group.ID.String(),
+		Name:         "Dal",
+		DefaultMeals: []string{models.MealTypeLunch, models.MealTypeDinner},
+	})
+	if err != nil {
+		t.Fatalf("create item: %v", err)
+	}
+	return *group, *item
+}
+
+func TestCreateFoodGroupAutoCode(t *testing.T) {
+	s, _ := newTestService()
+	first, err := s.CreateFoodGroup(DietFoodGroupRequest{Name: "Main Meal"})
+	if err != nil {
+		t.Fatalf("create first group: %v", err)
+	}
+	if first.Code != "A" {
+		t.Fatalf("expected auto code A, got %s", first.Code)
+	}
+	second, err := s.CreateFoodGroup(DietFoodGroupRequest{Name: "Drinks"})
+	if err != nil {
+		t.Fatalf("create second group: %v", err)
+	}
+	if second.Code != "B" {
+		t.Fatalf("expected auto code B, got %s", second.Code)
+	}
+}
+
+func TestCreateFoodItemRejectsDuplicate(t *testing.T) {
+	s, _ := newTestService()
+	group, _ := seedGroupAndItems(t, s)
+	_, err := s.CreateFoodItem(DietFoodItemRequest{GroupID: group.ID.String(), Name: "dal"})
+	if !errors.Is(err, ErrDuplicateFood) {
+		t.Fatalf("expected ErrDuplicateFood, got %v", err)
+	}
+}
+
+func TestSaveDietPlanMenuSnapshotsItemNames(t *testing.T) {
+	s, f := newTestService()
+	admID := seedActiveAdmission(f)
+	planID := seedActivePlan(f, admID)
+	group, item := seedGroupAndItems(t, s)
+
+	plan, _ := f.GetDietPlan(planID, nil)
+	maxDay := planDayNumber(plan.StartDate, plan.EndDate)
+
+	menu, err := s.SaveDietPlanMenu(planID, SaveDietPlanMenuRequest{
+		Days: []DietPlanMenuDayInput{{
+			DayNo: 1,
+			Meals: []DietPlanMenuMealInput{{
+				MealType: models.MealTypeLunch,
+				Groups: []DietPlanMenuGroupInput{{
+					GroupID: group.ID.String(),
+					Items: []DietPlanMenuItemInput{
+						{FoodItemID: strPtr(item.ID.String())},
+						{Text: "Ghee"},
+					},
+				}},
+			}},
+		}},
+	}, nil)
+	if err != nil {
+		t.Fatalf("save menu: %v", err)
+	}
+	if len(menu.Days) != maxDay {
+		t.Fatalf("expected %d days in response, got %d", maxDay, len(menu.Days))
+	}
+	day1 := menu.Days[0]
+	if len(day1.Meals) != 1 || day1.Meals[0].MealType != models.MealTypeLunch {
+		t.Fatalf("expected only lunch configured on day 1, got %+v", day1.Meals)
+	}
+	items := day1.Meals[0].Groups[0].Items
+	if len(items) != 2 || items[0].Text != "Dal" || items[1].Text != "Ghee" {
+		t.Fatalf("unexpected saved items: %+v", items)
+	}
+
+	// Renaming the master item must not rewrite the saved chart.
+	master, _ := f.GetFoodItem(item.ID)
+	master.Name = "Dal Tadka"
+	if err := f.UpdateFoodItem(master); err != nil {
+		t.Fatalf("rename master: %v", err)
+	}
+	reread, err := s.GetDietPlanMenu(planID, nil)
+	if err != nil {
+		t.Fatalf("read menu: %v", err)
+	}
+	if got := reread.Days[0].Meals[0].Groups[0].Items[0].Text; got != "Dal" {
+		t.Fatalf("saved menu should keep Dal, got %q", got)
+	}
+}
+
+func TestSaveDietPlanMenuRejectsOutOfRangeDay(t *testing.T) {
+	s, f := newTestService()
+	admID := seedActiveAdmission(f)
+	planID := seedActivePlan(f, admID)
+	group, item := seedGroupAndItems(t, s)
+
+	_, err := s.SaveDietPlanMenu(planID, SaveDietPlanMenuRequest{
+		Days: []DietPlanMenuDayInput{{
+			DayNo: 999,
+			Meals: []DietPlanMenuMealInput{{
+				MealType: models.MealTypeLunch,
+				Groups: []DietPlanMenuGroupInput{{
+					GroupID: group.ID.String(),
+					Items:   []DietPlanMenuItemInput{{FoodItemID: strPtr(item.ID.String())}},
+				}},
+			}},
+		}},
+	}, nil)
+	if !errors.Is(err, ErrInvalidDay) {
+		t.Fatalf("expected ErrInvalidDay, got %v", err)
+	}
+}
+
+func TestSaveDietPlanMenuRejectsInactivePlan(t *testing.T) {
+	s, f := newTestService()
+	admID := seedActiveAdmission(f)
+	planID := seedActivePlan(f, admID)
+	group, item := seedGroupAndItems(t, s)
+
+	if err := s.CancelDietPlan(planID, uuid.New(), CancelDietPlanRequest{Reason: "done"}, nil); err != nil {
+		t.Fatalf("cancel plan: %v", err)
+	}
+	_, err := s.SaveDietPlanMenu(planID, SaveDietPlanMenuRequest{
+		Days: []DietPlanMenuDayInput{{
+			DayNo: 1,
+			Meals: []DietPlanMenuMealInput{{
+				MealType: models.MealTypeLunch,
+				Groups: []DietPlanMenuGroupInput{{
+					GroupID: group.ID.String(),
+					Items:   []DietPlanMenuItemInput{{FoodItemID: strPtr(item.ID.String())}},
+				}},
+			}},
+		}},
+	}, nil)
+	if !errors.Is(err, ErrPlanNotActive) {
+		t.Fatalf("expected ErrPlanNotActive, got %v", err)
+	}
+}
+
+func TestSaveDietPlanMenuRejectsCrossGroupItem(t *testing.T) {
+	s, f := newTestService()
+	admID := seedActiveAdmission(f)
+	planID := seedActivePlan(f, admID)
+	groupA, _ := seedGroupAndItems(t, s)
+	groupB, err := s.CreateFoodGroup(DietFoodGroupRequest{Code: "B", Name: "Drinks"})
+	if err != nil {
+		t.Fatalf("create group B: %v", err)
+	}
+	itemB, err := s.CreateFoodItem(DietFoodItemRequest{GroupID: groupB.ID.String(), Name: "Dudh"})
+	if err != nil {
+		t.Fatalf("create item B: %v", err)
+	}
+
+	// Item B cannot be placed under group A.
+	_, err = s.SaveDietPlanMenu(planID, SaveDietPlanMenuRequest{
+		Days: []DietPlanMenuDayInput{{
+			DayNo: 1,
+			Meals: []DietPlanMenuMealInput{{
+				MealType: models.MealTypeBreakfast,
+				Groups: []DietPlanMenuGroupInput{{
+					GroupID: groupA.ID.String(),
+					Items:   []DietPlanMenuItemInput{{FoodItemID: strPtr(itemB.ID.String())}},
+				}},
+			}},
+		}},
+	}, nil)
+	if !errors.Is(err, ErrInvalidMenuItem) {
+		t.Fatalf("expected ErrInvalidMenuItem, got %v", err)
+	}
+}
+
+func strPtr(s string) *string { return &s }
+
+// ─── IPD-only admission validation ──────────────────────────────────────────
+
+func TestCreateDietPlanRejectsNonAdmittedPatient(t *testing.T) {
+	s, f := newTestService()
+	admID := seedActiveAdmission(f)
+	f.admis[admID].Status = models.AdmissionDischarged
+
+	_, err := s.CreateDietPlan(CreateDietPlanRequest{
+		AdmissionID: admID.String(),
+		PatientID:   f.admis[admID].PatientID.String(),
+		DietType:    "Laghu Ahar",
+		StartDate:   time.Now().Format("2006-01-02"),
+		EndDate:     time.Now().AddDate(0, 0, 3).Format("2006-01-02"),
+	}, uuid.New(), nil)
+	if !errors.Is(err, ErrNotAdmitted) {
+		t.Fatalf("expected ErrNotAdmitted, got %v", err)
+	}
+}
+
+func TestCreateDietPlanRejectsPatientMismatch(t *testing.T) {
+	s, f := newTestService()
+	admID := seedActiveAdmission(f)
+
+	_, err := s.CreateDietPlan(CreateDietPlanRequest{
+		AdmissionID: admID.String(),
+		PatientID:   uuid.New().String(),
+		DietType:    "Laghu Ahar",
+		StartDate:   time.Now().Format("2006-01-02"),
+		EndDate:     time.Now().AddDate(0, 0, 3).Format("2006-01-02"),
+	}, uuid.New(), nil)
+	if !errors.Is(err, ErrPatientMismatch) {
+		t.Fatalf("expected ErrPatientMismatch, got %v", err)
 	}
 }

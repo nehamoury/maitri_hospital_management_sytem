@@ -62,7 +62,7 @@ function getDeptSpecialists(name: string, backendCount?: number): number {
 
 export function DepartmentSection({ departments }: { departments: Department[] | null }) {
   return (
-    <Section bg="white">
+    <Section bg="white" className="pt-10 md:pt-14 lg:pt-16">
       <div className="flex flex-col md:flex-row md:items-end justify-between mb-12 gap-6">
         <motion.div
           variants={fadeUp}
@@ -73,7 +73,10 @@ export function DepartmentSection({ departments }: { departments: Department[] |
           <div className="text-xs font-bold uppercase tracking-widest text-teal-700 dark:text-teal-400 mb-3">
             Centres of Excellence
           </div>
-          <h2 className="text-3xl md:text-4xl lg:text-5xl font-bold text-slate-900 dark:text-white" style={{ fontFamily: "'Poppins', sans-serif" }}>
+          <h2 
+            className="text-3xl md:text-4xl lg:text-5xl font-semibold text-slate-700 dark:text-slate-200 tracking-tight leading-tight" 
+            style={{ fontFamily: "'Outfit', sans-serif" }}
+          >
             Specialty departments<br />rooted in classical texts
           </h2>
         </motion.div>

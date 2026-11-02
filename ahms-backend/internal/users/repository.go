@@ -50,7 +50,7 @@ func (r *repository) FindAll() ([]models.User, error) {
 	var users []models.User
 	err := r.db.Preload("Role").
 		Where("role_id IS NOT NULL").
-		Order("created_at desc").
+		Order("created_at asc").
 		Find(&users).Error
 	return users, err
 }

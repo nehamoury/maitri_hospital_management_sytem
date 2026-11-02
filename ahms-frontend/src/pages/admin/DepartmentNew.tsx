@@ -1,0 +1,160 @@
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { api, errorMessage } from '../../lib/api'
+import { Card, Button, Input, Select, Textarea, Field } from '../../components/ui'
+import { ArrowLeft, FolderPlus } from 'lucide-react'
+import { toast } from 'sonner'
+
+export default function DepartmentNew() {
+  const navigate = useNavigate()
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+
+  const [form, setForm] = useState({
+    name: '',
+    code: '',
+    type: 'CLINICAL',
+    description: '',
+    consultation_fee: '300',
+    is_active: true,
+  })
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setLoading(true)
+    setError('')
+
+    try {
+      await api.post('/departments', {
+        name: form.name,
+        code: form.code,
+        type: form.type,
+        description: form.description,
+        consultation_fee: Number(form.consultation_fee) || 0,
+        is_active: form.is_active,
+      })
+
+      toast.success(`Department "${form.name}" created successfully!`)
+      navigate('/admin/departments')
+    } catch (err) {
+      setError(errorMessage(err, 'Failed to create department'))
+      toast.error('Failed to create department')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <div className="space-y-6 max-w-3xl mx-auto pb-12">
+      {/* Top Breadcrumb & Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border pb-4">
+        <div>
+          <div className="flex items-center gap-2 text-xs text-muted-foreground mb-1">
+            <Link to="/admin" className="hover:text-primary transition-colors">Admin</Link>
+            <span>/</span>
+            <Link to="/admin/departments" className="hover:text-primary transition-colors">Departments</Link>
+            <span>/</span>
+            <span className="text-foreground font-semibold">Add Department</span>
+          </div>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2.5">
+            <FolderPlus className="h-6 w-6 text-primary" />
+            Add Hospital Department
+          </h1>
+          <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+            Configure new specialty Ayurvedic wing, consultation charges, and wing category.
+          </p>
+        </div>
+
+        <Button variant="secondary" onClick={() => navigate('/admin/departments')} className="self-start sm:self-auto">
+          <ArrowLeft className="h-4 w-4 mr-1.5" />
+          Back to Departments
+        </Button>
+      </div>
+
+      {error && (
+        <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive font-medium flex items-center gap-2">
+          <span>{error}</span>
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="space-y-6">
+        <Card className="p-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <Field label="Department Name *" hint="e.g. Kayachikitsa, Panchakarma, Shalya">
+              <Input
+                required
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                placeholder="Department Name"
+              />
+            </Field>
+
+            <Field label="Department Code *" hint="Unique short code (e.g. DEP-008)">
+              <Input
+                required
+                value={form.code}
+                onChange={(e) => setForm({ ...form, code: e.target.value })}
+                placeholder="DEP-008"
+              />
+            </Field>
+
+            <Field label="Operational Wing Type *">
+              <Select
+                value={form.type}
+                onChange={(e) => setForm({ ...form, type: e.target.value })}
+              >
+                <option value="CLINICAL">Clinical Medical Specialty</option>
+                <option value="NON_CLINICAL">Non-Clinical Support</option>
+                <option value="ADMINISTRATIVE">Hospital Administration</option>
+              </Select>
+            </Field>
+
+            <Field label="Default Consultation Fee (₹)">
+              <Input
+                type="number"
+                min="0"
+                value={form.consultation_fee}
+                onChange={(e) => setForm({ ...form, consultation_fee: e.target.value })}
+                placeholder="300"
+              />
+            </Field>
+
+            <div className="md:col-span-2">
+              <Field label="Description" hint="Clinical scope and patient services offered">
+                <Textarea
+                  rows={3}
+                  value={form.description}
+                  onChange={(e) => setForm({ ...form, description: e.target.value })}
+                  placeholder="Overview of treatments, conditions handled, and specialized clinical facilities..."
+                />
+              </Field>
+            </div>
+
+            <div className="flex items-center gap-3 pt-2">
+              <input
+                type="checkbox"
+                id="dept_active"
+                checked={form.is_active}
+                onChange={(e) => setForm({ ...form, is_active: e.target.checked })}
+                className="h-4 w-4 rounded border-border text-primary focus:ring-primary cursor-pointer"
+              />
+              <label htmlFor="dept_active" className="text-sm font-semibold text-foreground cursor-pointer">
+                Department Active & Accepting Patient Registrations
+              </label>
+            </div>
+          </div>
+        </Card>
+
+        {/* Submit Actions */}
+        <div className="flex items-center justify-end gap-3 pt-4">
+          <Button type="button" variant="secondary" onClick={() => navigate('/admin/departments')}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={loading} className="px-6 py-2.5 font-semibold">
+            {loading ? 'Creating Department...' : 'Save Department'}
+          </Button>
+        </div>
+      </form>
+    </div>
+  )
+}

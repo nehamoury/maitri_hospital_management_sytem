@@ -67,7 +67,7 @@ export function SummaryCards({ summary }: SummaryCardsProps) {
               </div>
               <div className="min-w-0">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{c.title}</p>
-                <p className="text-xl font-bold text-foreground mt-0.5 font-mono">{c.value}</p>
+                <p className="text-xl font-bold text-foreground mt-0.5">{c.value}</p>
               </div>
             </div>
           </Card>

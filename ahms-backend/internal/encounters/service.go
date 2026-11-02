@@ -10,8 +10,9 @@ import (
 // Service contains encounter business logic.
 type Service interface {
 	Create(req CreateEncounterRequest, createdByUserID uuid.UUID) (*models.Encounter, error)
-	List(patientID, departmentID, doctorID, status string, date string, scope *models.DataScope) ([]models.Encounter, error)
+	List(patientID, departmentID, doctorID, status, date, encounterType string, scope *models.DataScope) ([]models.Encounter, error)
 	GetByID(id uuid.UUID, scope *models.DataScope) (*models.Encounter, error)
+	GetByAdmissionID(admissionID uuid.UUID, scope *models.DataScope) ([]models.Encounter, error)
 	UpdateStatus(id uuid.UUID, status string, scope *models.DataScope) (*models.Encounter, error)
 }
 
@@ -85,7 +86,7 @@ func (s *service) Create(req CreateEncounterRequest, createdByUserID uuid.UUID) 
 	return e, nil
 }
 
-func (s *service) List(patientID, departmentID, doctorID, status, date string, scope *models.DataScope) ([]models.Encounter, error) {
+func (s *service) List(patientID, departmentID, doctorID, status, date, encounterType string, scope *models.DataScope) ([]models.Encounter, error) {
 	var pID, dID, docID *uuid.UUID
 	if patientID != "" {
 		id, err := uuid.Parse(patientID)
@@ -118,11 +119,17 @@ func (s *service) List(patientID, departmentID, doctorID, status, date string, s
 		day = &parsed
 	}
 
-	return s.repo.FindAll(pID, dID, docID, status, day, scope)
+	return s.repo.FindAll(pID, dID, docID, status, day, encounterType, scope)
 }
 
 func (s *service) GetByID(id uuid.UUID, scope *models.DataScope) (*models.Encounter, error) {
 	return s.repo.FindByID(id, scope)
+}
+
+// GetByAdmissionID resolves the encounters raised for an IPD admission so the
+// print layer can render the admission's consultation/case history.
+func (s *service) GetByAdmissionID(admissionID uuid.UUID, scope *models.DataScope) ([]models.Encounter, error) {
+	return s.repo.FindByAdmissionID(admissionID, scope)
 }
 
 func (s *service) UpdateStatus(id uuid.UUID, status string, scope *models.DataScope) (*models.Encounter, error) {

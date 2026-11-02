@@ -11,7 +11,7 @@ func TestGenerateAndParseAccessToken(t *testing.T) {
 	m := NewJWTManager("test-secret-at-least-32-characters-long!!", time.Hour, 24*time.Hour)
 	userID := uuid.New()
 
-	token, err := m.GenerateAccessToken(userID, "doctor@ahms.local", "DOCTOR")
+	token, err := m.GenerateAccessToken(userID, "doctor@ahms.local", "DOCTOR", false)
 	if err != nil {
 		t.Fatalf("GenerateAccessToken returned error: %v", err)
 	}
@@ -36,7 +36,7 @@ func TestGenerateAndParseAccessToken(t *testing.T) {
 
 func TestRefreshTokenRejectedOnAccessResource(t *testing.T) {
 	m := NewJWTManager("test-secret-at-least-32-characters-long!!", time.Hour, 24*time.Hour)
-	refresh, err := m.GenerateRefreshToken(uuid.New(), "u@ahms.local", "RECEPTIONIST")
+	refresh, err := m.GenerateRefreshToken(uuid.New(), "u@ahms.local", "RECEPTIONIST", false)
 	if err != nil {
 		t.Fatalf("GenerateRefreshToken returned error: %v", err)
 	}
@@ -53,7 +53,7 @@ func TestParseRejectsWrongSecret(t *testing.T) {
 	m1 := NewJWTManager("secret-one-12345678901234567890-abc", time.Hour, time.Hour)
 	m2 := NewJWTManager("secret-two-12345678901234567890-xyz", time.Hour, time.Hour)
 
-	token, err := m1.GenerateAccessToken(uuid.New(), "a@b.c", "DOCTOR")
+	token, err := m1.GenerateAccessToken(uuid.New(), "a@b.c", "DOCTOR", false)
 	if err != nil {
 		t.Fatal(err)
 	}

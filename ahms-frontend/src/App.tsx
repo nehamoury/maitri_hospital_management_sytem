@@ -5,6 +5,7 @@ import { getPortalToken } from './lib/api'
 import { AdminLayout, AdminProtected } from './components/AdminLayout'
 import { PublicPage, PortalShell } from './components/PublicLayout'
 import { PermissionGate } from './lib/can'
+import { PageVisibilityProvider, PageVisibilityGate, PAGE_KEYS } from './lib/pageVisibility'
 import { Toaster } from 'sonner'
 
 const AdminLogin = lazy(() => import('./pages/admin/AdminLogin'))
@@ -23,18 +24,31 @@ const TreatmentPlans = lazy(() => import('./pages/admin/TreatmentPlans'))
 const TreatmentSessions = lazy(() => import('./pages/admin/TreatmentSessions'))
 const Pharmacy = lazy(() => import('./pages/admin/Pharmacy'))
 const Billing = lazy(() => import('./pages/admin/Billing'))
+const Diet = lazy(() => import('./pages/admin/diet/KitchenDashboard'))
 const Admissions = lazy(() => import('./pages/admin/Admissions'))
 const AdmissionDetail = lazy(() => import('./pages/admin/AdmissionDetail'))
 const Wards = lazy(() => import('./pages/admin/Wards'))
 const Reports = lazy(() => import('./pages/admin/reports/Reports'))
 const Lab = lazy(() => import('./pages/admin/lab/Lab'))
 const Doctors = lazy(() => import('./pages/admin/Doctors'))
+const DoctorNew = lazy(() => import('./pages/admin/DoctorNew'))
+const DoctorAdminDetail = lazy(() => import('./pages/admin/DoctorAdminDetail'))
+const AppointmentNew = lazy(() => import('./pages/admin/AppointmentNew'))
 const Departments = lazy(() => import('./pages/admin/Departments'))
+const DepartmentNew = lazy(() => import('./pages/admin/DepartmentNew'))
 const DepartmentDetail = lazy(() => import('./pages/admin/DepartmentDetail'))
 const AuditLogs = lazy(() => import('./pages/admin/AuditLogs'))
 const Users = lazy(() => import('./pages/admin/Users'))
+const UserNew = lazy(() => import('./pages/admin/UserNew'))
 const Roles = lazy(() => import('./pages/admin/Roles'))
 const Profile = lazy(() => import('./pages/admin/Profile'))
+const PageManagement = lazy(() => import('./pages/admin/PageManagement'))
+const BirthRecords = lazy(() => import('./pages/admin/records/BirthRecords'))
+const BirthRecordNew = lazy(() => import('./pages/admin/records/BirthRecordNew'))
+const BirthRecordDetail = lazy(() => import('./pages/admin/records/BirthRecordDetail'))
+const DeathRecords = lazy(() => import('./pages/admin/records/DeathRecords'))
+const DeathRecordNew = lazy(() => import('./pages/admin/records/DeathRecordNew'))
+const DeathRecordDetail = lazy(() => import('./pages/admin/records/DeathRecordDetail'))
 
 const Home = lazy(() => import('./pages/public/Home'))
 const PublicDepartments = lazy(() => import('./pages/public/Departments'))
@@ -63,6 +77,7 @@ const PortalBills = lazy(() => import('./pages/portal/PortalBills'))
 const PortalProfile = lazy(() => import('./pages/portal/PortalProfile'))
 const PortalTreatmentPlans = lazy(() => import('@/pages/portal/PortalTreatmentPlans')) // new page
 const PortalSessions = lazy(() => import('@/pages/portal/PortalSessions')) // new page
+const PortalDiet = lazy(() => import('@/pages/portal/PortalDiet'))
 
 function PortalProtected({ children }: { children: React.ReactNode }) {
   const { token, user } = useAuth()
@@ -86,11 +101,11 @@ function PageFallback() {
 
 function ScrollToTop() {
   const { pathname } = useLocation()
-  
+
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [pathname])
-  
+
   return null
 }
 
@@ -103,84 +118,101 @@ export default function App() {
       <BrowserRouter>
         <ScrollProvider>
           <ScrollToTop />
-        <AuthProvider>
-          <Toaster position="top-right" richColors />
-          <Suspense fallback={<PageFallback />}>
-          <Routes>
-            <Route path="/login" element={<AdminLogin />} />
+          <AuthProvider>
+            <Toaster position="top-right" richColors />
+            <Suspense fallback={<PageFallback />}>
+              <Routes>
+                <Route path="/login" element={<AdminLogin />} />
 
-            <Route path="/admin" element={<AdminProtected><AdminLayout /></AdminProtected>}>
-              <Route index element={<PermissionGate permission="dashboard.view"><Dashboard /></PermissionGate>} />
-              <Route path="patients" element={<PermissionGate permission="patient.view"><Patients /></PermissionGate>} />
-              <Route path="patients/new" element={<PermissionGate permission="patient.create"><PatientNew /></PermissionGate>} />
-              <Route path="patients/:id" element={<PermissionGate permission="patient.view"><PatientDetail /></PermissionGate>} />
-              <Route path="appointments" element={<PermissionGate permission="appointment.view"><Appointments /></PermissionGate>} />
-              <Route path="encounters" element={<PermissionGate permission="encounter.view"><Encounters /></PermissionGate>} />
-              <Route path="token-board" element={<PermissionGate permission="encounter.view"><TokenBoard /></PermissionGate>} />
-              <Route path="encounters/:id/consultation" element={<PermissionGate permission="consultation.view"><Consultation /></PermissionGate>} />
-              <Route path="encounters/:id/prescriptions" element={<PermissionGate permission="prescription.view"><Prescriptions /></PermissionGate>} />
-              <Route path="referrals" element={<PermissionGate permission="referral.view"><Referrals /></PermissionGate>} />
-              <Route path="referrals/:id" element={<PermissionGate permission="referral.view"><ReferralDetail /></PermissionGate>} />
-              <Route path="treatment-plans" element={<PermissionGate permission="treatment.view"><TreatmentPlans /></PermissionGate>} />
-              <Route path="treatment-sessions" element={<PermissionGate permission="treatment.session"><TreatmentSessions /></PermissionGate>} />
-              <Route path="pharmacy" element={<PermissionGate permission="pharmacy.view"><Pharmacy /></PermissionGate>} />
-              <Route path="billing" element={<PermissionGate permission="billing.view"><Billing /></PermissionGate>} />
-              <Route path="admissions" element={<PermissionGate permission="admission.view"><Admissions /></PermissionGate>} />
-              <Route path="admissions/:id" element={<PermissionGate permission="admission.view"><AdmissionDetail /></PermissionGate>} />
-              <Route path="wards" element={<PermissionGate permission="ward.view"><Wards /></PermissionGate>} />
-              <Route path="reports" element={<PermissionGate permission="reports.view"><Reports /></PermissionGate>} />
-              <Route path="lab" element={<PermissionGate permission="lab.view"><Lab /></PermissionGate>} />
-              <Route path="doctors" element={<PermissionGate permission="doctor.view"><Doctors /></PermissionGate>} />
-              <Route path="departments" element={<PermissionGate permission="department.view"><Departments /></PermissionGate>} />
-              <Route path="departments/:id" element={<PermissionGate permission="department.view"><DepartmentDetail /></PermissionGate>} />
-              <Route path="audit" element={<PermissionGate permission="audit.view"><AuditLogs /></PermissionGate>} />
-              <Route path="users" element={<PermissionGate permission="user.view"><Users /></PermissionGate>} />
-              <Route path="roles" element={<PermissionGate permission="role.manage"><Roles /></PermissionGate>} />
-              <Route path="profile" element={<Profile />} />
-            </Route>
+                <Route path="/admin" element={<AdminProtected><PageVisibilityProvider><AdminLayout /></PageVisibilityProvider></AdminProtected>}>
+                  <Route index element={<PermissionGate permission="dashboard.view"><Dashboard /></PermissionGate>} />
+                  <Route path="patients" element={<PageVisibilityGate pageKey={PAGE_KEYS.patients}><PermissionGate permission="patient.view"><Patients /></PermissionGate></PageVisibilityGate>} />
+                  <Route path="patients/new" element={<PageVisibilityGate pageKey={PAGE_KEYS.patients}><PermissionGate permission="patient.create"><PatientNew /></PermissionGate></PageVisibilityGate>} />
+                  <Route path="patients/:id" element={<PageVisibilityGate pageKey={PAGE_KEYS.patients}><PermissionGate permission="patient.view"><PatientDetail /></PermissionGate></PageVisibilityGate>} />
+                  <Route path="appointments" element={<PageVisibilityGate pageKey={PAGE_KEYS.appointments}><PermissionGate permission="appointment.view"><Appointments /></PermissionGate></PageVisibilityGate>} />
+                  <Route path="appointments/new" element={<PageVisibilityGate pageKey={PAGE_KEYS.appointments}><PermissionGate permission="appointment.create"><AppointmentNew /></PermissionGate></PageVisibilityGate>} />
+                  <Route path="encounters" element={<PageVisibilityGate pageKey={PAGE_KEYS.opd}><PermissionGate permission="encounter.view"><Encounters /></PermissionGate></PageVisibilityGate>} />
+                  <Route path="token-board" element={<PageVisibilityGate pageKey={PAGE_KEYS.tokenBoard}><PermissionGate permission="encounter.view"><TokenBoard /></PermissionGate></PageVisibilityGate>} />
+                  <Route path="encounters/:id/consultation" element={<PageVisibilityGate pageKey={PAGE_KEYS.consultations}><PermissionGate permission="consultation.view"><Consultation /></PermissionGate></PageVisibilityGate>} />
+                  <Route path="encounters/:id/prescriptions" element={<PageVisibilityGate pageKey={PAGE_KEYS.prescriptions}><PermissionGate permission="prescription.view"><Prescriptions /></PermissionGate></PageVisibilityGate>} />
+                  <Route path="referrals" element={<PageVisibilityGate pageKey={PAGE_KEYS.referrals}><PermissionGate permission="referral.view"><Referrals /></PermissionGate></PageVisibilityGate>} />
+                  <Route path="referrals/:id" element={<PageVisibilityGate pageKey={PAGE_KEYS.referrals}><PermissionGate permission="referral.view"><ReferralDetail /></PermissionGate></PageVisibilityGate>} />
+                  <Route path="treatment-plans" element={<PageVisibilityGate pageKey={PAGE_KEYS.treatmentPlans}><PermissionGate permission="treatment.view"><TreatmentPlans /></PermissionGate></PageVisibilityGate>} />
+                  <Route path="treatment-sessions" element={<PageVisibilityGate pageKey={PAGE_KEYS.treatmentSessions}><PermissionGate permission="treatment.session"><TreatmentSessions /></PermissionGate></PageVisibilityGate>} />
+                  <Route path="pharmacy" element={<PageVisibilityGate pageKey={PAGE_KEYS.pharmacy}><PermissionGate permission="pharmacy.view"><Pharmacy /></PermissionGate></PageVisibilityGate>} />
+                  <Route path="diet" element={<PageVisibilityGate pageKey={PAGE_KEYS.diet}><PermissionGate permission="diet.manage"><Diet /></PermissionGate></PageVisibilityGate>} />
+                  <Route path="billing" element={<PageVisibilityGate pageKey={PAGE_KEYS.billing}><PermissionGate permission="billing.view"><Billing /></PermissionGate></PageVisibilityGate>} />
+                  <Route path="admissions" element={<PageVisibilityGate pageKey={PAGE_KEYS.ipd}><PermissionGate permission="admission.view"><Admissions /></PermissionGate></PageVisibilityGate>} />
+                  <Route path="admissions/:id" element={<PageVisibilityGate pageKey={PAGE_KEYS.ipd}><PermissionGate permission="admission.view"><AdmissionDetail /></PermissionGate></PageVisibilityGate>} />
+                  <Route path="wards" element={<PageVisibilityGate pageKey={PAGE_KEYS.wards}><PermissionGate permission="ward.view"><Wards /></PermissionGate></PageVisibilityGate>} />
+                  <Route path="reports" element={<PageVisibilityGate pageKey={PAGE_KEYS.reports}><PermissionGate permission="reports.view"><Reports /></PermissionGate></PageVisibilityGate>} />
+                  <Route path="reports/:reportType" element={<PageVisibilityGate pageKey={PAGE_KEYS.reports}><PermissionGate permission="reports.view"><Reports /></PermissionGate></PageVisibilityGate>} />
+                  <Route path="lab" element={<PageVisibilityGate pageKey={PAGE_KEYS.laboratory}><PermissionGate permission="lab.view"><Lab /></PermissionGate></PageVisibilityGate>} />
+                  <Route path="records/birth" element={<PermissionGate permission="record.view"><BirthRecords /></PermissionGate>} />
+                  <Route path="records/birth/new" element={<PermissionGate permission="record.create"><BirthRecordNew /></PermissionGate>} />
+                  <Route path="records/birth/:id" element={<PermissionGate permission="record.view"><BirthRecordDetail /></PermissionGate>} />
+                  <Route path="records/death" element={<PermissionGate permission="record.view"><DeathRecords /></PermissionGate>} />
+                  <Route path="records/death/new" element={<PermissionGate permission="record.create"><DeathRecordNew /></PermissionGate>} />
+                  <Route path="records/death/:id" element={<PermissionGate permission="record.view"><DeathRecordDetail /></PermissionGate>} />
+                  <Route path="doctors" element={<PageVisibilityGate pageKey={PAGE_KEYS.doctors}><PermissionGate permission="doctor.view"><Doctors /></PermissionGate></PageVisibilityGate>} />
+                  <Route path="doctors/new" element={<PageVisibilityGate pageKey={PAGE_KEYS.doctors}><PermissionGate permission="doctor.create"><DoctorNew /></PermissionGate></PageVisibilityGate>} />
+                  <Route path="doctors/:id" element={<PageVisibilityGate pageKey={PAGE_KEYS.doctors}><PermissionGate permission="doctor.view"><DoctorAdminDetail /></PermissionGate></PageVisibilityGate>} />
+                  <Route path="departments" element={<PageVisibilityGate pageKey={PAGE_KEYS.departments}><PermissionGate permission="department.view"><Departments /></PermissionGate></PageVisibilityGate>} />
+                  <Route path="departments/new" element={<PageVisibilityGate pageKey={PAGE_KEYS.departments}><PermissionGate permission="department.create"><DepartmentNew /></PermissionGate></PageVisibilityGate>} />
+                  <Route path="departments/:id" element={<PageVisibilityGate pageKey={PAGE_KEYS.departments}><PermissionGate permission="department.view"><DepartmentDetail /></PermissionGate></PageVisibilityGate>} />
+                  <Route path="audit" element={<PageVisibilityGate pageKey={PAGE_KEYS.auditLogs}><PermissionGate permission="audit.view"><AuditLogs /></PermissionGate></PageVisibilityGate>} />
+                  <Route path="users" element={<PageVisibilityGate pageKey={PAGE_KEYS.staffUsers}><PermissionGate permission="user.view"><Users /></PermissionGate></PageVisibilityGate>} />
+                  <Route path="users/new" element={<PageVisibilityGate pageKey={PAGE_KEYS.staffUsers}><PermissionGate permission="user.create"><UserNew /></PermissionGate></PageVisibilityGate>} />
+                  <Route path="roles" element={<PageVisibilityGate pageKey={PAGE_KEYS.roles}><PermissionGate permission="role.manage"><Roles /></PermissionGate></PageVisibilityGate>} />
+                  <Route path="page-management" element={<PermissionGate permission="config.manage"><PageManagement /></PermissionGate>} />
+                  <Route path="profile" element={<Profile />} />
+                </Route>
 
-            <Route path="/portal/login" element={<PublicPage><PatientLogin /></PublicPage>} />
-            <Route
-              path="/portal"
-              element={
-                <PortalProtected>
-                  <PublicPage>
-                    <PortalShell />
-                  </PublicPage>
-                </PortalProtected>
-              }
-            >
-              <Route index element={<PortalHome />} />
-              <Route path="appointments" element={<PortalAppointments />} />
-              <Route path="prescriptions" element={<PortalPrescriptions />} />
-              <Route path="bills" element={<PortalBills />} />
-              <Route path="profile" element={<PortalProfile />} />
-              <Route path="treatment-plans" element={<PortalTreatmentPlans />} />
-              <Route path="sessions" element={<PortalSessions />} />
-            </Route>
+                <Route path="/portal/login" element={<PageVisibilityProvider><PublicPage><PageVisibilityGate pageKey={PAGE_KEYS.patientPortal}><PatientLogin /></PageVisibilityGate></PublicPage></PageVisibilityProvider>} />
+                <Route
+                  path="/portal"
+                  element={
+                    <PageVisibilityProvider>
+                      <PortalProtected>
+                        <PublicPage>
+                          <PortalShell />
+                        </PublicPage>
+                      </PortalProtected>
+                    </PageVisibilityProvider>
+                  }
+                >
+                  <Route index element={<PortalHome />} />
+                  <Route path="appointments" element={<PortalAppointments />} />
+                  <Route path="prescriptions" element={<PortalPrescriptions />} />
+                  <Route path="bills" element={<PortalBills />} />
+                  <Route path="profile" element={<PortalProfile />} />
+                  <Route path="treatment-plans" element={<PortalTreatmentPlans />} />
+                  <Route path="sessions" element={<PortalSessions />} />
+                  <Route path="diet" element={<PortalDiet />} />
+                </Route>
 
-            <Route path="/" element={<PublicPage><Home /></PublicPage>} />
-            <Route path="/about" element={<PublicPage><About /></PublicPage>} />
-            <Route path="/departments" element={<PublicPage><PublicDepartments /></PublicPage>} />
-            <Route path="/doctors" element={<PublicPage><PublicDoctors /></PublicPage>} />
-            <Route path="/doctors/:slug" element={<PublicPage><DoctorDetail /></PublicPage>} />
-            <Route path="/treatments" element={<PublicPage><Treatments /></PublicPage>} />
-            <Route path="/panchakarma" element={<PublicPage><Panchakarma /></PublicPage>} />
-            <Route path="/facilities" element={<PublicPage><Facilities /></PublicPage>} />
-            <Route path="/research" element={<PublicPage><Research /></PublicPage>} />
-            <Route path="/gallery" element={<PublicPage><Gallery /></PublicPage>} />
-            <Route path="/blog" element={<PublicPage><Blog /></PublicPage>} />
-            <Route path="/blog/:id" element={<PublicPage><BlogDetail /></PublicPage>} />
-            <Route path="/appointment" element={<PublicPage><Appointment /></PublicPage>} />
-            <Route path="/contact" element={<PublicPage><Contact /></PublicPage>} />
-            <Route path="/terms" element={<PublicPage><Terms /></PublicPage>} />
-            <Route path="/privacy" element={<PublicPage><Privacy /></PublicPage>} />
-            <Route path="/faq" element={<PublicPage><FAQ /></PublicPage>} />
+                <Route path="/" element={<PublicPage><Home /></PublicPage>} />
+                <Route path="/about" element={<PublicPage><About /></PublicPage>} />
+                <Route path="/departments" element={<PublicPage><PublicDepartments /></PublicPage>} />
+                <Route path="/doctors" element={<PublicPage><PublicDoctors /></PublicPage>} />
+                <Route path="/doctors/:slug" element={<PublicPage><DoctorDetail /></PublicPage>} />
+                <Route path="/treatments" element={<PublicPage><Treatments /></PublicPage>} />
+                <Route path="/panchakarma" element={<PublicPage><Panchakarma /></PublicPage>} />
+                <Route path="/facilities" element={<PublicPage><Facilities /></PublicPage>} />
+                <Route path="/research" element={<PublicPage><Research /></PublicPage>} />
+                <Route path="/gallery" element={<PublicPage><Gallery /></PublicPage>} />
+                <Route path="/blog" element={<PublicPage><Blog /></PublicPage>} />
+                <Route path="/blog/:id" element={<PublicPage><BlogDetail /></PublicPage>} />
+                <Route path="/appointment" element={<PageVisibilityProvider><PageVisibilityGate pageKey={PAGE_KEYS.appointments}><PublicPage><Appointment /></PublicPage></PageVisibilityGate></PageVisibilityProvider>} />
+                <Route path="/contact" element={<PublicPage><Contact /></PublicPage>} />
+                <Route path="/terms" element={<PublicPage><Terms /></PublicPage>} />
+                <Route path="/privacy" element={<PublicPage><Privacy /></PublicPage>} />
+                <Route path="/faq" element={<PublicPage><FAQ /></PublicPage>} />
 
-            <Route path="*" element={<PublicPage><NotFound /></PublicPage>} />
-          </Routes>
-        </Suspense>
-        </AuthProvider>
+                <Route path="*" element={<PublicPage><NotFound /></PublicPage>} />
+              </Routes>
+            </Suspense>
+          </AuthProvider>
         </ScrollProvider>
       </BrowserRouter>
     </ThemeProvider>

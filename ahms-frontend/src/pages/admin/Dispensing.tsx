@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { api, errorMessage, openPrescriptionPrint } from '../../lib/api'
+import { api, errorMessage, openPrescriptionPrint, openDocPrint, downloadBillPdf } from '../../lib/api'
 import { Can } from '../../lib/can'
 import { Card, Badge, EmptyState, Spinner, Button, Input, Select } from '../../components/ui'
 
@@ -40,6 +40,45 @@ interface Medicine {
   low_stock_threshold: number
 }
 
+interface DispenseAllocation {
+  batch_number: string
+  qty: number
+}
+
+interface DispenseItemResult {
+  medicine_name: string
+  dispensed_qty: number
+  unit_price: number
+  amount: number
+  tax_amount: number
+  allocations: DispenseAllocation[]
+}
+
+interface DispenseBill {
+  id: string
+  bill_no: string
+  total_amount: number
+  tax_amount: number
+  discount: number
+  net_amount: number
+  paid_amount: number
+  due_amount: number
+  payment_status: string
+}
+
+interface DispenseResult {
+  dispensing_id: string
+  prescription_id: string
+  status: string
+  duplicate: boolean
+  bill?: DispenseBill
+  items: DispenseItemResult[]
+  prescription_status: string
+}
+
+const PAYMENT_METHODS = ['CASH', 'CARD', 'UPI']
+const inr = (n: number) => `₹${(n ?? 0).toFixed(2)}`
+
 const STATUS_FILTERS = [
   { key: 'PRESCRIBED', label: 'Prescribed' },
   { key: 'PARTIALLY_DISPENSED', label: 'Partially Dispensed' },
@@ -62,6 +101,12 @@ export default function Dispensing() {
   const [openId, setOpenId] = useState<string | null>(null)
   const [quantities, setQuantities] = useState<Record<string, string>>({})
   const [medSelections, setMedSelections] = useState<Record<string, string>>({})
+  const [paymentMethod, setPaymentMethod] = useState('CASH')
+  const [amountPaid, setAmountPaid] = useState('')
+  const [discount, setDiscount] = useState('')
+  const [result, setResult] = useState<DispenseResult | null>(null)
+  const [returnOpen, setReturnOpen] = useState(false)
+  const [returnReason, setReturnReason] = useState('')
 
   const load = () => {
     const params: Record<string, string> = {}
@@ -107,6 +152,9 @@ export default function Dispensing() {
       }
       setQuantities(q)
       setMedSelections(m)
+      setPaymentMethod('CASH')
+      setAmountPaid('')
+      setDiscount('')
     }
   }
 
@@ -114,22 +162,58 @@ export default function Dispensing() {
     setError('')
     setLoading(true)
     try {
-      const items = rx.items
-        .filter((it) => Number(quantities[it.id]) > 0)
-        .map((it) => ({
-          prescription_item_id: it.id,
-          quantity: Number(quantities[it.id]),
-          medicine_id: medSelections[it.id] || undefined,
-        }))
-      if (items.length === 0) {
+      const active = rx.items.filter((it) => Number(quantities[it.id]) > 0)
+      if (active.length === 0) {
         setError('Enter a quantity for at least one item')
         return
       }
-      await api.post(`/prescriptions/${rx.id}/dispense`, { items })
+      const missing = active.find((it) => !medSelections[it.id])
+      if (missing) {
+        setError(`Select stock medicine for "${missing.medicine}"`)
+        return
+      }
+      const items = active.map((it) => ({
+        prescription_item_id: it.id,
+        quantity: Number(quantities[it.id]),
+        medicine_id: medSelections[it.id],
+      }))
+      const payload: Record<string, unknown> = {
+        items,
+        idempotency_key: crypto.randomUUID(),
+        payment_method: paymentMethod,
+      }
+      if (discount !== '' && Number(discount) > 0) payload.discount = Number(discount)
+      if (amountPaid !== '') payload.amount_paid = Number(amountPaid)
+
+      const res = await api.post<{ data: DispenseResult }>(`/prescriptions/${rx.id}/dispense`, payload)
+      setResult(res.data.data)
       setOpenId(null)
       load()
     } catch (err) {
       setError(errorMessage(err, 'Failed to dispense'))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const returnDispensing = async () => {
+    if (!result) return
+    setError('')
+    if (returnReason.trim().length < 2) {
+      setError('Enter a return reason (min 2 characters)')
+      return
+    }
+    setLoading(true)
+    try {
+      const res = await api.post<{ data: DispenseResult }>(`/dispensings/${result.dispensing_id}/return`, {
+        reason: returnReason.trim(),
+      })
+      setResult(res.data.data)
+      setReturnOpen(false)
+      setReturnReason('')
+      load()
+    } catch (err) {
+      setError(errorMessage(err, 'Failed to return dispensing'))
     } finally {
       setLoading(false)
     }
@@ -147,6 +231,108 @@ export default function Dispensing() {
   return (
     <div>
       {error && <div className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
+
+      {result && (
+        <Card className="mb-6">
+          <div className="flex items-center justify-between border-b border-slate-200 p-4">
+            <div>
+              <h3 className="font-semibold text-slate-800">
+                {result.status === 'REVERSED'
+                  ? <>Returned <Badge color="slate">REVERSED</Badge></>
+                  : <>Dispensed {result.duplicate ? '(already recorded)' : ''}</>}
+              </h3>
+              {result.bill && <p className="font-mono text-xs text-slate-500">{result.bill.bill_no}</p>}
+            </div>
+            <div className="flex gap-2">
+              {result.bill && (
+                <Can permission="bill.print">
+                  <Button variant="secondary" onClick={() => openDocPrint(`/bills/${result.bill!.id}/print`).catch(() => {})}>
+                    Print Receipt
+                  </Button>
+                  <Button variant="secondary" onClick={() => downloadBillPdf(result.bill!.id, result.bill!.bill_no).catch(() => {})}>
+                    Download PDF
+                  </Button>
+                </Can>
+              )}
+              {result.status !== 'REVERSED' && (
+                <Can permission="pharmacy.dispense">
+                  <Button variant="danger" onClick={() => setReturnOpen((v) => !v)}>
+                    {returnOpen ? 'Cancel Return' : 'Return'}
+                  </Button>
+                </Can>
+              )}
+              <Button variant="secondary" onClick={() => { setResult(null); setReturnOpen(false); setReturnReason('') }}>
+                Dismiss
+              </Button>
+            </div>
+          </div>
+
+          {returnOpen && result.status !== 'REVERSED' && (
+            <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-red-50/50 p-4">
+              <Input
+                placeholder="Return reason (e.g. patient returned unopened strips)"
+                value={returnReason}
+                onChange={(e) => setReturnReason(e.target.value)}
+                className="max-w-md flex-1"
+              />
+              <Button variant="danger" onClick={returnDispensing} disabled={loading}>
+                {loading ? 'Returning...' : 'Confirm Return'}
+              </Button>
+            </div>
+          )}
+
+          <div className="p-4">
+            <div className="space-y-2">
+              {result.items.map((it, i) => (
+                <div key={i} className="flex items-center justify-between text-sm">
+                  <div>
+                    <span className="font-medium text-slate-800">{it.medicine_name}</span>
+                    <span className="ml-2 text-slate-500">
+                      {it.dispensed_qty} {it.allocations.map((a) => a.batch_number).filter(Boolean).join(', ')}
+                    </span>
+                  </div>
+                  <span className="text-slate-700">{inr(it.amount + it.tax_amount)}</span>
+                </div>
+              ))}
+            </div>
+            {result.bill && (
+              <div className="mt-4 space-y-1 border-t border-slate-200 pt-4 text-sm">
+                <div className="flex justify-between text-slate-600">
+                  <span>Subtotal</span>
+                  <span>{inr(result.bill.total_amount)}</span>
+                </div>
+                <div className="flex justify-between text-slate-600">
+                  <span>Tax</span>
+                  <span>{inr(result.bill.tax_amount)}</span>
+                </div>
+                {result.bill.discount > 0 && (
+                  <div className="flex justify-between text-slate-600">
+                    <span>Discount</span>
+                    <span>-{inr(result.bill.discount)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between font-semibold text-slate-800">
+                  <span>Net</span>
+                  <span>{inr(result.bill.net_amount)}</span>
+                </div>
+                <div className="flex justify-between text-slate-600">
+                  <span>Paid</span>
+                  <span>{inr(result.bill.paid_amount)}</span>
+                </div>
+                <div className="flex justify-between text-slate-600">
+                  <span>Due</span>
+                  <span>{inr(result.bill.due_amount)}</span>
+                </div>
+                <div className="pt-1 text-right">
+                  <Badge color={result.bill.payment_status === 'PAID' ? 'green' : result.bill.payment_status === 'PARTIAL' ? 'amber' : 'red'}>
+                    {result.bill.payment_status}
+                  </Badge>
+                </div>
+              </div>
+            )}
+          </div>
+        </Card>
+      )}
 
       <Card className="mb-6">
         <div className="flex flex-wrap items-center gap-3 border-b border-slate-200 p-4">
@@ -174,9 +360,17 @@ export default function Dispensing() {
           <div className="divide-y divide-slate-100">
             {list.map((rx) => (
               <div key={rx.id}>
-                <button
+                <div
+                  role="button"
+                  tabIndex={0}
                   onClick={() => open(rx.id)}
-                  className="flex w-full items-center justify-between gap-4 px-4 py-3 text-left hover:bg-slate-50"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault()
+                      open(rx.id)
+                    }
+                  }}
+                  className="flex w-full cursor-pointer items-center justify-between gap-4 px-4 py-3 text-left hover:bg-slate-50"
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
@@ -201,7 +395,7 @@ export default function Dispensing() {
                       </Button>
                     </Can>
                   </div>
-                </button>
+                </div>
 
                 {openId === rx.id && (
                   <div className="border-t border-slate-100 bg-slate-50/50 px-4 py-4">
@@ -259,6 +453,29 @@ export default function Dispensing() {
                             </div>
                           )
                         })}
+                        <div className="grid gap-3 rounded-lg border border-slate-200 bg-white p-3 sm:grid-cols-4 sm:items-end">
+                          <div>
+                            <label className="mb-1 block text-xs font-medium text-slate-500">Payment Method</label>
+                            <Select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>
+                              {PAYMENT_METHODS.map((p) => (
+                                <option key={p} value={p}>
+                                  {p}
+                                </option>
+                              ))}
+                            </Select>
+                          </div>
+                          <div>
+                            <label className="mb-1 block text-xs font-medium text-slate-500">Discount (₹)</label>
+                            <Input type="number" min={0} value={discount} onChange={(e) => setDiscount(e.target.value)} placeholder="0" />
+                          </div>
+                          <div>
+                            <label className="mb-1 block text-xs font-medium text-slate-500">Amount Paid (empty = full)</label>
+                            <Input type="number" min={0} value={amountPaid} onChange={(e) => setAmountPaid(e.target.value)} placeholder="Pay in full" />
+                          </div>
+                          <p className="text-xs text-slate-400 sm:col-span-1">
+                            Stock is deducted FEFO automatically and a pharmacy bill is generated.
+                          </p>
+                        </div>
                         <div className="flex justify-end gap-2">
                           <Button variant="secondary" onClick={() => setOpenId(null)}>
                             Cancel

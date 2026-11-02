@@ -37,6 +37,9 @@ func toResponse(u *models.User) UserResponse {
 		RoleID:          roleID,
 		RoleName:        roleName,
 		RoleDisplayName: roleDisplay,
+		Designation:     u.Designation,
+		Qualification:   u.Qualification,
+		RegistrationNo:  u.RegistrationNo,
 		IsActive:        u.IsActive,
 		CreatedAt:       u.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
 	}

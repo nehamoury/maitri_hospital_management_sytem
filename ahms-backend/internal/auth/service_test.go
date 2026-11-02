@@ -3,6 +3,7 @@ package auth
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/ahms/backend/internal/models"
 	"github.com/ahms/backend/internal/utils"
@@ -46,7 +47,7 @@ func (f *fakeRepo) SetPassword(id, hash string) error {
 }
 
 func newTestAuthService(f *fakeRepo) Service {
-	return NewService(f, nil, nil)
+	return NewService(f, utils.NewJWTManager("test-secret-at-least-32-characters-long!!", time.Hour, 24*time.Hour), nil)
 }
 
 func TestUpdateProfileChangesFields(t *testing.T) {
@@ -102,7 +103,7 @@ func TestChangePasswordVerifiesOldPassword(t *testing.T) {
 	}}
 	svc := newTestAuthService(fake)
 
-	if err := svc.ChangePassword(fake.user.ID.String(), "wrongpass", "newpass123"); !errors.Is(err, ErrInvalidCredentials) {
+	if _, err := svc.ChangePassword(fake.user.ID.String(), "wrongpass", "newpass123"); !errors.Is(err, ErrInvalidCredentials) {
 		t.Fatalf("expected ErrInvalidCredentials for wrong old password, got %v", err)
 	}
 	if fake.setPassword != "" {
@@ -121,7 +122,7 @@ func TestChangePasswordUpdatesHash(t *testing.T) {
 	}}
 	svc := newTestAuthService(fake)
 
-	if err := svc.ChangePassword(fake.user.ID.String(), "oldpass1", "newpass123"); err != nil {
+	if _, err := svc.ChangePassword(fake.user.ID.String(), "oldpass1", "newpass123"); err != nil {
 		t.Fatalf("change should succeed, got %v", err)
 	}
 	if fake.setPassword == "" {
@@ -137,7 +138,7 @@ func TestChangePasswordRejectsShortNewPassword(t *testing.T) {
 	}}
 	svc := newTestAuthService(fake)
 
-	if err := svc.ChangePassword(fake.user.ID.String(), "oldpass1", "123"); err == nil {
+	if _, err := svc.ChangePassword(fake.user.ID.String(), "oldpass1", "123"); err == nil {
 		t.Fatal("short new password must be rejected")
 	}
 }

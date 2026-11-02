@@ -38,6 +38,9 @@ func RegisterRoutes(router *gin.RouterGroup, handler *Handler, auth AuthMiddlewa
 		viewReports.GET("/patients", handler.GetPatients)
 		viewReports.GET("/panchakarma", handler.GetPanchakarma)
 		viewReports.GET("/referrals", handler.GetReferrals)
+		viewReports.GET("/pharmacy-purchase", handler.GetPurchaseRegister)
+		viewReports.GET("/pharmacy-sales", handler.GetSalesRegister)
+		viewReports.GET("/pharmacy-valuation", handler.GetStockValuation)
 	}
 
 	// Export endpoint (requires reports.export)

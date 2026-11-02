@@ -167,8 +167,8 @@ export default function PatientNew() {
           <section className="space-y-4">
             <SectionTitle>Basic Information</SectionTitle>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="UHID" hint="Auto-generated on saving record">
-                <Input value="AHMS-YYYY-NNNNNN" disabled className="bg-muted/50 font-mono text-xs" />
+              <Field label="UHID" hint="Auto-generated numeric number on saving record">
+                <Input value="YYYYNNNNNN (e.g. 2026000001)" disabled className="bg-muted/50 font-mono text-xs" />
               </Field>
               <Field label="Photo Preview & Upload">
                 <div className="flex items-center gap-4">
@@ -249,20 +249,20 @@ export default function PatientNew() {
                   <Textarea value={form.address} onChange={(e) => set('address', e.target.value)} rows={2} />
                 </Field>
               </div>
-              <Field label="City *">
-                <Input value={form.city} onChange={(e) => set('city', e.target.value)} required />
+              <Field label="City">
+                <Input value={form.city} onChange={(e) => set('city', e.target.value)} />
               </Field>
-              <Field label="State *">
-                <Input value={form.state} onChange={(e) => set('state', e.target.value)} required />
+              <Field label="State">
+                <Input value={form.state} onChange={(e) => set('state', e.target.value)} />
               </Field>
               <Field label="District">
                 <Input value={form.district} onChange={(e) => set('district', e.target.value)} />
               </Field>
-              <Field label="Pincode *">
-                <Input value={form.pincode} onChange={(e) => set('pincode', e.target.value)} required />
+              <Field label="Pincode">
+                <Input value={form.pincode} onChange={(e) => set('pincode', e.target.value)} />
               </Field>
-              <Field label="Country *">
-                <Input value={form.country} onChange={(e) => set('country', e.target.value)} required />
+              <Field label="Country">
+                <Input value={form.country} onChange={(e) => set('country', e.target.value)} />
               </Field>
             </div>
           </section>
@@ -272,14 +272,14 @@ export default function PatientNew() {
           <section className="space-y-4">
             <SectionTitle>Emergency Contact</SectionTitle>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Contact Person Name *">
-                <Input value={form.emergency_contact_name} onChange={(e) => set('emergency_contact_name', e.target.value)} required />
+              <Field label="Contact Person Name">
+                <Input value={form.emergency_contact_name} onChange={(e) => set('emergency_contact_name', e.target.value)} />
               </Field>
-              <Field label="Relation *">
-                <Input value={form.emergency_contact_relation} onChange={(e) => set('emergency_contact_relation', e.target.value)} required />
+              <Field label="Relation">
+                <Input value={form.emergency_contact_relation} onChange={(e) => set('emergency_contact_relation', e.target.value)} />
               </Field>
-              <Field label="Mobile Number *">
-                <Input value={form.emergency_contact} onChange={(e) => set('emergency_contact', e.target.value)} required />
+              <Field label="Mobile Number">
+                <Input value={form.emergency_contact} onChange={(e) => set('emergency_contact', e.target.value)} />
               </Field>
               <Field label="Address">
                 <Input value={form.emergency_contact_address} onChange={(e) => set('emergency_contact_address', e.target.value)} />

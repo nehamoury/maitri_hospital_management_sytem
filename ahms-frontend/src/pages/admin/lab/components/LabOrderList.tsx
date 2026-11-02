@@ -1,148 +1,555 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useMemo } from 'react'
 import { labApi } from '@/lib/api'
-import type { LabOrderListItem } from '@/lib/api'
-import { Input, Select, Button } from '@/components/ui'
+import type { LabOrderListItem, LabOrder } from '@/lib/api'
 import { LabStatusBadge } from './LabStatusBadge'
-import { PRIORITY_CONFIG } from '../types'
-import { FlaskConical, Eye, RefreshCw, AlertTriangle } from 'lucide-react'
+import { printLabRequisitionSlip } from '@/lib/patientPrint'
+import { toast } from 'sonner'
+import {
+  Search,
+  Printer,
+  Eye,
+  RefreshCw,
+  TestTube,
+  ClipboardList,
+  Stethoscope,
+  FlaskConical,
+  Clock,
+  CheckCircle2,
+  CalendarPlus,
+  FileText
+} from 'lucide-react'
 
 interface Props {
+  tabFilter?: 'requests' | 'collection' | 'assignment' | 'results' | 'reports'
   onSelect: (id: string) => void
+  onOpenCreate?: () => void
+  onOpenCollect?: (id: string) => void
+  onOpenResult?: (order: LabOrder) => void
+  onOpenReview?: (id: string) => void
+  canOrder?: boolean
+  canCollect?: boolean
+  canResult?: boolean
+  canReview?: boolean
 }
 
-const STATUSES = ['', 'ORDERED', 'SAMPLE_COLLECTED', 'PROCESSING', 'RESULT_AVAILABLE', 'DOCTOR_REVIEWED', 'CANCELLED']
+const STATUS_OPTIONS = [
+  { value: '', label: 'All Statuses' },
+  { value: 'ORDERED', label: 'Ordered / Awaiting Sample' },
+  { value: 'SAMPLE_COLLECTED', label: 'Sample Collected' },
+  { value: 'PROCESSING', label: 'Processing in Lab' },
+  { value: 'RESULT_AVAILABLE', label: 'Result Available' },
+  { value: 'DOCTOR_REVIEWED', label: 'Doctor Reviewed' },
+  { value: 'CANCELLED', label: 'Cancelled' },
+]
 
-export function LabOrderList({ onSelect }: Props) {
+export function LabOrderList({
+  tabFilter = 'requests',
+  onSelect,
+  onOpenCreate,
+  onOpenCollect,
+  onOpenResult,
+  onOpenReview,
+  canOrder = true,
+  canCollect = true,
+  canResult = true,
+  canReview = true,
+}: Props) {
   const [orders, setOrders] = useState<LabOrderListItem[]>([])
-  const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(false)
-  const [page, setPage] = useState(1)
-  const [status, setStatus] = useState('')
-  const [from, setFrom] = useState('')
-  const [to, setTo] = useState('')
+  const [printingId, setPrintingId] = useState<string | null>(null)
+
+  // Filters
   const [search, setSearch] = useState('')
+  const [status, setStatus] = useState('')
+  const [priority, setPriority] = useState('')
+  const [page, setPage] = useState(1)
+  const pageSize = 15
+
+  // Tab-based default status filtering
+  const activeTabStatus = useMemo(() => {
+    switch (tabFilter) {
+      case 'collection':
+        return 'ORDERED'
+      case 'assignment':
+        return 'SAMPLE_COLLECTED'
+      case 'results':
+        return '' // will filter locally or via status
+      case 'reports':
+        return '' // will filter locally to RESULT_AVAILABLE or DOCTOR_REVIEWED
+      default:
+        return status
+    }
+  }, [tabFilter, status])
 
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const params: Record<string, string | number> = { page, page_size: 20 }
-      if (status) params.status = status
-      if (from) params.from = from
-      if (to) params.to = to
+      const params: Record<string, string | number> = { page: 1, page_size: 100 }
+      if (activeTabStatus) params.status = activeTabStatus
       const res = await labApi.listOrders(params)
       if (res.data.success) {
         setOrders(res.data.data.data ?? [])
-        setTotal(res.data.data.total ?? 0)
       }
-    } catch { /* handled */ }
-    finally { setLoading(false) }
-  }, [page, status, from, to])
+    } catch {
+      toast.error('Failed to load lab orders')
+    } finally {
+      setLoading(false)
+    }
+  }, [activeTabStatus])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => {
+    load()
+  }, [load])
 
-  const filtered = search
-    ? orders.filter(o =>
-        o.patient_name.toLowerCase().includes(search.toLowerCase()) ||
-        o.patient_uhid.toLowerCase().includes(search.toLowerCase()) ||
-        o.order_no.toLowerCase().includes(search.toLowerCase())
-      )
-    : orders
+  // Filtered orders according to tab and search
+  const filteredOrders = useMemo(() => {
+    return orders.filter((o) => {
+      // Tab specific filter
+      if (tabFilter === 'collection' && o.status !== 'ORDERED') return false
+      if (tabFilter === 'assignment' && o.status !== 'SAMPLE_COLLECTED') return false
+      if (tabFilter === 'results' && o.status !== 'PROCESSING' && o.status !== 'SAMPLE_COLLECTED') return false
+      if (tabFilter === 'reports' && o.status !== 'RESULT_AVAILABLE' && o.status !== 'DOCTOR_REVIEWED') return false
+
+      // Status dropdown filter
+      if (status && o.status !== status) return false
+
+      // Priority filter
+      if (priority && o.priority !== priority) return false
+
+      // Search
+      if (search.trim()) {
+        const q = search.toLowerCase()
+        const matchName = o.patient_name?.toLowerCase().includes(q)
+        const matchUHID = o.patient_uhid?.toLowerCase().includes(q)
+        const matchOrderNo = o.order_no?.toLowerCase().includes(q)
+        const matchDoctor = o.ordered_by?.toLowerCase().includes(q)
+        if (!matchName && !matchUHID && !matchOrderNo && !matchDoctor) return false
+      }
+
+      return true
+    })
+  }, [orders, tabFilter, status, priority, search])
+
+  // Pagination
+  const totalPages = Math.max(1, Math.ceil(filteredOrders.length / pageSize))
+  const paginatedOrders = useMemo(() => {
+    const start = (page - 1) * pageSize
+    return filteredOrders.slice(start, start + pageSize)
+  }, [filteredOrders, page, pageSize])
+
+  // KPI Metrics Calculation
+  const metrics = useMemo(() => {
+    return {
+      total: orders.length,
+      ordered: orders.filter((o) => o.status === 'ORDERED').length,
+      processing: orders.filter((o) => o.status === 'PROCESSING' || o.status === 'SAMPLE_COLLECTED').length,
+      completed: orders.filter((o) => o.status === 'RESULT_AVAILABLE' || o.status === 'DOCTOR_REVIEWED').length,
+    }
+  }, [orders])
+
+  // Print Patient Booking Slip
+  const handlePrintBookingSlip = async (orderItem: LabOrderListItem) => {
+    setPrintingId(orderItem.id)
+    try {
+      const res = await labApi.getOrder(orderItem.id)
+      if (res.data.success && res.data.data) {
+        const full = res.data.data
+        printLabRequisitionSlip({
+          order_no: full.order_no,
+          patient_name: full.patient_name,
+          patient_uhid: full.patient_uhid,
+          patient_age: full.patient_age,
+          patient_gender: full.patient_gender,
+          patient_mobile: full.patient_mobile,
+          ordered_by: full.ordered_by,
+          priority: full.priority,
+          clinical_notes: full.clinical_notes,
+          created_at: String(full.created_at),
+          items: full.items.map((i) => ({
+            test_name: i.test_name,
+            test_code: i.test_code,
+            sample_type: i.sample_type,
+            cost: i.cost,
+          })),
+          total_amount: full.total_amount,
+        })
+      }
+    } catch {
+      toast.error('Failed to generate booking slip')
+    } finally {
+      setPrintingId(null)
+    }
+  }
+
+  // Print Final Diagnostic Report
+  const handlePrintReport = async (orderId: string) => {
+    try {
+      await labApi.printReport(orderId)
+    } catch {
+      toast.error('Failed to open lab report')
+    }
+  }
+
+  // Handle Mark Processing
+  const handleMarkProcessing = async (orderId: string) => {
+    try {
+      await labApi.markProcessing(orderId)
+      toast.success('Sample marked as processing in lab')
+      load()
+    } catch {
+      toast.error('Failed to mark processing')
+    }
+  }
+
+  // Open Result Entry modal
+  const handleOpenResultEntry = async (orderId: string) => {
+    if (!onOpenResult) {
+      onSelect(orderId)
+      return
+    }
+    try {
+      const res = await labApi.getOrder(orderId)
+      if (res.data.success && res.data.data) {
+        onOpenResult(res.data.data)
+      }
+    } catch {
+      toast.error('Failed to fetch order details for result entry')
+    }
+  }
 
   return (
-    <div className="space-y-4">
-      {/* Filters */}
-      <div className="bg-card rounded-2xl border border-border p-4 flex flex-wrap gap-3 items-end">
-        <div className="flex-1 min-w-[200px]">
-          <label className="block text-xs font-semibold text-muted-foreground mb-1">Search</label>
-          <Input placeholder="Patient name, UHID, order no..." value={search} onChange={e => setSearch(e.target.value)} />
+    <div className="space-y-5">
+      {/* ─── Top Executive Summary Cards ────────────────────────────────────── */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111C44] p-4 sm:p-5 shadow-2xs flex items-center justify-between">
+          <div>
+            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Total Requisitions</p>
+            <h3 className="text-2xl font-bold text-slate-900 dark:text-white mt-1">{metrics.total}</h3>
+            <span className="text-[11px] font-medium text-slate-500">All patient orders</span>
+          </div>
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600">
+            <FlaskConical className="h-6 w-6" />
+          </div>
         </div>
-        <div className="min-w-[160px]">
-          <label className="block text-xs font-semibold text-muted-foreground mb-1">Status</label>
-          <Select value={status} onChange={e => { setStatus(e.target.value); setPage(1) }}>
-            {STATUSES.map(s => <option key={s} value={s}>{s || 'All Statuses'}</option>)}
-          </Select>
+
+        <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111C44] p-4 sm:p-5 shadow-2xs flex items-center justify-between">
+          <div>
+            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Awaiting Sample</p>
+            <h3 className="text-2xl font-bold text-blue-600 dark:text-blue-400 mt-1">{metrics.ordered}</h3>
+            <span className="text-[11px] font-medium text-blue-600">Phlebotomy pending</span>
+          </div>
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 dark:bg-blue-950/40 text-blue-600">
+            <TestTube className="h-6 w-6" />
+          </div>
         </div>
-        <div>
-          <label className="block text-xs font-semibold text-muted-foreground mb-1">From</label>
-          <Input type="date" value={from} onChange={e => setFrom(e.target.value)} className="w-36" />
+
+        <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111C44] p-4 sm:p-5 shadow-2xs flex items-center justify-between">
+          <div>
+            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">In Testing / Analyzer</p>
+            <h3 className="text-2xl font-bold text-amber-600 dark:text-amber-400 mt-1">{metrics.processing}</h3>
+            <span className="text-[11px] font-medium text-amber-600">Results entry queue</span>
+          </div>
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 dark:bg-amber-950/40 text-amber-600">
+            <Clock className="h-6 w-6" />
+          </div>
         </div>
-        <div>
-          <label className="block text-xs font-semibold text-muted-foreground mb-1">To</label>
-          <Input type="date" value={to} onChange={e => setTo(e.target.value)} className="w-36" />
+
+        <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111C44] p-4 sm:p-5 shadow-2xs flex items-center justify-between">
+          <div>
+            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Reports Ready</p>
+            <h3 className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">{metrics.completed}</h3>
+            <span className="text-[11px] font-medium text-emerald-600">Available to print</span>
+          </div>
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600">
+            <CheckCircle2 className="h-6 w-6" />
+          </div>
         </div>
-        <Button variant="secondary" onClick={load}>
-          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-          Refresh
-        </Button>
       </div>
 
-      {/* Table */}
-      <div className="bg-card rounded-2xl border border-border overflow-hidden">
-        <div className="px-6 py-4 border-b border-border flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <FlaskConical size={18} className="text-teal-600" />
-            <h2 className="font-bold text-foreground">Lab Orders</h2>
+      {/* ─── Filter Bar ──────────────────────────────────────────────────────── */}
+      <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#0F172A] shadow-xs overflow-hidden">
+        <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 bg-slate-50/50 dark:bg-slate-900/40">
+          {/* Search Input */}
+          <div className="flex flex-1 items-center gap-3">
+            <div className="relative flex-1 max-w-md">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search patient, UHID, order no, doctor..."
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111C44] pl-9 pr-4 py-2 text-sm text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-[#25388c]"
+              />
+            </div>
           </div>
-          <span className="text-xs text-muted-foreground">{total} total</span>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-muted/30 border-b border-border">
-              <tr>
-                {['Order No', 'Patient', 'Priority', 'Tests', 'Pending', 'Status', 'Ordered By', 'Date', ''].map(h => (
-                  <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wide">{h}</th>
+
+          {/* Filter Dropdowns and Actions */}
+          <div className="flex flex-wrap items-center gap-2.5">
+            {tabFilter === 'requests' && (
+              <select
+                value={status}
+                onChange={(e) => setStatus(e.target.value)}
+                className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111C44] px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none"
+              >
+                {STATUS_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
                 ))}
+              </select>
+            )}
+
+            <select
+              value={priority}
+              onChange={(e) => setPriority(e.target.value)}
+              className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111C44] px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none"
+            >
+              <option value="">All Priorities</option>
+              <option value="ROUTINE">Routine</option>
+              <option value="URGENT">Urgent</option>
+              <option value="STAT">STAT (Emergency)</option>
+            </select>
+
+            <button
+              onClick={load}
+              disabled={loading}
+              className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
+              title="Refresh Orders"
+            >
+              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+            </button>
+
+            {canOrder && onOpenCreate && (
+              <button
+                onClick={onOpenCreate}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#25388c] hover:bg-[#1b2b73] text-white text-xs font-bold shadow-xs cursor-pointer"
+              >
+                <CalendarPlus className="h-4 w-4" />
+                <span>+ Book Lab Test</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* ─── Orders Table ─────────────────────────────────────────────────── */}
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200/80 dark:border-slate-800 text-slate-600 dark:text-slate-400 text-xs font-bold uppercase tracking-wider">
+              <tr>
+                <th className="py-3.5 px-4">Order No</th>
+                <th className="py-3.5 px-4">Patient</th>
+                <th className="py-3.5 px-4">Priority</th>
+                <th className="py-3.5 px-4">Tests Count</th>
+                <th className="py-3.5 px-4">Status</th>
+                <th className="py-3.5 px-4">Ordered By</th>
+                <th className="py-3.5 px-4 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border">
-              {loading ? (
-                <tr><td colSpan={9} className="py-16 text-center text-muted-foreground text-sm">Loading...</td></tr>
-              ) : filtered.length === 0 ? (
-                <tr><td colSpan={9} className="py-16 text-center text-muted-foreground text-sm">No orders found</td></tr>
-              ) : filtered.map(o => {
-                const prio = PRIORITY_CONFIG[o.priority] ?? { label: o.priority, color: 'text-slate-600' }
-                return (
-                  <tr key={o.id} className="hover:bg-muted/20 transition-colors cursor-pointer" onClick={() => onSelect(o.id)}>
-                    <td className="px-4 py-3 font-mono text-xs font-semibold text-teal-700">{o.order_no}</td>
-                    <td className="px-4 py-3">
-                      <p className="font-semibold text-foreground">{o.patient_name}</p>
-                      <p className="text-xs text-muted-foreground">{o.patient_uhid}</p>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className={`text-xs font-bold ${prio.color}`}>{prio.label}</span>
-                    </td>
-                    <td className="px-4 py-3 text-center">
-                      <span className="font-semibold">{o.test_count}</span>
-                    </td>
-                    <td className="px-4 py-3 text-center">
-                      {o.pending_count > 0 && (
-                        <span className="inline-flex items-center gap-1 text-amber-600 font-semibold">
-                          <AlertTriangle size={12} />
-                          {o.pending_count}
-                        </span>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+              {loading && orders.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="py-16 text-center text-slate-500">
+                    <div className="flex flex-col items-center justify-center gap-2">
+                      <RefreshCw className="h-6 w-6 animate-spin text-[#25388c]" />
+                      <span className="text-xs font-semibold">Loading Investigation Orders...</span>
+                    </div>
+                  </td>
+                </tr>
+              ) : paginatedOrders.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="py-16 text-center text-slate-500">
+                    <div className="flex flex-col items-center justify-center gap-2">
+                      <FlaskConical className="h-8 w-8 text-slate-400" />
+                      <p className="text-sm font-semibold text-slate-800 dark:text-white">No Lab Orders Found</p>
+                      <p className="text-xs text-slate-400">
+                        {tabFilter === 'collection'
+                          ? 'No samples currently pending collection.'
+                          : tabFilter === 'results'
+                          ? 'No orders awaiting result entry.'
+                          : tabFilter === 'reports'
+                          ? 'No completed reports in this view.'
+                          : 'No test requests found matching the search criteria.'}
+                      </p>
+                      {onOpenCreate && canOrder && (
+                        <button
+                          onClick={onOpenCreate}
+                          className="mt-3 px-4 py-2 text-xs font-bold rounded-xl bg-[#25388c] text-white"
+                        >
+                          + Book New Lab Test
+                        </button>
                       )}
-                    </td>
-                    <td className="px-4 py-3"><LabStatusBadge status={o.status} size="sm" /></td>
-                    <td className="px-4 py-3 text-muted-foreground text-xs">{o.ordered_by}</td>
-                    <td className="px-4 py-3 text-muted-foreground text-xs">{new Date(o.created_at).toLocaleDateString('en-IN')}</td>
-                    <td className="px-4 py-3">
-                      <Button variant="ghost" onClick={e => { e.stopPropagation(); onSelect(o.id) }}>
-                        <Eye size={14} />
-                      </Button>
-                    </td>
-                  </tr>
-                )
-              })}
+                    </div>
+                  </td>
+                </tr>
+              ) : (
+                paginatedOrders.map((o) => {
+                  return (
+                    <tr key={o.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
+                      {/* Order No */}
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <span
+                          onClick={() => onSelect(o.id)}
+                          className="font-mono text-xs font-bold text-[#25388c] dark:text-teal-400 hover:underline cursor-pointer"
+                        >
+                          {o.order_no}
+                        </span>
+                      </td>
+
+                      {/* Patient */}
+                      <td className="py-3.5 px-4">
+                        <div className="flex flex-col">
+                          <span
+                            onClick={() => onSelect(o.id)}
+                            className="font-bold text-sm text-slate-900 dark:text-white hover:text-[#25388c] cursor-pointer"
+                          >
+                            {o.patient_name}
+                          </span>
+                          <span className="font-mono text-[11px] text-slate-400">{o.patient_uhid}</span>
+                        </div>
+                      </td>
+
+                      {/* Priority */}
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold ${
+                            o.priority === 'STAT'
+                              ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
+                              : o.priority === 'URGENT'
+                              ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+                              : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                          }`}
+                        >
+                          {o.priority}
+                        </span>
+                      </td>
+
+                      {/* Tests */}
+                      <td className="py-3.5 px-4 whitespace-nowrap text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        {o.test_count} Investigation(s)
+                        {o.pending_count > 0 && (
+                          <span className="ml-1.5 text-[10px] text-amber-600 font-bold">
+                            ({o.pending_count} pending)
+                          </span>
+                        )}
+                      </td>
+
+                      {/* Status */}
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <LabStatusBadge status={o.status} size="sm" />
+                      </td>
+
+                      {/* Ordered By */}
+                      <td className="py-3.5 px-4 whitespace-nowrap text-xs text-slate-500">
+                        {o.ordered_by || 'OPD Doctor'}
+                      </td>
+
+                      {/* Actions */}
+                      <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                        <div className="flex items-center justify-end gap-1.5">
+                          {/* 1. Print Booking Requisition Slip (Always Available) */}
+                          <button
+                            onClick={() => handlePrintBookingSlip(o)}
+                            disabled={printingId === o.id}
+                            className="p-1.5 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                            title="Print Patient Test Booking Slip"
+                          >
+                            <Printer className={`h-4 w-4 ${printingId === o.id ? 'animate-spin' : ''}`} />
+                          </button>
+
+                          {/* 2. Collect Sample action (if ORDERED) */}
+                          {canCollect && o.status === 'ORDERED' && onOpenCollect && (
+                            <button
+                              onClick={() => onOpenCollect(o.id)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-teal-50 text-teal-700 hover:bg-teal-600 hover:text-white dark:bg-teal-950/50 dark:text-teal-300"
+                              title="Collect Sample"
+                            >
+                              <TestTube className="h-3.5 w-3.5" /> Collect
+                            </button>
+                          )}
+
+                          {/* 3. Mark Processing (if SAMPLE_COLLECTED) */}
+                          {canCollect && o.status === 'SAMPLE_COLLECTED' && (
+                            <button
+                              onClick={() => handleMarkProcessing(o.id)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-orange-50 text-orange-700 hover:bg-orange-600 hover:text-white dark:bg-orange-950/50 dark:text-orange-300"
+                              title="Mark Processing in Lab"
+                            >
+                              <FlaskConical className="h-3.5 w-3.5" /> Process
+                            </button>
+                          )}
+
+                          {/* 4. Enter Results (if PROCESSING or SAMPLE_COLLECTED) */}
+                          {canResult && (o.status === 'PROCESSING' || o.status === 'SAMPLE_COLLECTED') && (
+                            <button
+                              onClick={() => handleOpenResultEntry(o.id)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-600 hover:text-white dark:bg-blue-950/50 dark:text-blue-300"
+                              title="Enter Test Results"
+                            >
+                              <ClipboardList className="h-3.5 w-3.5" /> Results
+                            </button>
+                          )}
+
+                          {/* 5. Doctor Review (if RESULT_AVAILABLE) */}
+                          {canReview && o.status === 'RESULT_AVAILABLE' && onOpenReview && (
+                            <button
+                              onClick={() => onOpenReview(o.id)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-600 hover:text-white"
+                              title="Doctor Review & Sign-off"
+                            >
+                              <Stethoscope className="h-3.5 w-3.5" /> Review
+                            </button>
+                          )}
+
+                          {/* 6. Print Official Report (if RESULT_AVAILABLE or DOCTOR_REVIEWED) */}
+                          {(o.status === 'RESULT_AVAILABLE' || o.status === 'DOCTOR_REVIEWED') && (
+                            <button
+                              onClick={() => handlePrintReport(o.id)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-600 hover:text-white dark:bg-emerald-950/50 dark:text-emerald-300"
+                              title="Print Official Diagnostic Lab Report"
+                            >
+                              <FileText className="h-3.5 w-3.5" /> Lab Report
+                            </button>
+                          )}
+
+                          {/* 7. View Details */}
+                          <button
+                            onClick={() => onSelect(o.id)}
+                            className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-white rounded-lg hover:bg-slate-100"
+                            title="View Full Details"
+                          >
+                            <Eye className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })
+              )}
             </tbody>
           </table>
         </div>
+
         {/* Pagination */}
-        {total > 20 && (
-          <div className="px-6 py-4 border-t border-border flex items-center justify-between text-sm">
-            <span className="text-muted-foreground">Page {page} of {Math.ceil(total / 20)}</span>
+        {totalPages > 1 && (
+          <div className="flex items-center justify-between px-6 py-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40">
+            <span className="text-xs text-slate-500 font-medium">
+              Showing {((page - 1) * pageSize) + 1} to {Math.min(page * pageSize, filteredOrders.length)} of {filteredOrders.length} orders
+            </span>
             <div className="flex gap-2">
-              <Button variant="secondary" onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1}>Prev</Button>
-              <Button variant="secondary" onClick={() => setPage(p => p + 1)} disabled={page >= Math.ceil(total / 20)}>Next</Button>
+              <button
+                disabled={page === 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="px-3 py-1.5 text-xs font-semibold rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111C44] disabled:opacity-40"
+              >
+                Previous
+              </button>
+              <button
+                disabled={page === totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                className="px-3 py-1.5 text-xs font-semibold rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111C44] disabled:opacity-40"
+              >
+                Next
+              </button>
             </div>
           </div>
         )}

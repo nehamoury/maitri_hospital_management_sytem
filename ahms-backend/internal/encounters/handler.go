@@ -102,6 +102,7 @@ func (h *Handler) List(c *gin.Context) {
 		c.Query("doctor_id"),
 		c.Query("status"),
 		c.Query("date"),
+		c.Query("type"),
 		scope,
 	)
 	if err != nil {

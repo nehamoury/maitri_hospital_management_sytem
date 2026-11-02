@@ -26,7 +26,7 @@ func (f *fakeRepo) CreateWithToken(e *models.Encounter) error {
 	return nil
 }
 
-func (f *fakeRepo) FindAll(patientID, departmentID, doctorID *uuid.UUID, status string, date *time.Time, scope *models.DataScope) ([]models.Encounter, error) {
+func (f *fakeRepo) FindAll(patientID, departmentID, doctorID *uuid.UUID, status string, date *time.Time, encounterType string, scope *models.DataScope) ([]models.Encounter, error) {
 	return nil, nil
 }
 
@@ -35,6 +35,10 @@ func (f *fakeRepo) FindByID(id uuid.UUID, scope *models.DataScope) (*models.Enco
 		return f.byID, nil
 	}
 	return nil, ErrNotFound
+}
+
+func (f *fakeRepo) FindByAdmissionID(admissionID uuid.UUID, scope *models.DataScope) ([]models.Encounter, error) {
+	return nil, nil
 }
 
 func (f *fakeRepo) UpdateStatus(id uuid.UUID, status string, scope *models.DataScope) (*models.Encounter, error) {

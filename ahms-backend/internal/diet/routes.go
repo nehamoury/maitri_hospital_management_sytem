@@ -44,6 +44,19 @@ func RegisterRoutes(
 	diet.POST("/templates", perm.RequirePermission(permDietManage), handler.CreateDietTemplate)
 	diet.PUT("/templates/:id", perm.RequirePermission(permDietManage), handler.UpdateDietTemplate)
 
+	// Food groups and food master items (read for prescribers/kitchen;
+	// write for diet.manage). New groups D, E, ... are supported.
+	diet.GET("/food-groups", handler.ListFoodGroups)
+	diet.POST("/food-groups", perm.RequirePermission(permDietManage), handler.CreateFoodGroup)
+	diet.PUT("/food-groups/:id", perm.RequirePermission(permDietManage), handler.UpdateFoodGroup)
+	diet.POST("/food-items", perm.RequirePermission(permDietManage), handler.CreateFoodItem)
+	diet.PUT("/food-items/:id", perm.RequirePermission(permDietManage), handler.UpdateFoodItem)
+
+	// Day-wise menu grid. Reading follows the plan's scope; prescribing the
+	// menu requires the same diet.order permission as the plan itself.
+	diet.GET("/plans/:id/menu", handler.GetDietPlanMenu)
+	diet.PUT("/plans/:id/menu", perm.RequirePermission(permDietOrder), handler.SaveDietPlanMenu)
+
 	// Meal generation trigger (requires diet.manage)
 	diet.POST("/generate-meals", perm.RequirePermission(permDietManage), handler.GenerateMeals)
 

@@ -16,6 +16,7 @@ func RegisterRoutes(rg *gin.RouterGroup, handler *Handler, authMW *middleware.Au
 		group.POST("", permMW.RequirePermission(models.PermReferralCreate), handler.Create)
 		group.GET("/incoming", permMW.RequirePermission(models.PermReferralView), handler.Incoming)
 		group.GET("/:id", permMW.RequirePermission(models.PermReferralView), handler.Get)
+		group.GET("/:id/print", permMW.RequirePermission(models.PermReferralView), handler.Print)
 		group.PATCH("/:id/status", permMW.RequirePermission(models.PermReferralUpdate), handler.UpdateStatus)
 		group.POST("/:id/attachments", permMW.RequirePermission(models.PermReferralUpdate), handler.UploadAttachment)
 		group.GET("/:id/attachments", permMW.RequirePermission(models.PermReferralView), handler.ListAttachments)

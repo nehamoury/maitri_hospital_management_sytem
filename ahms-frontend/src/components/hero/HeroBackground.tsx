@@ -1,5 +1,6 @@
 import { motion, useScroll, useTransform } from 'framer-motion'
 import { useRef } from 'react'
+import hero2 from '../../assets/hero2.jpg'
 
 interface HeroBackgroundProps {
   imageSrc?: string
@@ -12,8 +13,8 @@ export function HeroBackground({ imageSrc }: HeroBackgroundProps) {
   // Parallax effect on scroll
   const y = useTransform(scrollYProgress, [0, 1], ['0%', '25%'])
   
-  // Use provided image or a fallback premium placeholder
-  const bgImage = imageSrc || 'https://images.unsplash.com/photo-1586773860418-d37222d8fce3?q=80&w=2073&auto=format&fit=crop'
+  // Use provided image or downloaded Maitri hero image
+  const bgImage = imageSrc || hero2
 
   return (
     <div ref={ref} className="absolute inset-0 overflow-hidden bg-[#0F172A]">

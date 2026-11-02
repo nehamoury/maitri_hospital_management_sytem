@@ -1,6 +1,6 @@
 import { useEffect, useState, useMemo } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
-import { api, errorMessage } from '../../lib/api'
+import { api, errorMessage, openDocPrint } from '../../lib/api'
 import { Can } from '../../lib/can'
 import { Badge, Spinner, PageHeader, Button, Input, Field } from '../../components/ui'
 import { User, Activity, ChevronDown, ChevronRight, Stethoscope, FileText, ClipboardList, ArrowLeftRight } from 'lucide-react'
@@ -23,6 +23,7 @@ interface Encounter {
   patient_gender: string
   department_name: string
   doctor_name: string
+  encounter_type: string
   visit_type: string
 }
 
@@ -36,6 +37,7 @@ interface Vitals {
   respiratory_rate: string
   spo2: string
   blood_sugar: string
+  blood_group?: string
 }
 
 interface Consultation {
@@ -56,6 +58,9 @@ interface Consultation {
   vitals: Vitals | null
   investigations: string[]
   procedures: string[]
+  family_history: string
+  personal_history: string
+  gpe: Record<string, string> | null
   created_at: string
 }
 
@@ -86,7 +91,7 @@ const PROCEDURE_OPTIONS = [
 
 const defaultVitals: Vitals = {
   height: '', weight: '', temperature: '', pulse: '',
-  bp_systolic: '', bp_diastolic: '', respiratory_rate: '', spo2: '', blood_sugar: '',
+  bp_systolic: '', bp_diastolic: '', respiratory_rate: '', spo2: '', blood_sugar: '', blood_group: '',
 }
 
 const defaultAyurveda = {
@@ -100,6 +105,8 @@ const defaultAyurveda = {
     satmya: '', satva: '', ahara_shakti: '', vyayama_shakti: '', vaya: '',
   } as Record<string, string>,
 }
+
+const defaultGPE = { build: '', cyanosis: '', pallor: '', oedema: '', respiratory_rate: '', temperature: '', blood_pressure: '', pulse_rate: '', weight: '' }
 
 const ashtavidhaLabels: Record<string, string> = {
   nadi: 'Nadi (Pulse)',
@@ -165,11 +172,36 @@ export default function Consultation() {
     procedure_other: '',
     vitals: { ...defaultVitals },
     ayurveda: { ...defaultAyurveda, ashtavidha: { ...defaultAyurveda.ashtavidha }, dashavidha: { ...defaultAyurveda.dashavidha } },
+    family_history: '',
+    personal_history: '',
+    gpe: { build: '', cyanosis: '', pallor: '', oedema: '', respiratory_rate: '', temperature: '', blood_pressure: '', pulse_rate: '', weight: '' },
   })
 
   useEffect(() => {
     Promise.all([
-      api.get<{ data: Encounter }>(`/encounters/${id}`).then(res => setEncounter(res.data.data)).catch(() => setEncounter(null)),
+      api.get<{ data: Encounter }>(`/encounters/${id}`).then(async res => {
+        const enc = res.data.data
+        setEncounter(enc)
+        if (enc?.patient_id) {
+          try {
+            const patRes = await api.get<{ data: any }>(`/patients/${enc.patient_id}`)
+            const pat = patRes.data.data
+            if (pat) {
+              setForm(f => ({
+                ...f,
+                vitals: {
+                  ...f.vitals,
+                  height: f.vitals.height || (pat.height_cm ? String(pat.height_cm) : ''),
+                  weight: f.vitals.weight || (pat.weight_kg ? String(pat.weight_kg) : ''),
+                  pulse: f.vitals.pulse || pat.pulse || '',
+                  blood_sugar: f.vitals.blood_sugar || pat.sugar || '',
+                  blood_group: f.vitals.blood_group || pat.blood_group || '',
+                },
+              }))
+            }
+          } catch {}
+        }
+      }).catch(() => setEncounter(null)),
       api
         .get<{ data: Consultation }>(`/encounters/${id}/consultation`)
         .then((res) => {
@@ -208,6 +240,9 @@ export default function Consultation() {
               ashtavidha: { ...defaultAyurveda.ashtavidha, ...((af.ashtavidha as Record<string, string>) || {}) },
               dashavidha: { ...defaultAyurveda.dashavidha, ...((af.dashavidha as Record<string, string>) || {}) },
             },
+            family_history: c.family_history || '',
+            personal_history: c.personal_history || '',
+            gpe: { ...defaultGPE, ...((c.gpe as Record<string, string>) || {}) },
           })
         })
         .catch(() => setExisting(null)),
@@ -253,6 +288,9 @@ export default function Consultation() {
         : [...f.procedures, item],
     }))
 
+  const printConsultation = () => openDocPrint(`/consultations/${id}/print`).catch(() => { })
+  const printCaseHistory = () => openDocPrint(`/consultations/${id}/case-history`).catch(() => { })
+
   const bmi = useMemo(() => {
     const h = parseFloat(form.vitals.height)
     const w = parseFloat(form.vitals.weight)
@@ -280,7 +318,7 @@ export default function Consultation() {
       }
       const res = await api.post<{ data: Consultation }>(`/encounters/${id}/consultation`, payload)
       setExisting(res.data.data)
-      toast.success('Consultation saved successfully!')
+      toast.success('Consultation saved & Patient Profile vitals auto-updated!')
       if (encounter?.patient_id) {
         navigate(`/admin/patients/${encounter.patient_id}`)
       }
@@ -297,10 +335,16 @@ export default function Consultation() {
         title="Consultation"
         subtitle={encounter ? `${encounter.patient_name} (${encounter.uhid})` : `Encounter ${id?.slice(0, 8)}`}
         action={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Link to={`/admin/encounters/${id}/prescriptions`}>
               <Button variant="secondary">Prescriptions</Button>
             </Link>
+            {encounter && (
+              <Can permission="consultation.print">
+                <Button variant="secondary" onClick={printConsultation}>Print Consultation</Button>
+                <Button variant="secondary" onClick={printCaseHistory}>Print Case History</Button>
+              </Can>
+            )}
             <Can permission="referral.create">
               <Link to="/admin/referrals">
                 <Button variant="secondary">Refer Patient</Button>
@@ -337,6 +381,7 @@ export default function Consultation() {
                   <div><span className="text-emerald-600 font-medium">Gender:</span> <span className="text-emerald-800">{encounter.patient_gender}</span></div>
                   <div><span className="text-emerald-600 font-medium">Dept:</span> <span className="text-emerald-800">{encounter.department_name}</span></div>
                   <div><span className="text-emerald-600 font-medium">Doctor:</span> <span className="text-emerald-800">{encounter.doctor_name}</span></div>
+                  <div><span className="text-emerald-600 font-medium">Encounter:</span> <Badge color="blue">{encounter.encounter_type}</Badge></div>
                   <div><span className="text-emerald-600 font-medium">Visit:</span> <Badge color="blue">{encounter.visit_type}</Badge></div>
                   <div>
                     <select value={form.status} onChange={e => setForm({ ...form, status: e.target.value })} className="rounded-lg border border-emerald-300 bg-white px-2 py-1 text-xs font-medium">
@@ -385,6 +430,18 @@ export default function Consultation() {
             <div className="grid gap-3 sm:grid-cols-4">
               <Field label="Blood Sugar (mg/dL)">
                 <Input type="number" value={form.vitals.blood_sugar} onChange={e => setVitals('blood_sugar', e.target.value)} placeholder="Optional" />
+              </Field>
+              <Field label="Blood Group" hint="Auto-updates Patient Master Profile">
+                <select
+                  value={form.vitals.blood_group || ''}
+                  onChange={e => setVitals('blood_group', e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                >
+                  <option value="">Select Blood Group</option>
+                  {['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map(bg => (
+                    <option key={bg} value={bg}>{bg}</option>
+                  ))}
+                </select>
               </Field>
             </div>
           </Accordion>

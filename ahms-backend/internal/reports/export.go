@@ -134,7 +134,7 @@ func renderPDF(t *ReportTable) ([]byte, error) {
 	// Title
 	pdf.SetFont("Arial", "B", 16)
 	pdf.CellFormat(190, 10, t.Title, "", 1, "C", false, 0, "")
-	
+
 	// Date generated
 	pdf.SetFont("Arial", "I", 10)
 	pdf.SetTextColor(100, 100, 100)
@@ -152,7 +152,7 @@ func renderPDF(t *ReportTable) ([]byte, error) {
 	pdf.SetFont("Arial", "B", 10)
 	pdf.SetFillColor(15, 118, 110) // AHMS teal
 	pdf.SetTextColor(255, 255, 255)
-	
+
 	for _, col := range t.Columns {
 		pdf.CellFormat(colWidth, 10, col, "1", 0, "L", true, 0, "")
 	}
@@ -161,7 +161,7 @@ func renderPDF(t *ReportTable) ([]byte, error) {
 	// Table Rows
 	pdf.SetFont("Arial", "", 10)
 	pdf.SetTextColor(0, 0, 0)
-	
+
 	for i, row := range t.Rows {
 		// Alternate row color
 		if i%2 == 0 {
@@ -169,7 +169,7 @@ func renderPDF(t *ReportTable) ([]byte, error) {
 		} else {
 			pdf.SetFillColor(255, 255, 255)
 		}
-		
+
 		// If it's the last row, make it bold (Total row)
 		if i == len(t.Rows)-1 {
 			pdf.SetFont("Arial", "B", 10)
@@ -178,7 +178,7 @@ func renderPDF(t *ReportTable) ([]byte, error) {
 		// Calculate height for multi-line cells if needed (for simplicity, using fixed height here)
 		lineHeight := 8.0
 		for _, cell := range row {
-			// Basic cell rendering. For robust PDF tables, we might need MultiCell, 
+			// Basic cell rendering. For robust PDF tables, we might need MultiCell,
 			// but for simple report tables, CellFormat is often sufficient.
 			// Truncate long cells to prevent overflowing
 			text := cell

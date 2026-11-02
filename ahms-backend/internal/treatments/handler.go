@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/ahms/backend/internal/audit"
+	"github.com/ahms/backend/internal/printdocs"
 	"github.com/ahms/backend/internal/utils"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -131,6 +132,27 @@ func (h *Handler) Get(c *gin.Context) {
 		return
 	}
 	utils.Success(c, http.StatusOK, "plan fetched", toResponse(plan))
+}
+
+// Print renders a treatment plan with its session schedule as printable HTML.
+func (h *Handler) Print(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		utils.Fail(c, http.StatusBadRequest, "invalid plan id")
+		return
+	}
+	plan, err := h.service.GetPlan(id)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			utils.Fail(c, http.StatusNotFound, "plan not found")
+			return
+		}
+		utils.Fail(c, http.StatusInternalServerError, "failed to fetch plan")
+		return
+	}
+	c.Header("Content-Type", "text/html; charset=utf-8")
+	c.Header("Cache-Control", "no-store, no-cache, must-revalidate, private")
+	c.String(http.StatusOK, printdocs.RenderTreatmentPlan(plan))
 }
 
 // Update godoc

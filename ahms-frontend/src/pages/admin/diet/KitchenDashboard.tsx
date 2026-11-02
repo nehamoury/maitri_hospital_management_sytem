@@ -5,6 +5,7 @@ import { MEAL_STATUS_CONFIG, MEAL_TYPE_CONFIG } from './types'
 import { Input, Button } from '@/components/ui'
 import { toast } from 'sonner'
 import { Can } from '@/lib/can'
+import FoodMaster from './FoodMaster'
 import {
   ChefHat,
   RefreshCw,
@@ -16,6 +17,10 @@ import {
   Ban,
   X,
   AlertCircle,
+  Salad,
+  ClipboardList,
+  Bed,
+  UtensilsCrossed,
 } from 'lucide-react'
 
 interface ManualMealForm {
@@ -26,6 +31,7 @@ interface ManualMealForm {
 }
 
 export default function KitchenDashboard() {
+  const [view, setView] = useState<'sheet' | 'master'>('sheet')
   const [meals, setMeals] = useState<MealOrder[]>([])
   const [loading, setLoading] = useState(false)
   const [generating, setGenerating] = useState(false)
@@ -221,6 +227,30 @@ export default function KitchenDashboard() {
         </div>
       </div>
 
+      {/* Module tabs: kitchen operations vs food master */}
+      <div className="flex flex-wrap gap-2 border-b border-border pb-1">
+        <button
+          type="button"
+          onClick={() => setView('sheet')}
+          className={`inline-flex items-center gap-1.5 rounded-t-lg px-4 py-2 text-xs font-bold transition-colors ${
+            view === 'sheet' ? 'bg-teal-50 text-teal-800 dark:bg-teal-950/40 dark:text-teal-200' : 'text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          <ClipboardList size={14} /> Kitchen Sheet
+        </button>
+        <button
+          type="button"
+          onClick={() => setView('master')}
+          className={`inline-flex items-center gap-1.5 rounded-t-lg px-4 py-2 text-xs font-bold transition-colors ${
+            view === 'master' ? 'bg-teal-50 text-teal-800 dark:bg-teal-950/40 dark:text-teal-200' : 'text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          <Salad size={14} /> Food Master
+        </button>
+      </div>
+
+      {view === 'master' ? <FoodMaster /> : (
+      <>
       {/* Filters Bar */}
       <div className="bg-card rounded-2xl border border-border p-4 flex flex-wrap gap-4 items-end">
         <div>
@@ -278,24 +308,37 @@ export default function KitchenDashboard() {
         ) : meals.length === 0 ? (
           <div className="bg-card rounded-2xl border border-border p-16 text-center text-muted-foreground flex flex-col items-center gap-2">
             <ChefHat size={36} className="text-muted-foreground/40" />
-            <h3 className="font-bold text-foreground">No meal orders found</h3>
-            <p className="text-sm">Click "Generate Daily Meals" to prepare orders for today's active admissions.</p>
+            <h3 className="text-base font-semibold text-foreground">No meal orders found</h3>
+            <p className="text-sm">Meal orders are created only for menu slots configured in the diet plan. Configure the day-wise menu, then generate meals.</p>
           </div>
         ) : (
           [...new Set(filteredMeals.map(m => m.ward_name))].map(wardName => {
             const wardMeals = filteredMeals.filter(m => m.ward_name === wardName)
             if (wardMeals.length === 0) return null
             return (
-              <div key={wardName} className="bg-card rounded-2xl border border-border overflow-hidden shadow-sm">
-                <div className="px-6 py-4 bg-muted/30 border-b border-border flex justify-between items-center">
-                  <h2 className="font-bold text-foreground">{wardName}</h2>
-                  <span className="text-xs text-muted-foreground font-semibold">{wardMeals.length} meals</span>
+              <div key={wardName} className="bg-card rounded-2xl border border-border overflow-hidden shadow-sm hover:shadow-md transition-shadow">
+                <div className="px-6 py-3.5 bg-gradient-to-r from-muted/40 via-muted/20 to-transparent border-b border-border flex justify-between items-center">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 border border-teal-100/80 dark:border-teal-900/40">
+                      <Bed size={17} />
+                    </div>
+                    <div>
+                      <h2 className="text-base font-semibold text-foreground tracking-tight font-sans flex items-center gap-2">
+                        {wardName}
+                      </h2>
+                      <p className="text-[11px] text-muted-foreground font-normal">Inpatient ward meal orders</p>
+                    </div>
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-teal-50 text-teal-800 dark:bg-teal-950/60 dark:text-teal-300 border border-teal-100 dark:border-teal-900/30">
+                    <UtensilsCrossed size={12} className="text-teal-600 dark:text-teal-400" />
+                    <span>{wardMeals.length} {wardMeals.length === 1 ? 'meal' : 'meals'}</span>
+                  </span>
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
                     <thead className="bg-muted/10 border-b border-border">
                       <tr>
-                        {['Bed', 'Patient', 'Session', 'Diet Type', 'Pathya / Instructions', 'Status', 'Actions'].map(h => (
+                        {['Bed', 'Patient', 'Session', 'Diet Type', "Today's Menu", 'Instructions', 'Status', 'Actions'].map(h => (
                           <th key={h} className="px-5 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">{h}</th>
                         ))}
                       </tr>
@@ -333,6 +376,15 @@ export default function KitchenDashboard() {
                               </span>
                             </td>
                             <td className="px-5 py-4 max-w-[240px]">
+                              {meal.menu_text ? (
+                                <p className="whitespace-pre-line text-xs font-medium leading-5 text-slate-800 dark:text-slate-200">
+                                  {meal.menu_text}
+                                </p>
+                              ) : (
+                                <span className="text-[10px] text-slate-400">No menu recorded</span>
+                              )}
+                            </td>
+                            <td className="px-5 py-4 max-w-[220px]">
                               {meal.pathya && <p className="text-xs text-slate-700"><span className="font-semibold text-emerald-700">Pathya:</span> {meal.pathya}</p>}
                               {meal.special_instructions && <p className="text-xs text-slate-600 italic mt-0.5">Notes: {meal.special_instructions}</p>}
                               {meal.status === 'CANCELLED' && meal.cancellation_reason && (
@@ -394,22 +446,44 @@ export default function KitchenDashboard() {
         )}
       </div>
 
+      </> )}
       {/* Manual Add Meal Modal */}
       {showAddMeal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
-          <div className="bg-card rounded-2xl border border-border w-full max-w-md shadow-2xl overflow-hidden flex flex-col">
-            <div className="flex items-center justify-between px-6 py-5 border-b border-border">
-              <div className="flex items-center gap-2">
-                <Plus size={18} className="text-teal-600" />
-                <h2 className="font-bold text-foreground">Add Manual Meal Order</h2>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-in fade-in duration-200">
+          <div className="bg-card rounded-2xl border border-border w-full max-w-lg shadow-2xl overflow-hidden flex flex-col animate-in zoom-in-95 duration-200">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-gradient-to-r from-muted/40 via-muted/10 to-transparent">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 border border-teal-100 dark:border-teal-900/40">
+                  <UtensilsCrossed size={18} />
+                </div>
+                <div>
+                  <h3 className="text-base font-semibold text-foreground tracking-tight font-sans">
+                    Add Manual Meal Order
+                  </h3>
+                  <p className="text-xs text-muted-foreground">
+                    Schedule an ad-hoc diet meal for an admitted patient
+                  </p>
+                </div>
               </div>
-              <button onClick={() => setShowAddMeal(false)} className="text-muted-foreground hover:text-foreground"><X size={18} /></button>
+              <button
+                type="button"
+                onClick={() => setShowAddMeal(false)}
+                className="h-8 w-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+                aria-label="Close dialog"
+              >
+                <X size={18} />
+              </button>
             </div>
+
+            {/* Modal Form */}
             <form onSubmit={submitManualMeal} className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-muted-foreground mb-1">Patient (admission with active diet plan) *</label>
+                <label className="block text-xs font-medium text-foreground/85 mb-1.5">
+                  Patient (admission with active diet plan) <span className="text-rose-500">*</span>
+                </label>
                 <select
-                  className="w-full rounded-xl border border-border bg-muted/30 px-3 py-2.5 text-sm"
+                  className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 transition-colors"
                   value={addMealForm.admission_id}
                   onChange={e => setAddMealForm(f => ({ ...f, admission_id: e.target.value }))}
                   required
@@ -422,38 +496,52 @@ export default function KitchenDashboard() {
                   ))}
                 </select>
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-muted-foreground mb-1">Meal Session *</label>
-                <select
-                  className="w-full rounded-xl border border-border bg-muted/30 px-3 py-2.5 text-sm"
-                  value={addMealForm.meal_type}
-                  onChange={e => setAddMealForm(f => ({ ...f, meal_type: e.target.value }))}
-                >
-                  {Object.keys(MEAL_TYPE_CONFIG).map(t => (
-                    <option key={t} value={t}>{MEAL_TYPE_CONFIG[t].label}</option>
-                  ))}
-                </select>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="block text-xs font-medium text-foreground/85 mb-1.5">
+                    Meal Session <span className="text-rose-500">*</span>
+                  </label>
+                  <select
+                    className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 transition-colors"
+                    value={addMealForm.meal_type}
+                    onChange={e => setAddMealForm(f => ({ ...f, meal_type: e.target.value }))}
+                  >
+                    {Object.keys(MEAL_TYPE_CONFIG).map(t => (
+                      <option key={t} value={t}>{MEAL_TYPE_CONFIG[t].label}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-foreground/85 mb-1.5">
+                    Date <span className="text-rose-500">*</span>
+                  </label>
+                  <Input
+                    type="date"
+                    value={addMealForm.scheduled_date}
+                    onChange={e => setAddMealForm(f => ({ ...f, scheduled_date: e.target.value }))}
+                    className="h-10 text-sm"
+                  />
+                </div>
               </div>
+
               <div>
-                <label className="block text-xs font-semibold text-muted-foreground mb-1">Date</label>
-                <Input
-                  type="date"
-                  value={addMealForm.scheduled_date}
-                  onChange={e => setAddMealForm(f => ({ ...f, scheduled_date: e.target.value }))}
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-muted-foreground mb-1">Special Instructions</label>
+                <label className="block text-xs font-medium text-foreground/85 mb-1.5">
+                  Special Instructions <span className="text-xs text-muted-foreground font-normal">(optional)</span>
+                </label>
                 <textarea
-                  className="w-full rounded-xl border border-border bg-muted/30 px-3 py-2.5 text-sm min-h-[70px]"
+                  className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm min-h-[75px] focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 transition-colors"
                   value={addMealForm.special_instructions}
                   onChange={e => setAddMealForm(f => ({ ...f, special_instructions: e.target.value }))}
-                  placeholder="e.g., No onion/garlic, serve warm"
+                  placeholder="e.g., No onion/garlic, serve warm, less salt"
                 />
               </div>
-              <div className="pt-4 border-t border-border flex justify-end gap-2">
-                <Button variant="ghost" type="button" onClick={() => setShowAddMeal(false)}>Cancel</Button>
-                <Button variant="primary" type="submit" disabled={submittingMeal}>
+
+              <div className="pt-3 border-t border-border flex justify-end items-center gap-2.5">
+                <Button variant="ghost" type="button" onClick={() => setShowAddMeal(false)} className="rounded-xl px-4 text-xs font-medium">
+                  Cancel
+                </Button>
+                <Button variant="primary" type="submit" disabled={submittingMeal} className="rounded-xl px-5 text-xs font-medium">
                   {submittingMeal ? 'Adding...' : 'Add Meal'}
                 </Button>
               </div>
@@ -464,32 +552,61 @@ export default function KitchenDashboard() {
 
       {/* Cancel Meal Modal */}
       {cancelTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
-          <div className="bg-card rounded-2xl border border-border w-full max-w-md shadow-2xl overflow-hidden flex flex-col">
-            <div className="flex items-center justify-between px-6 py-5 border-b border-border">
-              <div className="flex items-center gap-2">
-                <Ban size={18} className="text-rose-600" />
-                <h2 className="font-bold text-foreground">Cancel Meal Order</h2>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-in fade-in duration-200">
+          <div className="bg-card rounded-2xl border border-border w-full max-w-md shadow-2xl overflow-hidden flex flex-col animate-in zoom-in-95 duration-200">
+            {/* Cancel Modal Header */}
+            <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-gradient-to-r from-rose-50/40 via-muted/10 to-transparent">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 border border-rose-100 dark:border-rose-900/40">
+                  <Ban size={18} />
+                </div>
+                <div>
+                  <h3 className="text-base font-semibold text-foreground tracking-tight font-sans">
+                    Cancel Meal Order
+                  </h3>
+                  <p className="text-xs text-muted-foreground">
+                    Record clinical reason for cancellation
+                  </p>
+                </div>
               </div>
-              <button onClick={() => { setCancelTarget(null); setCancelReason('') }} className="text-muted-foreground hover:text-foreground"><X size={18} /></button>
+              <button
+                type="button"
+                onClick={() => { setCancelTarget(null); setCancelReason('') }}
+                className="h-8 w-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+                aria-label="Close dialog"
+              >
+                <X size={18} />
+              </button>
             </div>
+
             <div className="px-6 py-5 space-y-4">
-              <p className="text-sm text-muted-foreground">
-                <span className="font-semibold text-foreground">{cancelTarget.patient_name}</span> ({cancelTarget.bed_no}) —{' '}
-                {MEAL_TYPE_CONFIG[cancelTarget.meal_type]?.label} on {new Date(cancelTarget.scheduled_date).toLocaleDateString()}
-              </p>
+              <div className="p-3.5 rounded-xl bg-muted/40 border border-border/80 text-xs space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-foreground">{cancelTarget.patient_name}</span>
+                  <span className="font-mono text-teal-700 dark:text-teal-400 font-bold">{cancelTarget.bed_no}</span>
+                </div>
+                <div className="text-muted-foreground">
+                  {MEAL_TYPE_CONFIG[cancelTarget.meal_type]?.label} • {new Date(cancelTarget.scheduled_date).toLocaleDateString()}
+                </div>
+              </div>
+
               <div>
-                <label className="block text-xs font-semibold text-muted-foreground mb-1">Cancellation Reason *</label>
+                <label className="block text-xs font-medium text-foreground/85 mb-1.5">
+                  Cancellation Reason <span className="text-rose-500">*</span>
+                </label>
                 <textarea
-                  className="w-full rounded-xl border border-border bg-muted/30 px-3 py-2.5 text-sm min-h-[70px]"
+                  className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm min-h-[75px] focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 transition-colors"
                   value={cancelReason}
                   onChange={e => setCancelReason(e.target.value)}
-                  placeholder="e.g., Patient NPO before procedure"
+                  placeholder="e.g., Patient NPO before procedure / Discharged"
                 />
               </div>
-              <div className="pt-4 border-t border-border flex justify-end gap-2">
-                <Button variant="ghost" onClick={() => { setCancelTarget(null); setCancelReason('') }}>Back</Button>
-                <Button variant="danger" onClick={confirmCancelMeal} disabled={cancelling}>
+
+              <div className="pt-3 border-t border-border flex justify-end items-center gap-2.5">
+                <Button variant="ghost" onClick={() => { setCancelTarget(null); setCancelReason('') }} className="rounded-xl px-4 text-xs font-medium">
+                  Back
+                </Button>
+                <Button variant="danger" onClick={confirmCancelMeal} disabled={cancelling} className="rounded-xl px-5 text-xs font-medium">
                   {cancelling ? 'Cancelling...' : 'Confirm Cancel'}
                 </Button>
               </div>

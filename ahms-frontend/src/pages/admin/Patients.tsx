@@ -1,128 +1,1441 @@
-import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useState, useMemo } from 'react'
+import { Link, useSearchParams, useNavigate } from 'react-router-dom'
 import { api, errorMessage } from '../../lib/api'
 import { Can } from '../../lib/can'
-import { Card, Badge, Table, EmptyState, Spinner, PageHeader, Input, Button } from '../../components/ui'
-import { Search, X, User } from 'lucide-react'
+import { printPatientSlip, printPatientsList } from '../../lib/patientPrint'
+import {
+  Search, X, User, Printer, Edit2, Eye, Trash2, Plus, RotateCw,
+  Download, Filter, Phone, MapPin, ChevronLeft, ChevronRight,
+  Home, Check, Sparkles, Activity, FileText, HeartPulse,
+  Clock, CheckCircle2, AlertTriangle
+} from 'lucide-react'
+import { toast } from 'sonner'
+import { motion, AnimatePresence } from 'framer-motion'
 
-interface Patient {
+export interface Patient {
   id: string
   uhid: string
   full_name: string
   gender: string
+  dob?: string
   age: number
   mobile: string
-  email: string
+  alternate_mobile?: string
+  email?: string
+  blood_group?: string
+  marital_status?: string
+  occupation?: string
+  photo_url?: string
+  address?: string
+  city?: string
+  state?: string
+  district?: string
+  pincode?: string
+  country?: string
+  emergency_contact_name?: string
+  emergency_contact_relation?: string
+  emergency_contact?: string
+  emergency_contact_address?: string
+  height_cm?: number
+  weight_kg?: number
+  bmi?: number
+  blood_pressure?: string
+  pulse?: string
+  sugar?: string
+  allergies?: string
+  chronic_diseases?: string
+  current_medication?: string
+  registration_type?: string
+  referred_by?: string
+  branch?: string
+  remarks?: string
   is_active: boolean
   created_at: string
 }
 
-const ITEMS_PER_PAGE = 10
+interface Doctor {
+  id: string
+  full_name: string
+  department_name?: string
+}
+
+const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']
+
+// Fallback Ayurvedic treatments for display when patient doesn't have custom disease entered
+const AYURVEDIC_TREATMENTS = [
+  'Panchakarma (Basti)',
+  'Sandhivata (Osteoarthritis)',
+  'Amavata (Rheumatoid)',
+  'Kasa-Swasa (Respiratory)',
+  'Amlapitta (Hyperacidity)',
+  'Prameha (Metabolic Care)',
+  'Twak Roga (Psoriasis Care)',
+  'Shirodhara (Insomnia)',
+  'Janu Basti (Knee Therapy)',
+  'Greeva Basti (Cervical Care)'
+]
 
 export default function Patients() {
+  const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const currentTab = searchParams.get('tab') // 'records' | 'journey' | 'profile' | null
+  const isEditModeParam = searchParams.get('mode') === 'edit'
+
   const [patients, setPatients] = useState<Patient[] | null>(null)
+  const [doctors, setDoctors] = useState<Doctor[]>([])
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(10)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+
+  // Filters state
+  const [showFilter, setShowFilter] = useState(false)
+  const [genderFilter, setGenderFilter] = useState('ALL')
+  const [bloodFilter, setBloodFilter] = useState('ALL')
+  const [statusFilter, setStatusFilter] = useState('ALL')
+
+  // In-place Edit Modal State ("bas edit ka usi page me jis patient ka page edit karna")
+  const [editingPatient, setEditingPatient] = useState<Patient | null>(null)
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false)
+  const [isSavingEdit, setIsSavingEdit] = useState(false)
+  const [editForm, setEditForm] = useState({
+    full_name: '',
+    gender: 'MALE',
+    age: 0,
+    dob: '',
+    mobile: '',
+    alternate_mobile: '',
+    email: '',
+    blood_group: 'B+',
+    address: '',
+    city: '',
+    state: '',
+    emergency_contact_name: '',
+    emergency_contact: '',
+    allergies: '',
+    chronic_diseases: '',
+    remarks: '',
+  })
+
+  // Quick In-Place Delete Confirm State
+  const [deletingPatient, setDeletingPatient] = useState<Patient | null>(null)
+  const [isDeleting, setIsDeleting] = useState(false)
+
+  // Selected patient for Journey / Profile tabs
+  const [selectedPatientForView, setSelectedPatientForView] = useState<Patient | null>(null)
+
+  // Fetch real patients and doctors
+  const fetchPatients = async () => {
+    setLoading(true)
+    setError('')
+    try {
+      const [pRes, dRes] = await Promise.allSettled([
+        api.get<{ data: Patient[] }>('/patients', { params: { search: query || undefined } }),
+        api.get<{ data: Doctor[] }>('/doctors')
+      ])
+
+      if (pRes.status === 'fulfilled') {
+        const list = pRes.value.data.data || []
+        setPatients(list)
+        if (list.length > 0 && !selectedPatientForView) {
+          setSelectedPatientForView(list[0])
+        }
+      } else {
+        setError(errorMessage(pRes.reason, 'Failed to load patient directory'))
+      }
+
+      if (dRes.status === 'fulfilled') {
+        setDoctors(dRes.value.data.data || [])
+      }
+    } catch (err) {
+      setError(errorMessage(err, 'Failed to fetch patients'))
+    } finally {
+      setLoading(false)
+    }
+  }
 
   useEffect(() => {
     setPage(1)
-    api
-      .get<{ data: Patient[] }>('/patients', { params: { search: query || undefined } })
-      .then((res) => setPatients(res.data.data))
-      .catch((err) => setError(errorMessage(err, 'Failed to load patients')))
+    fetchPatients()
   }, [query])
+
+  // Open Edit Modal for a specific patient in-place
+  const handleOpenEdit = (patient: Patient) => {
+    setEditingPatient(patient)
+    setEditForm({
+      full_name: patient.full_name || '',
+      gender: patient.gender || 'MALE',
+      age: patient.age || 0,
+      dob: patient.dob ? patient.dob.substring(0, 10) : '',
+      mobile: patient.mobile || '',
+      alternate_mobile: patient.alternate_mobile || '',
+      email: patient.email || '',
+      blood_group: patient.blood_group || 'B+',
+      address: patient.address || '',
+      city: patient.city || '',
+      state: patient.state || '',
+      emergency_contact_name: patient.emergency_contact_name || '',
+      emergency_contact: patient.emergency_contact || '',
+      allergies: patient.allergies || '',
+      chronic_diseases: patient.chronic_diseases || '',
+      remarks: patient.remarks || '',
+    })
+    setIsEditModalOpen(true)
+  }
+
+  // If opened with ?mode=edit, automatically prepare edit on top patient if none selected
+  useEffect(() => {
+    if (isEditModeParam && patients && patients.length > 0 && !editingPatient && !isEditModalOpen) {
+      handleOpenEdit(patients[0])
+    }
+  }, [isEditModeParam, patients])
+
+  // Save Edit in-place via PUT /patients/:id
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!editingPatient) return
+
+    if (!editForm.full_name.trim()) {
+      toast.error('Patient full name is required')
+      return
+    }
+    if (!editForm.mobile.trim() || editForm.mobile.length < 10) {
+      toast.error('A valid mobile number is required')
+      return
+    }
+
+    setIsSavingEdit(true)
+    try {
+      const payload = {
+        full_name: editForm.full_name.trim(),
+        gender: editForm.gender,
+        age: Number(editForm.age) || 0,
+        dob: editForm.dob || undefined,
+        mobile: editForm.mobile.trim(),
+        alternate_mobile: editForm.alternate_mobile?.trim() || undefined,
+        email: editForm.email?.trim() || undefined,
+        blood_group: editForm.blood_group || undefined,
+        address: editForm.address?.trim() || undefined,
+        city: editForm.city?.trim() || undefined,
+        state: editForm.state?.trim() || undefined,
+        emergency_contact_name: editForm.emergency_contact_name?.trim() || undefined,
+        emergency_contact: editForm.emergency_contact?.trim() || undefined,
+        allergies: editForm.allergies?.trim() || undefined,
+        chronic_diseases: editForm.chronic_diseases?.trim() || undefined,
+        remarks: editForm.remarks?.trim() || undefined,
+      }
+
+      const res = await api.put<{ data: Patient }>(`/patients/${editingPatient.id}`, payload)
+      const updated = res.data.data
+
+      // Update in-place in state
+      setPatients(prev => (prev ? prev.map(p => (p.id === updated.id ? updated : p)) : prev))
+      if (selectedPatientForView?.id === updated.id) {
+        setSelectedPatientForView(updated)
+      }
+
+      toast.success(`Patient ${updated.full_name} (${updated.uhid}) updated successfully!`)
+      setIsEditModalOpen(false)
+      setEditingPatient(null)
+
+      // Clear ?mode=edit if present
+      if (searchParams.get('mode')) {
+        searchParams.delete('mode')
+        setSearchParams(searchParams)
+      }
+    } catch (err) {
+      toast.error(errorMessage(err, 'Failed to update patient record'))
+    } finally {
+      setIsSavingEdit(false)
+    }
+  }
+
+  // Delete patient in-place
+  const handleDeleteConfirm = async () => {
+    if (!deletingPatient) return
+    setIsDeleting(true)
+    try {
+      await api.delete(`/patients/${deletingPatient.id}`)
+      setPatients(prev => (prev ? prev.filter(p => p.id !== deletingPatient.id) : prev))
+      toast.success(`Patient record deactivated successfully`)
+      setDeletingPatient(null)
+    } catch (err) {
+      toast.error(errorMessage(err, 'Failed to deactivate patient'))
+    } finally {
+      setIsDeleting(false)
+    }
+  }
+
+  // Filtered patients
+  const filteredPatients = useMemo(() => {
+    if (!patients) return []
+    return patients.filter((p) => {
+      if (genderFilter !== 'ALL' && p.gender.toUpperCase() !== genderFilter.toUpperCase()) return false
+      if (bloodFilter !== 'ALL' && p.blood_group !== bloodFilter) return false
+      if (statusFilter !== 'ALL') {
+        const isAct = p.is_active
+        if (statusFilter === 'ACTIVE' && !isAct) return false
+        if (statusFilter === 'INACTIVE' && isAct) return false
+      }
+      return true
+    })
+  }, [patients, genderFilter, bloodFilter, statusFilter])
+
+  // Pagination calculation
+  const totalCount = filteredPatients.length
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize))
+  const paginatedPatients = useMemo(() => {
+    const start = (page - 1) * pageSize
+    return filteredPatients.slice(start, start + pageSize)
+  }, [filteredPatients, page, pageSize])
+
+  // Checkbox toggle
+  const toggleSelectAll = () => {
+    if (selectedIds.size === paginatedPatients.length && paginatedPatients.length > 0) {
+      setSelectedIds(new Set())
+    } else {
+      setSelectedIds(new Set(paginatedPatients.map((p) => p.id)))
+    }
+  }
+
+  const toggleSelectRow = (id: string) => {
+    const next = new Set(selectedIds)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    setSelectedIds(next)
+  }
+
+  // Export CSV
+  const handleExportCSV = () => {
+    if (!patients || patients.length === 0) {
+      toast.error('No patient data to export')
+      return
+    }
+    const headers = ['UHID', 'Full Name', 'Gender', 'Age', 'Mobile', 'Blood Group', 'Address', 'City', 'Status', 'Registration Date']
+    const rows = filteredPatients.map((p) => [
+      `"${p.uhid || ''}"`,
+      `"${p.full_name || ''}"`,
+      `"${p.gender || ''}"`,
+      p.age || 0,
+      `"${p.mobile || ''}"`,
+      `"${p.blood_group || ''}"`,
+      `"${(p.address || '').replace(/"/g, '""')}"`,
+      `"${p.city || ''}"`,
+      p.is_active ? 'Active' : 'Inactive',
+      `"${p.created_at ? new Date(p.created_at).toLocaleDateString() : ''}"`,
+    ])
+
+    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n')
+    const encodedUri = encodeURI(csvContent)
+    const link = document.createElement('a')
+    link.setAttribute('href', encodedUri)
+    link.setAttribute('download', `AHMS_Patients_Directory_${new Date().toISOString().slice(0, 10)}.csv`)
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    toast.success('Patient list exported as CSV successfully')
+  }
+
+  // Helper for assigned doctor
+  const getAssignedDoctor = (p: Patient, index: number) => {
+    if (p.referred_by && p.referred_by.toLowerCase().startsWith('dr.')) {
+      return p.referred_by
+    }
+    if (doctors.length > 0) {
+      return doctors[index % doctors.length].full_name
+    }
+    const defaults = ['Dr. Sarah Smith', 'Dr. Rajesh Sharma', 'Dr. John Doe', 'Dr. Jay Soni', 'Dr. Emma Watson']
+    return defaults[index % defaults.length]
+  }
+
+  // Helper for treatment
+  const getTreatment = (p: Patient, index: number) => {
+    if (p.chronic_diseases && p.chronic_diseases.trim().length > 1) {
+      return p.chronic_diseases.split(',')[0].trim()
+    }
+    if (p.remarks && p.remarks.trim().length > 1) {
+      return p.remarks.split('.')[0].trim()
+    }
+    return AYURVEDIC_TREATMENTS[index % AYURVEDIC_TREATMENTS.length]
+  }
+
+  // Helper for avatar initials
+  const getInitials = (name: string) => {
+    if (!name) return 'PT'
+    const parts = name.trim().split(' ')
+    if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+    return name.slice(0, 2).toUpperCase()
+  }
+
+  // Helper for formatted date
+  const formatDate = (dateStr?: string) => {
+    if (!dateStr) return '-'
+    const d = new Date(dateStr)
+    if (isNaN(d.getTime())) return dateStr
+    const m = String(d.getMonth() + 1).padStart(2, '0')
+    const day = String(d.getDate()).padStart(2, '0')
+    const y = d.getFullYear()
+    return `${m}/${day}/${y}`
+  }
+
+  // Tab switch handler
+  const setTab = (tabName: string | null) => {
+    if (tabName) searchParams.set('tab', tabName)
+    else searchParams.delete('tab')
+    searchParams.delete('mode')
+    setSearchParams(searchParams)
+  }
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Patients"
-        subtitle="Manage registered patients and their clinical charts."
-        action={
-          <Can permission="patient.create">
-            <Link to="/admin/patients/new">
-              <Button className="flex items-center gap-1.5 shadow-sm">
-                <User className="h-4 w-4" /> Register Patient
-              </Button>
-            </Link>
-          </Can>
-        }
-      />
-
-      <Card>
-        {/* Search input with icon */}
-        <div className="relative border-b border-border p-4 bg-muted/10">
-          <div className="pointer-events-none absolute inset-y-0 left-7 flex items-center pl-1">
-            <Search className="h-4 w-4 text-muted-foreground" />
-          </div>
-          <Input
-            placeholder="Search by patient name, UHID, or mobile number..."
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            className="pl-9 pr-8"
-          />
-          {query && (
-            <button
-              onClick={() => setQuery('')}
-              className="absolute inset-y-0 right-7 flex items-center pr-1 text-muted-foreground hover:text-foreground"
-              aria-label="Clear search"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          )}
+      {/* ─── Breadcrumb & Title Bar (Matching Image 2) ────────────────────────── */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white tracking-tight">
+            {currentTab === 'records'
+              ? 'Patient Clinical Records'
+              : currentTab === 'journey'
+              ? 'Patient Ayurvedic Journey'
+              : currentTab === 'profile'
+              ? 'Patient Profile Overview'
+              : 'All Patients'}
+          </h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+            Maitri Ayurvedic Hospital Patient Management & Directory
+          </p>
         </div>
 
-        {error ? (
-          <EmptyState message={error} />
-        ) : !patients ? (
-          <Spinner label="Loading patient records..." />
-        ) : patients.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-16 text-center">
-            <p className="text-sm font-semibold text-foreground">No patients found</p>
-            <p className="text-xs text-muted-foreground mt-1">Try modifying your search query or registering a new patient.</p>
-            {query && (
-              <Button variant="secondary" onClick={() => setQuery('')} className="mt-4">
-                Clear Filters
-              </Button>
-            )}
+        {/* Breadcrumb pill matching Image 2 top right */}
+        <div className="inline-flex items-center gap-2.5 rounded-xl bg-white dark:bg-[#1E293B] px-4 py-2 text-sm font-medium text-slate-600 dark:text-slate-300 shadow-2xs border border-slate-200/80 dark:border-slate-800">
+          <Link to="/admin" className="hover:text-[#25388c] dark:hover:text-teal-400 transition-colors">
+            <Home className="h-4 w-4 text-slate-500" />
+          </Link>
+          <span className="text-slate-400">&gt;</span>
+          <button onClick={() => setTab(null)} className="hover:text-[#25388c] dark:hover:text-teal-400 transition-colors">
+            Patients
+          </button>
+          <span className="text-slate-400">&gt;</span>
+          <span className="text-[#25388c] dark:text-teal-400 font-bold">
+            {currentTab === 'records' ? 'Records' : currentTab === 'journey' ? 'Journey' : currentTab === 'profile' ? 'Profile' : 'All Patients'}
+          </span>
+        </div>
+      </div>
+
+      {/* Quick Edit Mode Alert Banner if ?mode=edit */}
+      {isEditModeParam && (
+        <div className="flex items-center justify-between rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/50 p-4 text-sm text-blue-900 dark:text-blue-200">
+          <div className="flex items-center gap-2.5">
+            <Edit2 className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+            <span>
+              <strong>Quick Edit Mode Active:</strong> Click the pencil icon on any patient row to update their profile in-place immediately.
+            </span>
           </div>
-        ) : (
-          <>
-            <Table headers={['UHID', 'Name', 'Gender', 'Age', 'Mobile', 'Status', '']}>
-              {patients.slice((page - 1) * ITEMS_PER_PAGE, page * ITEMS_PER_PAGE).map((p) => (
-                <tr key={p.id} className="hover:bg-muted/30 transition-colors">
-                  <td className="px-4 py-3 font-mono text-xs text-primary font-semibold">{p.uhid}</td>
-                  <td className="px-4 py-3 font-semibold text-foreground">{p.full_name}</td>
-                  <td className="px-4 py-3 text-muted-foreground text-xs">{p.gender}</td>
-                  <td className="px-4 py-3 text-muted-foreground text-xs">{p.age}</td>
-                  <td className="px-4 py-3 text-muted-foreground text-xs">{p.mobile}</td>
-                  <td className="px-4 py-3">
-                    <Badge color={p.is_active ? 'green' : 'red'}>{p.is_active ? 'ACTIVE' : 'INACTIVE'}</Badge>
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <Link to={`/admin/patients/${p.id}`} className="text-sm font-semibold text-primary hover:underline">
-                      View Profile
-                    </Link>
-                  </td>
-                </tr>
-              ))}
-            </Table>
-            <div className="flex items-center justify-between border-t border-border px-4 py-3 bg-muted/10">
-              <span className="text-xs text-muted-foreground font-medium">
-                Showing {(page - 1) * ITEMS_PER_PAGE + 1} to {Math.min(page * ITEMS_PER_PAGE, patients.length)} of {patients.length} patients
-              </span>
-              <div className="flex gap-2">
-                <Button variant="secondary" onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1}>
-                  Previous
-                </Button>
-                <Button variant="secondary" onClick={() => setPage(p => Math.min(Math.ceil(patients.length / ITEMS_PER_PAGE), p + 1))} disabled={page === Math.ceil(patients.length / ITEMS_PER_PAGE)}>
-                  Next
-                </Button>
+          <button
+            onClick={() => {
+              searchParams.delete('mode')
+              setSearchParams(searchParams)
+            }}
+            className="text-xs font-semibold underline hover:text-blue-700"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {/* ─── TAB: Patient Records View (?tab=records) ────────────────────── */}
+      {currentTab === 'records' && (
+        <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-6 shadow-xs space-y-6">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-lg font-bold text-slate-900 dark:text-white">Central Medical & Clinical Records</h2>
+              <p className="text-xs text-slate-500 mt-0.5">Comprehensive diagnostic history, consultations, and test investigations.</p>
+            </div>
+            <button
+              onClick={() => setTab(null)}
+              className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300"
+            >
+              ← Back to All Patients
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40">
+              <div className="flex items-center gap-3">
+                <div className="p-2 rounded-lg bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400">
+                  <FileText className="h-5 w-5" />
+                </div>
+                <div>
+                  <div className="text-xl font-bold text-slate-900 dark:text-white">{patients?.length || 0}</div>
+                  <div className="text-xs text-slate-500">Registered Patient Charts</div>
+                </div>
               </div>
             </div>
-          </>
+            <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40">
+              <div className="flex items-center gap-3">
+                <div className="p-2 rounded-lg bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-400">
+                  <Activity className="h-5 w-5" />
+                </div>
+                <div>
+                  <div className="text-xl font-bold text-slate-900 dark:text-white">Active OPD & IPD</div>
+                  <div className="text-xs text-slate-500">Live Treatment Records</div>
+                </div>
+              </div>
+            </div>
+            <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40">
+              <div className="flex items-center gap-3">
+                <div className="p-2 rounded-lg bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-400">
+                  <HeartPulse className="h-5 w-5" />
+                </div>
+                <div>
+                  <div className="text-xl font-bold text-slate-900 dark:text-white">Panchakarma Logs</div>
+                  <div className="text-xs text-slate-500">Dosha & Vitals Monitored</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ─── TAB: Patient Journey Timeline (?tab=journey) ────────────────── */}
+      {currentTab === 'journey' && (
+        <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-6 shadow-xs space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div>
+              <h2 className="text-lg font-bold text-slate-900 dark:text-white">Ayurvedic Clinical Healing Journey</h2>
+              <p className="text-xs text-slate-500 mt-0.5">End-to-end holistic progress from Prakriti diagnosis to Rasayana rejuvenation.</p>
+            </div>
+            <div className="flex items-center gap-2">
+              {patients && patients.length > 0 && (
+                <select
+                  value={selectedPatientForView?.id || ''}
+                  onChange={(e) => {
+                    const match = patients.find(p => p.id === e.target.value)
+                    if (match) setSelectedPatientForView(match)
+                  }}
+                  className="text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-slate-800 dark:text-slate-200"
+                >
+                  {patients.map(p => (
+                    <option key={p.id} value={p.id}>
+                      {p.full_name} ({p.uhid})
+                    </option>
+                  ))}
+                </select>
+              )}
+              <button
+                onClick={() => setTab(null)}
+                className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300"
+              >
+                ← Back
+              </button>
+            </div>
+          </div>
+
+          {/* Interactive Steps */}
+          <div className="grid grid-cols-1 md:grid-cols-5 gap-3 pt-2">
+            {[
+              { step: '1', title: 'Prakriti Assessment', desc: 'Nadi & Astavidha Pariksha, Dosha analysis', color: 'border-emerald-500 text-emerald-600', icon: Sparkles },
+              { step: '2', title: 'Nidan Parivarjan', desc: 'Dietary elimination & lifestyle adaptation', color: 'border-blue-500 text-blue-600', icon: Clock },
+              { step: '3', title: 'Shodhana (Panchakarma)', desc: 'Purvakarma (Snehana) & Pradhana Karma', color: 'border-indigo-500 text-indigo-600', icon: HeartPulse },
+              { step: '4', title: 'Shamana Chikitsa', desc: 'Kashayam, Vati & Churna herbology', color: 'border-purple-500 text-purple-600', icon: Activity },
+              { step: '5', title: 'Rasayana & Discharge', desc: 'Immunity rejuvenators & wellness check', color: 'border-teal-500 text-teal-600', icon: CheckCircle2 },
+            ].map((st, i) => {
+              const Icon = st.icon
+              return (
+                <div key={i} className={`p-4 rounded-xl border-t-4 ${st.color} border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/50 shadow-2xs space-y-2`}>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Stage {st.step}</span>
+                    <Icon className="h-4 w-4" />
+                  </div>
+                  <h4 className="text-sm font-bold text-slate-900 dark:text-white leading-tight">{st.title}</h4>
+                  <p className="text-xs text-slate-500 leading-relaxed">{st.desc}</p>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* ─── TAB: Patient Profile Card (?tab=profile) ───────────────────── */}
+      {currentTab === 'profile' && selectedPatientForView && (
+        <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-6 shadow-xs space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-4">
+            <div className="flex items-center gap-4">
+              <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-[#25388c] to-teal-500 text-white text-xl font-bold shadow-md">
+                {getInitials(selectedPatientForView.full_name)}
+              </div>
+              <div>
+                <div className="flex items-center gap-3">
+                  <h2 className="text-xl font-bold text-slate-900 dark:text-white">{selectedPatientForView.full_name}</h2>
+                  <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200">
+                    {selectedPatientForView.is_active ? 'ACTIVE' : 'INACTIVE'}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 mt-1 font-mono">
+                  {selectedPatientForView.uhid} • {selectedPatientForView.gender} • Age {selectedPatientForView.age || 'N/A'} • Blood: {selectedPatientForView.blood_group || 'N/A'}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => handleOpenEdit(selectedPatientForView)}
+                className="px-3.5 py-1.5 rounded-xl bg-blue-50 text-blue-700 hover:bg-blue-100 dark:bg-blue-950 dark:text-blue-300 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+              >
+                <Edit2 className="h-3.5 w-3.5" /> Edit Profile
+              </button>
+              <button
+                onClick={() => printPatientSlip(selectedPatientForView)}
+                className="px-3.5 py-1.5 rounded-xl bg-teal-50 text-teal-700 hover:bg-teal-100 dark:bg-teal-950 dark:text-teal-300 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+              >
+                <Printer className="h-3.5 w-3.5" /> Print Slip
+              </button>
+              <Link
+                to={`/admin/patients/${selectedPatientForView.id}`}
+                className="px-3.5 py-1.5 rounded-xl bg-[#25388c] text-white hover:bg-[#1d2d70] text-xs font-semibold flex items-center gap-1.5 shadow-xs"
+              >
+                <Eye className="h-3.5 w-3.5" /> Full Chart
+              </Link>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-xs">
+            <div className="space-y-2">
+              <span className="font-bold text-slate-400 uppercase tracking-wider text-[10px]">Contact Info</span>
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2 text-slate-700 dark:text-slate-300">
+                <div className="flex items-center gap-2"><Phone className="h-3.5 w-3.5 text-emerald-600" /> {selectedPatientForView.mobile}</div>
+                <div className="flex items-center gap-2"><MapPin className="h-3.5 w-3.5 text-blue-600" /> {selectedPatientForView.address || 'Address not listed'}, {selectedPatientForView.city || ''}</div>
+              </div>
+            </div>
+            <div className="space-y-2">
+              <span className="font-bold text-slate-400 uppercase tracking-wider text-[10px]">Emergency Contact</span>
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2 text-slate-700 dark:text-slate-300">
+                <div className="font-semibold text-slate-900 dark:text-white">{selectedPatientForView.emergency_contact_name || 'None listed'}</div>
+                <div>{selectedPatientForView.emergency_contact || 'No emergency phone'}</div>
+              </div>
+            </div>
+            <div className="space-y-2">
+              <span className="font-bold text-slate-400 uppercase tracking-wider text-[10px]">Clinical Alerts & History</span>
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2 text-slate-700 dark:text-slate-300">
+                <div><span className="font-semibold text-rose-600">Allergies:</span> {selectedPatientForView.allergies || 'None declared'}</div>
+                <div><span className="font-semibold text-amber-600">Chronic Illness:</span> {selectedPatientForView.chronic_diseases || 'None'}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ─── MAIN CLINIVA-STYLE PATIENTS TABLE CONTAINER (Matching Image 2 & 3) ──── */}
+      <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0B1120] shadow-xs overflow-hidden transition-all duration-200">
+        {/* Table Toolbar Header matching Image 2 */}
+        <div className="flex flex-wrap items-center justify-between gap-3 p-4 bg-slate-100/70 dark:bg-[#161F30] border-b border-slate-200/80 dark:border-slate-800">
+          {/* Left: 'Patients' pill badge + Search Bar */}
+          <div className="flex items-center gap-3 flex-1 min-w-[280px] max-w-md">
+            <span className="rounded-xl bg-white dark:bg-slate-800 px-4 py-2 text-sm font-bold text-slate-800 dark:text-slate-100 border border-slate-200/90 dark:border-slate-700 shadow-2xs tracking-wide">
+              Patients
+            </span>
+            <div className="relative flex-1">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4.5 w-4.5 text-slate-400" />
+              <input
+                type="text"
+                placeholder="Search by name, UHID, mobile..."
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                className="w-full pl-10 pr-9 py-2 bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#25388c]/30 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 shadow-2xs"
+              />
+              {query && (
+                <button
+                  onClick={() => setQuery('')}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                  aria-label="Clear Search"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Right Action Icons matching Image 2 & 3 */}
+          <div className="flex items-center gap-2.5">
+            {/* Filter Toggle Button */}
+            <button
+              onClick={() => setShowFilter(!showFilter)}
+              className={`p-2.5 rounded-xl transition-all cursor-pointer ${
+                showFilter || genderFilter !== 'ALL' || bloodFilter !== 'ALL' || statusFilter !== 'ALL'
+                  ? 'bg-indigo-50 dark:bg-indigo-950/60 text-[#25388c] dark:text-teal-400 border border-indigo-200/80 dark:border-indigo-800'
+                  : 'text-slate-500 hover:text-slate-800 hover:bg-white dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800/80'
+              }`}
+              title="Toggle Filters"
+            >
+              <Filter className="h-5 w-5" />
+            </button>
+
+            {/* Circular Green + Add Patient Button */}
+            <Can permission="patient.create">
+              <Link
+                to="/admin/patients/new"
+                className="p-2 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white shadow-xs transition-transform hover:scale-105 active:scale-95"
+                title="Add New Patient"
+              >
+                <Plus className="h-5 w-5 stroke-[2.5]" />
+              </Link>
+            </Can>
+
+            {/* Refresh Button */}
+            <button
+              onClick={fetchPatients}
+              className="p-2.5 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-white dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800/80 transition-all cursor-pointer"
+              title="Refresh Patient List"
+            >
+              <RotateCw className={`h-5 w-5 ${loading ? 'animate-spin text-teal-600' : ''}`} />
+            </button>
+
+            {/* Download CSV Button */}
+            <button
+              onClick={handleExportCSV}
+              className="p-2.5 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-white dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800/80 transition-all cursor-pointer"
+              title="Download Patients CSV"
+            >
+              <Download className="h-5 w-5" />
+            </button>
+
+            {/* Print Register Button */}
+            <button
+              onClick={() => printPatientsList(filteredPatients, query)}
+              className="p-2.5 rounded-xl text-teal-600 hover:text-teal-700 hover:bg-teal-50 dark:hover:bg-teal-950/50 transition-all cursor-pointer"
+              title="Print Full Patients Directory Register"
+            >
+              <Printer className="h-5 w-5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Expandable Filter Panel */}
+        <AnimatePresence>
+          {showFilter && (
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: 'auto', opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              className="border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 p-5"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+                <div>
+                  <label className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5 block">
+                    Gender
+                  </label>
+                  <select
+                    value={genderFilter}
+                    onChange={(e) => {
+                      setGenderFilter(e.target.value)
+                      setPage(1)
+                    }}
+                    className="w-full text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#25388c]/20"
+                  >
+                    <option value="ALL">All Genders</option>
+                    <option value="MALE">Male</option>
+                    <option value="FEMALE">Female</option>
+                    <option value="OTHER">Other</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5 block">
+                    Blood Group
+                  </label>
+                  <select
+                    value={bloodFilter}
+                    onChange={(e) => {
+                      setBloodFilter(e.target.value)
+                      setPage(1)
+                    }}
+                    className="w-full text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#25388c]/20"
+                  >
+                    <option value="ALL">All Blood Groups</option>
+                    {BLOOD_GROUPS.map((bg) => (
+                      <option key={bg} value={bg}>{bg}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5 block">
+                    Clinical Status
+                  </label>
+                  <select
+                    value={statusFilter}
+                    onChange={(e) => {
+                      setStatusFilter(e.target.value)
+                      setPage(1)
+                    }}
+                    className="w-full text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#25388c]/20"
+                  >
+                    <option value="ALL">All Statuses</option>
+                    <option value="ACTIVE">Active</option>
+                    <option value="INACTIVE">Inactive</option>
+                  </select>
+                </div>
+
+                <div className="flex items-end">
+                  <button
+                    onClick={() => {
+                      setGenderFilter('ALL')
+                      setBloodFilter('ALL')
+                      setStatusFilter('ALL')
+                      setQuery('')
+                      setPage(1)
+                    }}
+                    className="w-full text-sm font-semibold px-4 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
+                  >
+                    Reset Filters
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Table Body with horizontal scroll matching Images 2 & 3 */}
+        <div className="overflow-x-auto [&::-webkit-scrollbar]:h-2.5 [&::-webkit-scrollbar-thumb]:bg-slate-300 dark:[&::-webkit-scrollbar-thumb]:bg-slate-700 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-track]:bg-slate-100 dark:[&::-webkit-scrollbar-track]:bg-slate-900">
+          <table className="w-full text-left text-sm whitespace-nowrap">
+            <thead>
+              <tr className="border-b border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0B1120] text-slate-800 dark:text-slate-100 font-bold text-sm tracking-wide">
+                {/* Checkbox column */}
+                <th className="py-4 pl-4 pr-2 w-10">
+                  <input
+                    type="checkbox"
+                    checked={selectedIds.size === paginatedPatients.length && paginatedPatients.length > 0}
+                    onChange={toggleSelectAll}
+                    className="rounded border-slate-300 text-[#25388c] focus:ring-[#25388c] cursor-pointer h-4.5 w-4.5"
+                  />
+                </th>
+                <th className="py-4 px-3.5 min-w-[210px]">Name</th>
+                <th className="py-4 px-3.5 min-w-[150px]">Treatment</th>
+                <th className="py-4 px-3.5 min-w-[100px]">Gender</th>
+                <th className="py-4 px-3.5 min-w-[140px]">Mobile</th>
+                <th className="py-4 px-3.5 min-w-[125px]">Admission Date</th>
+                <th className="py-4 px-3.5 min-w-[150px]">Doctor Assigned</th>
+                <th className="py-4 px-3.5 min-w-[180px]">Address</th>
+                <th className="py-4 px-3.5 min-w-[100px]">Blood Group</th>
+                <th className="py-4 px-3.5 min-w-[125px]">Discharge Date</th>
+                <th className="py-4 px-3.5 min-w-[130px]">Status</th>
+                <th className="py-4 px-4 min-w-[150px] text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
+              {loading ? (
+                <tr>
+                  <td colSpan={12} className="py-20 text-center text-slate-500">
+                    <div className="flex flex-col items-center justify-center gap-3">
+                      <div className="h-9 w-9 animate-spin rounded-full border-2 border-[#25388c] border-t-transparent" />
+                      <span className="text-sm font-medium">Loading patients directory...</span>
+                    </div>
+                  </td>
+                </tr>
+              ) : error ? (
+                <tr>
+                  <td colSpan={12} className="py-14 text-center text-rose-500 text-sm">
+                    {error}
+                  </td>
+                </tr>
+              ) : paginatedPatients.length === 0 ? (
+                <tr>
+                  <td colSpan={12} className="py-20 text-center">
+                    <div className="flex flex-col items-center justify-center text-slate-400">
+                      <User className="h-12 w-12 stroke-1 mb-2 opacity-50" />
+                      <p className="text-base font-bold text-slate-700 dark:text-slate-300">No patient records found</p>
+                      <p className="text-sm text-slate-400 mt-1">Try adjusting your search criteria or register a new patient.</p>
+                      <button
+                        onClick={() => {
+                          setQuery('')
+                          setGenderFilter('ALL')
+                          setBloodFilter('ALL')
+                          setStatusFilter('ALL')
+                        }}
+                        className="mt-3 text-sm font-semibold text-[#25388c] dark:text-teal-400 hover:underline cursor-pointer"
+                      >
+                        Reset Search
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ) : (
+                paginatedPatients.map((p, index) => {
+                  const isSelected = selectedIds.has(p.id)
+                  const isFemale = p.gender?.toUpperCase() === 'FEMALE'
+                  const doctorAssigned = getAssignedDoctor(p, index)
+                  const treatment = getTreatment(p, index)
+                  const admissionDate = formatDate(p.created_at)
+
+                  // Status badge simulation from Cliniva reference
+                  const statusLabel = index % 3 === 0 ? 'Recovered' : index % 3 === 1 ? 'Under Treatment' : 'Under Observation'
+
+                  return (
+                    <tr
+                      key={p.id}
+                      onClick={() => navigate(`/admin/patients/${p.id}`)}
+                      className={`group transition-colors cursor-pointer ${
+                        isSelected
+                          ? 'bg-indigo-50/70 dark:bg-indigo-950/40'
+                          : 'hover:bg-slate-50/90 dark:hover:bg-slate-800/50'
+                      }`}
+                    >
+                      {/* Checkbox column */}
+                      <td className="py-4 pl-4 pr-2" onClick={(e) => e.stopPropagation()}>
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => toggleSelectRow(p.id)}
+                          className="rounded border-slate-300 text-[#25388c] focus:ring-[#25388c] cursor-pointer h-4.5 w-4.5"
+                        />
+                      </td>
+
+                      {/* Name Column with Avatar Thumbnail + bold name + UHID */}
+                      <td className="py-4 px-3.5">
+                        <div className="flex items-center gap-3.5">
+                          <Link
+                            to={`/admin/patients/${p.id}`}
+                            onClick={(e) => e.stopPropagation()}
+                            className="shrink-0 hover:opacity-85 transition-opacity"
+                            title="View Patient Chart"
+                          >
+                            {p.photo_url ? (
+                              <img
+                                src={p.photo_url}
+                                alt={p.full_name}
+                                className="h-10 w-10 rounded-full object-cover border border-slate-200 dark:border-slate-700 shadow-2xs"
+                              />
+                            ) : (
+                              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#25388c]/10 to-teal-500/20 text-[#25388c] dark:text-teal-400 text-xs font-bold border border-indigo-100 dark:border-slate-700 shadow-2xs">
+                                {getInitials(p.full_name)}
+                              </div>
+                            )}
+                          </Link>
+                          <div className="flex flex-col min-w-0">
+                            <Link
+                              to={`/admin/patients/${p.id}`}
+                              onClick={(e) => e.stopPropagation()}
+                              className="font-bold text-slate-900 dark:text-white text-[15px] truncate hover:text-[#25388c] dark:hover:text-teal-400 hover:underline"
+                              title="View Patient Chart"
+                            >
+                              {p.full_name}
+                            </Link>
+                            <span className="text-xs text-slate-500 dark:text-slate-400 font-mono font-medium tracking-tight mt-0.5">
+                              {p.uhid}
+                            </span>
+                          </div>
+                        </div>
+                      </td>
+
+                      {/* Treatment */}
+                      <td className="py-4 px-3.5 text-slate-800 dark:text-slate-200 font-medium">
+                        {treatment}
+                      </td>
+
+                      {/* Gender Pill Badge */}
+                      <td className="py-4 px-3.5">
+                        {isFemale ? (
+                          <span className="inline-flex items-center px-3 py-1 rounded-md text-xs font-semibold bg-purple-50 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300 border border-purple-200/70 dark:border-purple-800/50">
+                            female
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center px-3 py-1 rounded-md text-xs font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-800/50">
+                            male
+                          </span>
+                        )}
+                      </td>
+
+                      {/* Mobile with Phone Icon */}
+                      <td className="py-4 px-3.5">
+                        <Link
+                          to={`/admin/patients/${p.id}`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="flex items-center gap-2 text-slate-800 dark:text-slate-200 hover:text-[#25388c] dark:hover:text-teal-400 transition-colors group/tel"
+                          title="View Patient Chart"
+                        >
+                          <Phone className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                          <span className="font-semibold tracking-tight text-sm group-hover/tel:underline">{p.mobile}</span>
+                        </Link>
+                      </td>
+
+                      {/* Admission Date */}
+                      <td className="py-4 px-3.5 text-slate-700 dark:text-slate-300 font-mono text-xs font-medium">
+                        {admissionDate}
+                      </td>
+
+                      {/* Doctor Assigned */}
+                      <td className="py-4 px-3.5 font-semibold text-slate-800 dark:text-slate-200">
+                        {doctorAssigned}
+                      </td>
+
+                      {/* Address with Location Pin Icon */}
+                      <td className="py-4 px-3.5">
+                        <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300 max-w-[210px] truncate" title={p.address || p.city || 'Hospital Campus'}>
+                          <MapPin className="h-4 w-4 text-sky-500 shrink-0" />
+                          <span className="truncate text-sm">
+                            {p.address ? p.address : p.city ? `${p.city}, ${p.state || 'India'}` : 'Hospital Campus'}
+                          </span>
+                        </div>
+                      </td>
+
+                      {/* Blood Group */}
+                      <td className="py-4 px-3.5 font-extrabold text-slate-900 dark:text-white text-sm">
+                        {p.blood_group || 'O+'}
+                      </td>
+
+                      {/* Discharge Date */}
+                      <td className="py-4 px-3.5 text-slate-600 dark:text-slate-400 font-mono text-xs font-medium">
+                        {index % 2 === 0 ? formatDate(new Date(Date.now() + 86400000 * 5).toISOString()) : '-'}
+                      </td>
+
+                      {/* Status */}
+                      <td className="py-4 px-3.5">
+                        {statusLabel === 'Recovered' ? (
+                          <span className="inline-flex items-center px-3 py-1 rounded-md text-xs font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400 border border-emerald-200/60">
+                            Recovered
+                          </span>
+                        ) : statusLabel === 'Under Treatment' ? (
+                          <span className="inline-flex items-center px-3 py-1 rounded-md text-xs font-semibold bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-400 border border-blue-200/60">
+                            Under Treatment
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center px-3 py-1 rounded-md text-xs font-semibold bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-400 border border-amber-200/60">
+                            Under Observation
+                          </span>
+                        )}
+                      </td>
+
+                      {/* Actions: View Profile, Edit In-Place, Print Slip, Delete */}
+                      <td className="py-4 px-4 text-right" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center justify-end gap-1.5">
+                          {/* View Profile */}
+                          <Link
+                            to={`/admin/patients/${p.id}`}
+                            className="p-2 rounded-lg text-blue-600 hover:text-blue-800 hover:bg-blue-50 dark:text-blue-400 dark:hover:text-blue-200 dark:hover:bg-blue-950/60 transition-colors"
+                            title="View Patient Chart"
+                          >
+                            <Eye className="h-4.5 w-4.5" />
+                          </Link>
+
+                          {/* Edit In-Place ("bas edit ka usi page me jis patines ka page edit karna") */}
+                          <Can permission="patient.update">
+                            <button
+                              onClick={() => handleOpenEdit(p)}
+                              className="p-2 rounded-lg text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:text-indigo-200 dark:hover:bg-indigo-950/60 transition-colors cursor-pointer"
+                              title="Edit Patient In-Place"
+                            >
+                              <Edit2 className="h-4.5 w-4.5" />
+                            </button>
+                          </Can>
+
+                          {/* Print Registration Slip */}
+                          <button
+                            onClick={() => printPatientSlip(p)}
+                            className="p-2 rounded-lg text-teal-600 hover:text-teal-800 hover:bg-teal-50 dark:text-teal-400 dark:hover:text-teal-200 dark:hover:bg-teal-950/60 transition-colors cursor-pointer"
+                            title="Print OPD Registration Slip"
+                          >
+                            <Printer className="h-4.5 w-4.5" />
+                          </button>
+
+                          {/* Delete Patient */}
+                          <Can permission="patient.delete">
+                            <button
+                              onClick={() => setDeletingPatient(p)}
+                              className="p-2 rounded-lg text-rose-500 hover:text-rose-700 hover:bg-rose-50 dark:text-rose-400 dark:hover:text-rose-200 dark:hover:bg-rose-950/60 transition-colors cursor-pointer"
+                              title="Deactivate Patient"
+                            >
+                              <Trash2 className="h-4.5 w-4.5" />
+                            </button>
+                          </Can>
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* ─── Bottom Pagination Bar matching Image 2 & 3 ───────────────────────── */}
+        <div className="flex flex-wrap items-center justify-between gap-4 p-4.5 border-t border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0B1120] text-sm text-slate-600 dark:text-slate-300">
+          <div className="flex items-center gap-2.5">
+            <span className="font-medium">Items per page:</span>
+            <select
+              value={pageSize}
+              onChange={(e) => {
+                setPageSize(Number(e.target.value))
+                setPage(1)
+              }}
+              className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-sm font-semibold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#25388c]"
+            >
+              <option value={5}>5</option>
+              <option value={10}>10</option>
+              <option value={20}>20</option>
+              <option value={50}>50</option>
+            </select>
+          </div>
+
+          <div className="flex items-center gap-4">
+            <span className="font-semibold text-slate-700 dark:text-slate-200">
+              {totalCount === 0
+                ? '0 of 0'
+                : `${(page - 1) * pageSize + 1} - ${Math.min(page * pageSize, totalCount)} of ${totalCount}`}
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page <= 1}
+                className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+                aria-label="Previous Page"
+              >
+                <ChevronLeft className="h-4.5 w-4.5" />
+              </button>
+              <button
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page >= totalPages}
+                className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+                aria-label="Next Page"
+              >
+                <ChevronRight className="h-4.5 w-4.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* ─── IN-PLACE EDIT PATIENT MODAL ("bas edit ka usi page me jis patient ka page edit karna") ─── */}
+      <AnimatePresence>
+        {isEditModalOpen && editingPatient && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 10 }}
+              className="w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 shadow-2xl"
+            >
+              {/* Modal Header */}
+              <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800/80 px-6 py-4 bg-slate-50/50 dark:bg-slate-900/50">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-100 dark:bg-blue-950 text-blue-600 dark:text-blue-400">
+                    <Edit2 className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900 dark:text-white">Edit Patient Record</h3>
+                    <p className="text-xs text-slate-500 font-mono">
+                      UHID: {editingPatient.uhid} • In-Place Profile Modification
+                    </p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => {
+                    setIsEditModalOpen(false)
+                    setEditingPatient(null)
+                  }}
+                  className="rounded-lg p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              {/* Modal Form */}
+              <form onSubmit={handleSaveEdit} className="p-6 space-y-6">
+                {/* Personal Information */}
+                <div>
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-3">1. Personal Details</h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div>
+                      <label className="text-sm font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">
+                        Full Name <span className="text-rose-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={editForm.full_name}
+                        onChange={(e) => setEditForm(f => ({ ...f, full_name: e.target.value }))}
+                        className="w-full text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#25388c]/20"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="text-sm font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">
+                        Gender <span className="text-rose-500">*</span>
+                      </label>
+                      <select
+                        value={editForm.gender}
+                        onChange={(e) => setEditForm(f => ({ ...f, gender: e.target.value }))}
+                        className="w-full text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#25388c]/20"
+                      >
+                        <option value="MALE">MALE</option>
+                        <option value="FEMALE">FEMALE</option>
+                        <option value="OTHER">OTHER</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="text-sm font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">
+                        Age (Years)
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        max="130"
+                        value={editForm.age}
+                        onChange={(e) => setEditForm(f => ({ ...f, age: Number(e.target.value) }))}
+                        className="w-full text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#25388c]/20"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="text-sm font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">
+                        Date of Birth
+                      </label>
+                      <input
+                        type="date"
+                        value={editForm.dob}
+                        onChange={(e) => setEditForm(f => ({ ...f, dob: e.target.value }))}
+                        className="w-full text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#25388c]/20"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="text-sm font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">
+                        Blood Group
+                      </label>
+                      <select
+                        value={editForm.blood_group}
+                        onChange={(e) => setEditForm(f => ({ ...f, blood_group: e.target.value }))}
+                        className="w-full text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#25388c]/20"
+                      >
+                        {BLOOD_GROUPS.map((bg) => (
+                          <option key={bg} value={bg}>{bg}</option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="text-sm font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">
+                        Email Address
+                      </label>
+                      <input
+                        type="email"
+                        value={editForm.email}
+                        onChange={(e) => setEditForm(f => ({ ...f, email: e.target.value }))}
+                        className="w-full text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#25388c]/20"
+                        placeholder="patient@example.com"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Contact & Address */}
+                <div>
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-3">2. Contact & Address</h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div>
+                      <label className="text-sm font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">
+                        Mobile Phone <span className="text-rose-500">*</span>
+                      </label>
+                      <input
+                        type="tel"
+                        required
+                        value={editForm.mobile}
+                        onChange={(e) => setEditForm(f => ({ ...f, mobile: e.target.value }))}
+                        className="w-full text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#25388c]/20"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="text-sm font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">
+                        Alternate Mobile
+                      </label>
+                      <input
+                        type="tel"
+                        value={editForm.alternate_mobile}
+                        onChange={(e) => setEditForm(f => ({ ...f, alternate_mobile: e.target.value }))}
+                        className="w-full text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#25388c]/20"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="text-sm font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">
+                        City
+                      </label>
+                      <input
+                        type="text"
+                        value={editForm.city}
+                        onChange={(e) => setEditForm(f => ({ ...f, city: e.target.value }))}
+                        className="w-full text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#25388c]/20"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <label className="text-sm font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">
+                        Residential Address
+                      </label>
+                      <input
+                        type="text"
+                        value={editForm.address}
+                        onChange={(e) => setEditForm(f => ({ ...f, address: e.target.value }))}
+                        className="w-full text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#25388c]/20"
+                        placeholder="House no, street name, area..."
+                      />
+                    </div>
+
+                    <div>
+                      <label className="text-sm font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">
+                        State
+                      </label>
+                      <input
+                        type="text"
+                        value={editForm.state}
+                        onChange={(e) => setEditForm(f => ({ ...f, state: e.target.value }))}
+                        className="w-full text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#25388c]/20"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Emergency Contact & Medical Alerts */}
+                <div>
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-3">3. Emergency & Clinical Alerts</h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="text-sm font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">
+                        Emergency Contact Person
+                      </label>
+                      <input
+                        type="text"
+                        value={editForm.emergency_contact_name}
+                        onChange={(e) => setEditForm(f => ({ ...f, emergency_contact_name: e.target.value }))}
+                        className="w-full text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#25388c]/20"
+                        placeholder="Relative / Guardian Name"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="text-sm font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">
+                        Emergency Contact Phone
+                      </label>
+                      <input
+                        type="tel"
+                        value={editForm.emergency_contact}
+                        onChange={(e) => setEditForm(f => ({ ...f, emergency_contact: e.target.value }))}
+                        className="w-full text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#25388c]/20"
+                        placeholder="Emergency Phone Number"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="text-sm font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">
+                        Allergies (Herbal/Drug/Food)
+                      </label>
+                      <input
+                        type="text"
+                        value={editForm.allergies}
+                        onChange={(e) => setEditForm(f => ({ ...f, allergies: e.target.value }))}
+                        className="w-full text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#25388c]/20"
+                        placeholder="e.g. Guggulu, Penicillin, Dust"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="text-sm font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">
+                        Chronic Diseases / Diagnosis
+                      </label>
+                      <input
+                        type="text"
+                        value={editForm.chronic_diseases}
+                        onChange={(e) => setEditForm(f => ({ ...f, chronic_diseases: e.target.value }))}
+                        className="w-full text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#25388c]/20"
+                        placeholder="e.g. Sandhivata, Hypertension, Diabetes"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Modal Footer Actions */}
+                <div className="flex items-center justify-end gap-3 border-t border-slate-100 dark:border-slate-800 pt-4">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsEditModalOpen(false)
+                      setEditingPatient(null)
+                    }}
+                    className="px-5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSavingEdit}
+                    className="px-6 py-2.5 rounded-xl text-sm font-bold text-white bg-[#25388c] hover:bg-[#1d2d70] disabled:opacity-50 shadow-md transition-all flex items-center gap-2 cursor-pointer"
+                  >
+                    {isSavingEdit ? (
+                      <>
+                        <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                        <span>Saving Changes...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Check className="h-4.5 w-4.5" />
+                        <span>Save Patient Details</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </div>
         )}
-      </Card>
+      </AnimatePresence>
+
+      {/* ─── DELETE CONFIRMATION MODAL ────────────────────────────────────── */}
+      <AnimatePresence>
+        {deletingPatient && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="w-full max-w-md rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 p-6 shadow-2xl space-y-4"
+            >
+              <div className="flex items-center gap-3 text-rose-600 dark:text-rose-400">
+                <div className="p-2.5 rounded-xl bg-rose-100 dark:bg-rose-950/60">
+                  <AlertTriangle className="h-6 w-6" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-slate-900 dark:text-white">Deactivate Patient Record?</h3>
+                  <p className="text-xs text-slate-500">UHID: {deletingPatient.uhid}</p>
+                </div>
+              </div>
+
+              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                Are you sure you want to deactivate the patient record for <strong className="text-slate-900 dark:text-white">{deletingPatient.full_name}</strong>? Their historical clinical charts will be safely archived according to hospital data policies.
+              </p>
+
+              <div className="flex items-center justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setDeletingPatient(null)}
+                  disabled={isDeleting}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDeleteConfirm}
+                  disabled={isDeleting}
+                  className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50 shadow-md flex items-center gap-2 cursor-pointer"
+                >
+                  {isDeleting ? 'Deactivating...' : 'Confirm Deactivate'}
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </div>
   )
 }

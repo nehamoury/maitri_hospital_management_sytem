@@ -16,7 +16,10 @@ type Service interface {
 	Appointments(patientID uuid.UUID) ([]PortalAppointmentResponse, error)
 	BookAppointment(patientID uuid.UUID, req BookAppointmentRequest) (*PortalAppointmentResponse, error)
 	Prescriptions(patientID uuid.UUID) ([]PortalPrescriptionResponse, error)
+	PrescriptionForPrint(patientID, id uuid.UUID) (*models.Prescription, error)
 	Bills(patientID uuid.UUID) ([]PortalBillResponse, error)
+	BillForPrint(patientID, id uuid.UUID) (*models.Bill, error)
+	DietCharts(patientID uuid.UUID) ([]PortalDietChartResponse, error)
 }
 
 type service struct {
@@ -44,11 +47,11 @@ func (s *service) Login(uhid, mobile string) (*LoginResponse, error) {
 	if email == "" {
 		email = "patient@ahms.local"
 	}
-	accessToken, err := s.jwtManager.GenerateAccessToken(patient.ID, email, models.RolePatient)
+	accessToken, err := s.jwtManager.GenerateAccessToken(patient.ID, email, models.RolePatient, false)
 	if err != nil {
 		return nil, err
 	}
-	refreshToken, err := s.jwtManager.GenerateRefreshToken(patient.ID, email, models.RolePatient)
+	refreshToken, err := s.jwtManager.GenerateRefreshToken(patient.ID, email, models.RolePatient, false)
 	if err != nil {
 		return nil, err
 	}
@@ -144,6 +147,10 @@ func (s *service) Prescriptions(patientID uuid.UUID) ([]PortalPrescriptionRespon
 	return resp, nil
 }
 
+func (s *service) PrescriptionForPrint(patientID, id uuid.UUID) (*models.Prescription, error) {
+	return s.repo.FindPrescriptionByIDForPatient(patientID, id)
+}
+
 func (s *service) Bills(patientID uuid.UUID) ([]PortalBillResponse, error) {
 	list, err := s.repo.FindBillsByPatient(patientID)
 	if err != nil {
@@ -154,4 +161,135 @@ func (s *service) Bills(patientID uuid.UUID) ([]PortalBillResponse, error) {
 		resp = append(resp, toBill(&list[i]))
 	}
 	return resp, nil
+}
+
+func (s *service) BillForPrint(patientID, id uuid.UUID) (*models.Bill, error) {
+	return s.repo.FindBillByIDForPatient(patientID, id)
+}
+
+// DietCharts returns the patient's own prescribed IPD diet charts. It shows
+// both the current plan and past/cancelled plans (history is never deleted),
+// with the saved day-wise menu rows.
+func (s *service) DietCharts(patientID uuid.UUID) ([]PortalDietChartResponse, error) {
+	plans, err := s.repo.FindDietPlansByPatient(patientID)
+	if err != nil {
+		return nil, err
+	}
+	if len(plans) == 0 {
+		return []PortalDietChartResponse{}, nil
+	}
+
+	admissions, err := s.repo.FindAdmissionsByPatient(patientID)
+	if err != nil {
+		return nil, err
+	}
+	admissionByID := make(map[uuid.UUID]models.Admission, len(admissions))
+	for _, a := range admissions {
+		admissionByID[a.ID] = a
+	}
+
+	planIDs := make([]uuid.UUID, 0, len(plans))
+	for i := range plans {
+		planIDs = append(planIDs, plans[i].ID)
+	}
+	rows, err := s.repo.FindDietPlanMenus(planIDs)
+	if err != nil {
+		return nil, err
+	}
+	rowsByPlan := make(map[uuid.UUID][]models.DietPlanMenu, len(plans))
+	for _, row := range rows {
+		rowsByPlan[row.DietPlanID] = append(rowsByPlan[row.DietPlanID], row)
+	}
+
+	resp := make([]PortalDietChartResponse, 0, len(plans))
+	for i := range plans {
+		plan := &plans[i]
+		chart := PortalDietChartResponse{
+			ID:                  plan.ID.String(),
+			AdmissionID:         plan.AdmissionID.String(),
+			DietType:            plan.DietType,
+			Pathya:              plan.Pathya,
+			Apathya:             plan.Apathya,
+			SpecialInstructions: plan.SpecialInstructions,
+			StartDate:           plan.StartDate.Format("2006-01-02"),
+			EndDate:             plan.EndDate.Format("2006-01-02"),
+			IsActive:            plan.IsActive,
+			CancellationReason:  plan.CancellationReason,
+			OrderedByName:       plan.OrderedByUser.FullName,
+			Days:                buildPortalDietDays(*plan, rowsByPlan[plan.ID]),
+		}
+		if adm, ok := admissionByID[plan.AdmissionID]; ok {
+			chart.AdmissionNo = adm.AdmissionNo
+			if adm.Bed != nil {
+				chart.BedNo = adm.Bed.BedNo
+				chart.WardName = adm.Bed.Ward.Name
+			}
+		}
+		resp = append(resp, chart)
+	}
+	return resp, nil
+}
+
+var portalMealOrder = []string{
+	models.MealTypeBreakfast,
+	models.MealTypeLunch,
+	models.MealTypeDinner,
+	models.MealTypeSnacks,
+}
+
+// buildPortalDietDays expands the plan window and groups the saved menu rows
+// into day → meal → group → item text.
+func buildPortalDietDays(plan models.DietPlan, rows []models.DietPlanMenu) []PortalDietDayResponse {
+	start := time.Date(plan.StartDate.Year(), plan.StartDate.Month(), plan.StartDate.Day(), 0, 0, 0, 0, time.UTC)
+	end := time.Date(plan.EndDate.Year(), plan.EndDate.Month(), plan.EndDate.Day(), 0, 0, 0, 0, time.UTC)
+	totalDays := int(end.Sub(start).Hours()/24) + 1
+	if totalDays < 1 {
+		totalDays = 1
+	}
+	if totalDays > 366 {
+		totalDays = 366
+	}
+
+	days := make([]PortalDietDayResponse, 0, totalDays)
+	for dayNo := 1; dayNo <= totalDays; dayNo++ {
+		day := PortalDietDayResponse{
+			DayNo: dayNo,
+			Date:  start.AddDate(0, 0, dayNo-1).Format("2006-01-02"),
+			Meals: []PortalDietMealResponse{},
+		}
+		for _, mealType := range portalMealOrder {
+			groupOrder := []string{}
+			byGroup := map[string]*PortalDietGroupResponse{}
+			for i := range rows {
+				row := rows[i]
+				if row.DayNo != dayNo || row.MealType != mealType {
+					continue
+				}
+				key := row.GroupID.String()
+				group, ok := byGroup[key]
+				if !ok {
+					group = &PortalDietGroupResponse{
+						GroupCode: row.GroupCode,
+						GroupName: row.GroupName,
+						Items:     []string{},
+					}
+					byGroup[key] = group
+					groupOrder = append(groupOrder, key)
+				}
+				if row.ItemName != "" {
+					group.Items = append(group.Items, row.ItemName)
+				}
+			}
+			if len(groupOrder) == 0 {
+				continue
+			}
+			meal := PortalDietMealResponse{MealType: mealType, Groups: make([]PortalDietGroupResponse, 0, len(groupOrder))}
+			for _, key := range groupOrder {
+				meal.Groups = append(meal.Groups, *byGroup[key])
+			}
+			day.Meals = append(day.Meals, meal)
+		}
+		days = append(days, day)
+	}
+	return days
 }

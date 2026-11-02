@@ -14,6 +14,7 @@ export interface ApiUser {
   email: string
   mobile: string
   role_name: string
+  must_change_password?: boolean
   permissions: string[]
 }
 
@@ -217,6 +218,46 @@ export async function openPrescriptionPrint(id: string): Promise<void> {
   win.focus()
 }
 
+// openDocPrint fetches a backend-rendered hospital print document
+// (OPD slip, case file, vital chart, progress slip, case history, discharge
+// slip, consultation note ...) and writes it into a print-ready new tab.
+export async function openDocPrint(path: string, params?: Record<string, string>): Promise<void> {
+  const res = await api.get<string>(path, {
+    params,
+    responseType: 'text',
+  })
+  const win = window.open('', '_blank')
+  if (!win) throw new Error('Popup blocked')
+  win.document.open()
+  win.document.write(res.data)
+  win.document.close()
+  win.focus()
+}
+
+export async function openPortalDocPrint(path: string): Promise<void> {
+  const res = await portalApi.get<string>(path, { responseType: 'text' })
+  const win = window.open('', '_blank')
+  if (!win) throw new Error('Popup blocked')
+  win.document.open()
+  win.document.write(res.data)
+  win.document.close()
+  win.focus()
+}
+
+// downloadBillPdf fetches the backend-rendered PDF receipt for a bill and
+// triggers a browser download (Save-As filename taken from the bill number).
+export async function downloadBillPdf(id: string, billNo?: string): Promise<void> {
+  const res = await api.get<Blob>(`/bills/${id}/print/pdf`, { responseType: 'blob' })
+  const url = window.URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.setAttribute('download', `bill-${billNo || id}.pdf`)
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+  window.URL.revokeObjectURL(url)
+}
+
 // ---------------------------------------------------------------------------
 // Reports API
 // ---------------------------------------------------------------------------
@@ -243,6 +284,12 @@ export const reportsApi = {
   getPanchakarma: (f: ReportFilters) =>
     api.get('/reports/panchakarma', { params: f }).then((r) => r.data),
   getReferrals: (f: ReportFilters) => api.get('/reports/referrals', { params: f }).then((r) => r.data),
+  getPurchaseRegister: (f: ReportFilters) =>
+    api.get('/reports/pharmacy-purchase', { params: f }).then((r) => r.data),
+  getSalesRegister: (f: ReportFilters) =>
+    api.get('/reports/pharmacy-sales', { params: f }).then((r) => r.data),
+  getStockValuation: (f: ReportFilters) =>
+    api.get('/reports/pharmacy-valuation', { params: f }).then((r) => r.data),
 
   exportReport: async (report: string, format: string, filters: ReportFilters) => {
     if (format === 'print') {
@@ -323,6 +370,7 @@ export interface LabOrderItem {
   test_code: string
   test_unit: string
   sample_type: string
+  cost?: number
   status: string
   result_value?: string
   result_unit?: string
@@ -355,6 +403,11 @@ export interface LabOrder {
   patient_id: string
   patient_name: string
   patient_uhid: string
+  patient_age?: number
+  patient_gender?: string
+  patient_mobile?: string
+  patient_address?: string
+  total_amount?: number
   encounter_id?: string
   admission_id?: string
   department_id?: string
@@ -481,6 +534,22 @@ export const dietApi = {
     api.post<ApiResponse<any>>('/diet/templates', data),
   updateDietTemplate: (id: string, data: { name: string; pathya?: string; apathya?: string; special_instructions?: string; is_active?: boolean }) =>
     api.put<ApiResponse<any>>(`/diet/templates/${id}`, data),
+  // Food groups and food master items (read: any diet user, write: diet.manage)
+  listFoodGroups: (activeOnly?: boolean) =>
+    api.get<ApiResponse<any[]>>('/diet/food-groups', { params: { active: activeOnly } }),
+  createFoodGroup: (data: { code?: string; name: string; description?: string; sort_order?: number; is_active?: boolean }) =>
+    api.post<ApiResponse<any>>('/diet/food-groups', data),
+  updateFoodGroup: (id: string, data: { code?: string; name: string; description?: string; sort_order?: number; is_active?: boolean }) =>
+    api.put<ApiResponse<any>>(`/diet/food-groups/${id}`, data),
+  createFoodItem: (data: { group_id: string; name: string; default_meals?: string[]; portion?: string; sort_order?: number; is_active?: boolean }) =>
+    api.post<ApiResponse<any>>('/diet/food-items', data),
+  updateFoodItem: (id: string, data: { group_id: string; name: string; default_meals?: string[]; portion?: string; sort_order?: number; is_active?: boolean }) =>
+    api.put<ApiResponse<any>>(`/diet/food-items/${id}`, data),
+  // Day-wise menu (read follows plan scope, write requires diet.order)
+  getDietPlanMenu: (planId: string) =>
+    api.get<ApiResponse<any>>(`/diet/plans/${planId}/menu`),
+  saveDietPlanMenu: (planId: string, data: { days: any[] }) =>
+    api.put<ApiResponse<any>>(`/diet/plans/${planId}/menu`, data),
 }
 
 

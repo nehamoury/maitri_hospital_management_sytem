@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { api } from '@/lib/api'
 import { ArrowUp, Leaf } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -51,6 +53,21 @@ const groups = [
 ] as const
 
 export function Footer() {
+  const [portalEnabled, setPortalEnabled] = useState(true)
+  const [appointmentsEnabled, setAppointmentsEnabled] = useState(true)
+  useEffect(() => {
+    let cancelled = false
+    api.get<{ data: { pages: Record<string, boolean> } }>('/page-settings/enabled')
+      .then((res) => {
+        if (!cancelled) {
+          setPortalEnabled(res.data.data?.pages?.patient_portal !== false)
+          setAppointmentsEnabled(res.data.data?.pages?.appointments !== false)
+        }
+      })
+      .catch(() => { if (!cancelled) { setPortalEnabled(true); setAppointmentsEnabled(true) } })
+    return () => { cancelled = true }
+  }, [])
+
   return (
     <footer className="bg-foreground text-background/80 relative mt-0 overflow-hidden">
       <svg
@@ -119,7 +136,9 @@ export function Footer() {
                 {g.title}
               </h3>
               <ul className="mt-5 space-y-3 text-sm">
-                {g.links.map((l) => (
+                {g.links
+                  .filter((l) => (l.to !== '/portal/login' || portalEnabled) && (l.to !== '/appointment' || appointmentsEnabled))
+                  .map((l) => (
                   <li key={l.to}>
                     <Link to={l.to} className="hover:text-secondary transition-colors">
                       {l.label}

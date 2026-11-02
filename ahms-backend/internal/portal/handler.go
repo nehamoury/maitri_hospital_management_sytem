@@ -4,6 +4,8 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/ahms/backend/internal/prescriptions"
+	"github.com/ahms/backend/internal/printdocs"
 	"github.com/ahms/backend/internal/utils"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -141,4 +143,52 @@ func (h *Handler) Bills(c *gin.Context) {
 		return
 	}
 	utils.Success(c, http.StatusOK, "bills fetched", list)
+}
+
+// PrintPrescription renders a patient-owned prescription as printable HTML.
+func (h *Handler) PrintPrescription(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		utils.Fail(c, http.StatusBadRequest, "invalid prescription id")
+		return
+	}
+	p, err := h.service.PrescriptionForPrint(patientIDFrom(c), id)
+	if err != nil {
+		utils.Fail(c, http.StatusNotFound, "prescription not found")
+		return
+	}
+	c.Header("Content-Type", "text/html; charset=utf-8")
+	c.Header("Cache-Control", "no-store, no-cache, must-revalidate, private")
+	c.String(http.StatusOK, prescriptions.RenderHTML(p))
+}
+
+// PrintBill renders a patient-owned bill receipt as printable HTML.
+func (h *Handler) PrintBill(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		utils.Fail(c, http.StatusBadRequest, "invalid bill id")
+		return
+	}
+	b, err := h.service.BillForPrint(patientIDFrom(c), id)
+	if err != nil {
+		utils.Fail(c, http.StatusNotFound, "bill not found")
+		return
+	}
+	c.Header("Content-Type", "text/html; charset=utf-8")
+	c.Header("Cache-Control", "no-store, no-cache, must-revalidate, private")
+	c.String(http.StatusOK, printdocs.RenderBillReceipt(b))
+}
+
+// DietCharts godoc
+// @Summary      Get my prescribed IPD diet charts
+// @Tags         portal
+// @Security     BearerAuth
+// @Router       /portal/diet [get]
+func (h *Handler) DietCharts(c *gin.Context) {
+	list, err := h.service.DietCharts(patientIDFrom(c))
+	if err != nil {
+		utils.Fail(c, http.StatusInternalServerError, "failed to fetch diet charts")
+		return
+	}
+	utils.Success(c, http.StatusOK, "diet charts fetched", list)
 }

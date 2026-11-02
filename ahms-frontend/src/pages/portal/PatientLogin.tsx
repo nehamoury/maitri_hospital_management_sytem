@@ -132,7 +132,7 @@ export default function PatientLogin() {
                     <input 
                       value={uhid} 
                       onChange={(e) => setUhid(e.target.value)} 
-                      placeholder="e.g. AHMS-2026-XXXXXX" 
+                      placeholder="e.g. 2026000001" 
                       required 
                       className="w-full h-12 bg-white border border-emerald-200 rounded-xl px-4 text-emerald-950 placeholder:text-emerald-300 focus:outline-none focus:ring-2 focus:ring-teal-600/50 focus:border-teal-600 transition-all"
                     />

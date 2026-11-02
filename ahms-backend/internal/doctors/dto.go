@@ -11,6 +11,8 @@ type CreateDoctorRequest struct {
 	DepartmentID    string  `json:"department_id" binding:"required,uuid"`
 	Specialization  string  `json:"specialization" binding:"required,min=2,max=150"`
 	Qualification   string  `json:"qualification" binding:"max=150"`
+	Designation     string  `json:"designation" binding:"max=150"`
+	RegistrationNo  string  `json:"registration_no" binding:"max=100"`
 	ExperienceYears int     `json:"experience_years" binding:"gte=0"`
 	ConsultationFee float64 `json:"consultation_fee" binding:"gte=0"`
 	ImageUrl        string  `json:"image_url"`
@@ -25,6 +27,8 @@ type UpdateDoctorRequest struct {
 	DepartmentID    string  `json:"department_id" binding:"required,uuid"`
 	Specialization  string  `json:"specialization" binding:"required,min=2,max=150"`
 	Qualification   string  `json:"qualification" binding:"max=150"`
+	Designation     string  `json:"designation" binding:"max=150"`
+	RegistrationNo  string  `json:"registration_no" binding:"max=100"`
 	ExperienceYears int     `json:"experience_years" binding:"gte=0"`
 	ConsultationFee float64 `json:"consultation_fee" binding:"gte=0"`
 	ImageUrl        string  `json:"image_url"`
@@ -41,6 +45,8 @@ type DoctorResponse struct {
 	DepartmentName  string  `json:"department_name"`
 	Specialization  string  `json:"specialization"`
 	Qualification   string  `json:"qualification"`
+	Designation     string  `json:"designation"`
+	RegistrationNo  string  `json:"registration_no"`
 	ExperienceYears int     `json:"experience_years"`
 	ConsultationFee float64 `json:"consultation_fee"`
 	ImageUrl        string  `json:"image_url"`

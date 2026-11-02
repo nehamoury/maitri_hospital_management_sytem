@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, Link } from 'react-router-dom'
 import { api, errorMessage } from '../../lib/api'
 import { Can } from '../../lib/can'
 import { Card, CardHeader, Badge, Table, EmptyState, Spinner, PageHeader, Button, Input, Select, Field } from '../../components/ui'
@@ -147,24 +147,12 @@ export default function Departments() {
         subtitle="Configure hospital specialty clinics, consultation pricing, and operational types."
         action={
           <Can permission="department.create">
-            <Button
-              onClick={() => {
-                if (showForm) {
-                  setEditingId(null)
-                  resetForm()
-                } else {
-                  setEditingId(null)
-                  resetForm()
-                  const nextNum = (departments?.length || 0) + 1
-                  setFormCode(`DEP-${String(nextNum).padStart(3, '0')}`)
-                }
-                setShowForm((v) => !v)
-              }}
-              className="flex items-center gap-1.5 shadow-sm"
-            >
-              <FolderPlus className="h-4.5 w-4.5" />
-              {showForm ? 'Cancel Editor' : 'Add Department'}
-            </Button>
+            <Link to="/admin/departments/new">
+              <Button className="flex items-center gap-1.5 shadow-xs font-semibold">
+                <FolderPlus className="h-4 w-4" />
+                + Add Department
+              </Button>
+            </Link>
           </Can>
         }
       />
@@ -182,7 +170,7 @@ export default function Departments() {
               <Input value={formName} onChange={(e) => setFormName(e.target.value)} required placeholder="e.g. Panchakarma Therapy Unit" />
             </Field>
             <Field label="Department Code (Auto-generated)">
-              <Input value={formCode} disabled className="bg-muted/50 cursor-not-allowed font-mono text-xs" />
+              <Input value={formCode} disabled className="bg-muted/50 cursor-not-allowed text-xs font-medium" />
             </Field>
             <Field label="Department Type *">
               <Select value={formType} onChange={(e) => setFormType(e.target.value)} required>
@@ -269,13 +257,13 @@ export default function Departments() {
           <Table headers={['Code', 'Name', 'Type', 'Practitioners Assigned', 'Default Fee', 'Status', '']}>
             {processedDepartments.map((d) => (
               <tr key={d.id} className="hover:bg-muted/30 transition-colors">
-                <td className="px-4 py-3 font-mono text-xs text-primary font-semibold">
-                  <code>{d.code || '—'}</code>
+                <td className="px-4 py-3 text-sm font-semibold text-primary">
+                  {d.code || '—'}
                 </td>
-                <td className="px-4 py-3 font-semibold text-foreground">{d.name}</td>
-                <td className="px-4 py-3 text-muted-foreground text-xs">{d.type || '—'}</td>
-                <td className="px-4 py-3 text-foreground font-mono font-bold text-xs">{d.doctorCount}</td>
-                <td className="px-4 py-3 text-foreground font-mono font-bold text-xs">₹{(d.default_fee || 0).toFixed(2)}</td>
+                <td className="px-4 py-3 font-semibold text-foreground text-sm">{d.name}</td>
+                <td className="px-4 py-3 text-muted-foreground text-sm">{d.type || '—'}</td>
+                <td className="px-4 py-3 text-foreground font-medium text-sm">{d.doctorCount}</td>
+                <td className="px-4 py-3 text-foreground font-semibold text-sm">₹{(d.default_fee || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                 <td className="px-4 py-3">
                   <Badge color={d.is_active ? 'green' : 'red'}>{d.is_active ? 'ACTIVE' : 'INACTIVE'}</Badge>
                 </td>

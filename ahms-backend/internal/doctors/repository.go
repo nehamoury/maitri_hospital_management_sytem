@@ -59,7 +59,7 @@ func (r *repository) CreateWithUser(user *models.User, doctor *models.Doctor) er
 
 func (r *repository) FindAll() ([]models.Doctor, error) {
 	var doctors []models.Doctor
-	err := r.db.Preload("User").Preload("Department").Order("created_at desc").Find(&doctors).Error
+	err := r.db.Preload("User").Preload("Department").Order("created_at asc").Find(&doctors).Error
 	return doctors, err
 }
 

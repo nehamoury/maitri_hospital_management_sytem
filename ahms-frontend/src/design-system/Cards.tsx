@@ -1,6 +1,7 @@
+import { useState } from 'react'
 import { motion } from 'framer-motion'
 import { Link } from 'react-router-dom'
-import { Stethoscope } from 'lucide-react'
+import { Stethoscope, Heart, Star, Calendar, Clock, Sprout, ArrowRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { cardHover, staggerContainer, fadeUp, viewportOpts } from './animations'
 
@@ -114,7 +115,8 @@ export function DepartmentSkeleton() {
 }
 
 // ─── Doctor Card ──────────────────────────────────────────────────────────────
-interface DoctorCardProps {
+export interface DoctorCardProps {
+  id?: string
   full_name: string
   department_name?: string
   specialization?: string
@@ -124,119 +126,221 @@ interface DoctorCardProps {
   image?: string
   rating?: number
   slug?: string
+  bio?: string
+  availability?: string
+  timing?: string
 }
 
-export function DoctorCard({ full_name, department_name, qualification, experience_years, image, rating = 4.8, slug }: DoctorCardProps) {
+function getDepartmentBadge(deptName: string = '') {
+  const d = deptName.toLowerCase()
+  if (d.includes('panchakarma')) {
+    return {
+      label: 'Panchakarma',
+      className: 'bg-[#FFFBEB] text-[#92400E] border-[#FEF3C7] dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/40',
+    }
+  }
+  if (d.includes('kaya') || d.includes('medicine')) {
+    return {
+      label: 'Kayachikitsa',
+      className: 'bg-[#F0FDFA] text-[#0F766E] border-[#CCFBF1] dark:bg-cyan-950/40 dark:text-cyan-300 dark:border-cyan-800/40',
+    }
+  }
+  if (d.includes('stri') || d.includes('prasuti') || d.includes('women')) {
+    return {
+      label: 'Stri Roga',
+      className: 'bg-[#FFF1F2] text-[#BE123C] border-[#FFE4E6] dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/40',
+    }
+  }
+  if (d.includes('shalya') || d.includes('surgery')) {
+    return {
+      label: 'Shalya Tantra',
+      className: 'bg-[#F5F3FF] text-[#6D28D9] border-[#EDE9FE] dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-800/40',
+    }
+  }
+  if (d.includes('shalakya') || d.includes('ent') || d.includes('eye')) {
+    return {
+      label: 'Shalakya Tantra',
+      className: 'bg-[#EEF2FF] text-[#4338CA] border-[#E0E7FF] dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800/40',
+    }
+  }
+  return {
+    label: deptName.split(' ')[0] || 'Ayurveda',
+    className: 'bg-[#ECFDF5] text-[#047857] border-[#D1FAE5] dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/40',
+  }
+}
+
+export function DoctorCard({
+  full_name,
+  department_name,
+  specialization,
+  qualification,
+  experience_years = 10,
+  image,
+  rating = 4.8,
+  slug,
+  bio,
+  availability,
+}: DoctorCardProps) {
+  const [isLiked, setIsLiked] = useState(false)
   const initials = full_name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()
   const computedSlug = slug || full_name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '')
+  const badge = getDepartmentBadge(department_name)
+  const displayQualification = qualification || (specialization ? `BAMS, MD (${specialization})` : 'BAMS, MD (Ayurveda)')
+  const displayBio = bio || `Specializes in ${department_name || 'Ayurvedic Medicine'} with holistic and personalized healing approaches.`
+
+  const daysText = availability && availability.includes('·') ? availability.split('·')[0].trim() : 'Mon - Sat'
+  const timeText = availability && availability.includes('·') ? availability.split('·')[1].trim() : '09:00 AM - 04:00 PM'
 
   return (
     <motion.div
       variants={fadeUp}
-      whileHover={{ y: -8, transition: { duration: 0.3 } }}
-      className="group relative rounded-[1.5rem] bg-card text-card-foreground p-5 flex flex-col h-full cursor-pointer border border-primary/10 shadow-soft hover:shadow-lift transition-all duration-300 hover:border-primary/30 z-10 overflow-hidden"
+      whileHover={{ y: -6, transition: { duration: 0.25, ease: 'easeOut' } }}
+      className="group relative rounded-[28px] bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 p-5 flex flex-col justify-between h-full border border-slate-150/80 dark:border-slate-800 shadow-[0_4px_20px_rgba(0,0,0,0.04)] hover:shadow-[0_14px_32px_rgba(13,148,136,0.12)] transition-all duration-300"
     >
-      {/* Decorative background elements */}
-      <div className="absolute top-0 right-0 w-24 h-24 bg-gradient-to-bl from-teal-50 to-transparent opacity-50 rounded-bl-[80px] pointer-events-none" />
-      <div className="absolute bottom-0 left-0 w-20 h-20 bg-gradient-to-tr from-teal-50 to-transparent opacity-50 rounded-tr-[60px] pointer-events-none" />
+      {/* Top Header Row: Heart Button (Left) + Department Badge (Right) */}
+      <div className="flex items-center justify-between gap-2 mb-2">
+        <button
+          type="button"
+          onClick={(e) => {
+            e.preventDefault()
+            e.stopPropagation()
+            setIsLiked(!isLiked)
+          }}
+          className="w-8 h-8 rounded-full border border-slate-200/90 dark:border-slate-700 bg-white/90 dark:bg-slate-800 shadow-2xs flex items-center justify-center text-slate-400 hover:text-rose-500 hover:border-rose-200 transition-colors z-20 cursor-pointer"
+          title={isLiked ? 'Saved to favorites' : 'Save doctor'}
+          aria-label="Save doctor"
+        >
+          <Heart className={`w-4 h-4 transition-transform active:scale-125 ${isLiked ? 'fill-rose-500 text-rose-500' : 'text-slate-400 hover:text-rose-500'}`} />
+        </button>
 
-      {/* Top Section with Image */}
-      <div className="relative flex flex-col items-center pt-2 pb-1">
-        {/* Top left Icon Badge */}
-        <div className="absolute top-0 left-0 w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary shadow-sm border border-primary/10">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/>
-            <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/>
-          </svg>
+        <div className={`px-2.5 py-1 rounded-full text-[11px] font-semibold tracking-wide border flex items-center gap-1 shrink-0 ${badge.className}`}>
+          <Sprout className="w-3.5 h-3.5 shrink-0 opacity-80" />
+          <span>{badge.label}</span>
         </div>
+      </div>
 
-        {/* Avatar Container with subtle organic background */}
-        <div className="relative w-24 h-24 mb-3">
-          <div className="absolute inset-0 bg-teal-100/50 rounded-[40%_60%_70%_30%/40%_50%_60%_50%] group-hover:rotate-12 transition-transform duration-500" />
-          <div className="absolute inset-1.5 bg-gradient-to-br from-teal-50 to-white rounded-full shadow-inner" />
+      {/* Avatar with Halo Glow Ring */}
+      <div className="relative w-28 h-28 mx-auto my-1 flex items-center justify-center">
+        <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-[#99d5cb]/50 via-[#c4ece3]/60 to-[#e8f7f4]/40 dark:from-teal-600/30 dark:via-emerald-500/20 dark:to-teal-800/30 blur-xs" />
+        <div className="relative p-1 rounded-full bg-gradient-to-tr from-[#99d5cb] via-[#c4ece3] to-[#e8f7f4] dark:from-teal-600 dark:via-teal-700 dark:to-slate-800 shadow-[0_4px_16px_rgba(13,148,136,0.18)]">
           {image ? (
-            <img src={image} alt={full_name} className="absolute inset-0 w-full h-full rounded-full object-cover shadow-sm border-2 border-white relative z-10" />
+            <img
+              src={image}
+              alt={full_name}
+              className="w-24 h-24 rounded-full object-cover border-2 border-white dark:border-slate-900 bg-slate-100 shadow-xs"
+            />
           ) : (
-            <div className="absolute inset-0 w-full h-full rounded-full flex items-center justify-center text-2xl font-bold bg-primary text-primary-foreground shadow-sm border-2 border-white relative z-10">
+            <div className="w-24 h-24 rounded-full flex items-center justify-center text-xl font-bold bg-[#005B52] text-white border-2 border-white dark:border-slate-900 shadow-inner">
               {initials}
             </div>
           )}
         </div>
       </div>
 
-      {/* Details Section */}
-      <div className="flex-1 flex flex-col items-center text-center mt-4">
-        <h3 className="text-lg font-bold mb-1 font-[family-name:var(--font-display)] text-foreground group-hover:text-primary transition-colors line-clamp-1">
+      {/* Name, Qualification & Bio */}
+      <div className="flex-1 flex flex-col items-center text-center mt-1">
+        <h3
+          className="text-base sm:text-lg font-bold text-slate-900 dark:text-white tracking-tight text-center group-hover:text-teal-700 dark:group-hover:text-teal-400 transition-colors line-clamp-1"
+          style={{ fontFamily: "'Outfit', sans-serif" }}
+        >
           {full_name}
         </h3>
 
-        <p className="text-xs font-medium text-muted-foreground mb-3 line-clamp-1">
-          {qualification && `${qualification.split(',')[0]} — `} {department_name}
+        <p className="text-[11px] sm:text-xs font-semibold text-slate-500 dark:text-slate-400 text-center mt-0.5 truncate max-w-full">
+          {displayQualification}
         </p>
 
-        {/* Divider Leaf */}
-        <div className="flex items-center justify-center gap-2 w-full mb-3 opacity-60">
-          <div className="h-px bg-border flex-1" />
-          <svg className="text-gold w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M17.5,11.4c-0.8-1.4-2.2-2.5-3.8-3c-1.3-0.4-2.7-0.4-4-0.1c-1.6,0.3-3.1,1.1-4.2,2.3 C4.1,12,3.3,13.8,3,15.7c-0.1,0.5,0.3,1,0.8,1h5.8c0.8,0,1.5-0.3,2.1-0.8c0.8-0.7,1.4-1.6,1.7-2.6C13.8,12,15.5,11.2,17.5,11.4z"/>
-          </svg>
-          <div className="h-px bg-border flex-1" />
-        </div>
+        <p className="text-[11px] text-slate-500 dark:text-slate-300 text-center mt-1.5 line-clamp-2 leading-relaxed min-h-[32px] px-1">
+          {displayBio}
+        </p>
 
-        {/* Stats Grid */}
-        <div className="grid grid-cols-2 gap-y-2 gap-x-1 w-full text-[10px] sm:text-xs font-medium text-muted-foreground mb-4">
-          <div className="flex items-center justify-center gap-1.5 border-r border-border">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-              <circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" />
-            </svg>
-            Mon - Sat
+        {/* 2-Column Metrics Box: Years Exp. | Patient Rating */}
+        <div className="w-full bg-[#F8FBFA] dark:bg-slate-800/60 rounded-2xl p-2.5 my-3 grid grid-cols-2 gap-2 border border-[#E8F3F0] dark:border-slate-800/80">
+          <div className="flex items-center gap-2 pl-1">
+            <Calendar className="w-4 h-4 text-[#005B52] dark:text-teal-400 shrink-0" />
+            <div className="text-left">
+              <span className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 leading-none block">
+                {experience_years}+
+              </span>
+              <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium leading-tight block mt-0.5">
+                Years Exp.
+              </span>
+            </div>
           </div>
-          <div className="flex items-center justify-center gap-1.5">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-              <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
-            </svg>
-            09:00 - 16:00
-          </div>
-          <div className="flex items-center justify-center gap-1.5 border-r border-border">
-            <span className="text-gold text-sm leading-none">★</span> {rating.toFixed(1)}
-          </div>
-          <div className="flex items-center justify-center gap-1.5">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
-            </svg>
-            {experience_years ? `${experience_years} yrs exp.` : 'Experienced'}
+
+          <div className="flex items-center gap-2 pl-2 border-l border-slate-200/80 dark:border-slate-700/60">
+            <Star className="w-4 h-4 fill-amber-400 text-amber-400 shrink-0" />
+            <div className="text-left">
+              <span className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 leading-none block">
+                {rating ? rating.toFixed(1) : '4.8'}
+              </span>
+              <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium leading-tight block mt-0.5">
+                Patient Rating
+              </span>
+            </div>
           </div>
         </div>
 
-        {/* View Profile Button */}
-        <div className="w-full mt-auto">
-          <div className="w-full rounded-lg bg-primary text-primary-foreground py-2 px-3 text-xs sm:text-sm font-semibold flex items-center justify-between group-hover:bg-teal-800 transition-colors">
-            View Profile
-            <svg className="w-4 h-4 transform group-hover:translate-x-1 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
-            </svg>
+        {/* Schedule & Quick Book Row */}
+        <div className="w-full flex items-center justify-between text-[11px] pt-1 pb-1 px-1">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <Clock className="w-3.5 h-3.5 text-[#005B52] dark:text-teal-400 shrink-0" />
+            <div className="text-left leading-tight">
+              <span className="text-[10px] font-bold text-slate-700 dark:text-slate-200 block">
+                {daysText}
+              </span>
+              <span className="text-[9px] text-slate-500 dark:text-slate-400 block truncate">
+                {timeText}
+              </span>
+            </div>
           </div>
+
+          <Link
+            to={`/appointment?doctor=${computedSlug}`}
+            onClick={(e) => e.stopPropagation()}
+            className="flex items-center gap-1.5 text-left leading-tight hover:text-teal-700 dark:hover:text-teal-400 transition-colors shrink-0 group/book"
+          >
+            <Calendar className="w-3.5 h-3.5 text-[#005B52] dark:text-teal-400 shrink-0 group-hover/book:scale-110 transition-transform" />
+            <div>
+              <span className="text-[10px] font-bold text-slate-700 dark:text-slate-200 block group-hover/book:text-teal-700 dark:group-hover/book:text-teal-400">
+                Book
+              </span>
+              <span className="text-[10px] font-bold text-slate-700 dark:text-slate-200 block group-hover/book:text-teal-700 dark:group-hover/book:text-teal-400">
+                Appointment
+              </span>
+            </div>
+          </Link>
         </div>
       </div>
 
-      {/* Full card clickable link */}
-      <Link to={`/doctors/${computedSlug}`} className="absolute inset-0 z-30">
-        <span className="sr-only">View Profile</span>
+      {/* View Profile Action Button */}
+      <Link
+        to={`/doctors/${computedSlug}`}
+        className="w-full mt-3 py-2.5 rounded-full bg-[#005B52] hover:bg-[#004840] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 shadow-sm hover:shadow transition-all duration-300"
+      >
+        <span>View Profile</span>
+        <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
       </Link>
     </motion.div>
   )
 }
 
+
 // ─── Doctor Skeleton ──────────────────────────────────────────────────────────
 export function DoctorSkeleton() {
   return (
-    <div className="rounded-3xl bg-card overflow-hidden shadow-soft border border-primary/10">
-      <div className="h-32 skeleton" />
-      <div className="p-6">
-        <div className="skeleton h-5 w-3/4 mx-auto rounded-lg mb-3" />
-        <div className="skeleton h-4 w-1/2 mx-auto rounded-lg mb-4" />
-        <div className="skeleton h-3 w-full rounded-lg" />
+    <div className="rounded-[28px] bg-white dark:bg-slate-900 p-5 sm:p-6 shadow-[0_8px_28px_rgba(0,0,0,0.06)] border border-slate-100 dark:border-slate-800 flex flex-col justify-between h-[450px]">
+      <div className="flex justify-between items-center mb-4">
+        <div className="w-8 h-8 rounded-full skeleton" />
+        <div className="w-20 h-6 rounded-full skeleton" />
       </div>
+      <div className="w-24 h-24 rounded-full skeleton mx-auto my-2" />
+      <div className="w-36 h-5 rounded-lg skeleton mx-auto mt-2" />
+      <div className="w-28 h-3 rounded-lg skeleton mx-auto mt-2" />
+      <div className="w-full h-8 rounded-lg skeleton mx-auto mt-3" />
+      <div className="w-full h-12 rounded-2xl skeleton mt-4" />
+      <div className="w-full h-4 rounded skeleton mt-3" />
+      <div className="w-full h-10 rounded-full skeleton mt-4" />
     </div>
   )
 }

@@ -170,16 +170,16 @@ func (r *repository) GetOrder(id uuid.UUID, scope *models.DataScope) (*models.In
 	var order models.InvestigationOrder
 	query := r.db.
 		Preload("Patient").
-		Preload("OrderedByUser").
-		Preload("ReviewedByUser").
-		Preload("CancelledByUser").
+		Preload("OrderedByUser", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
+		Preload("ReviewedByUser", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
+		Preload("CancelledByUser", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
 		Preload("Items").
 		Preload("Items.Test").
 		Preload("Items.Test.Category").
-		Preload("Items.ResultedByUser").
-		Preload("Items.VerifiedByUser").
+		Preload("Items.ResultedByUser", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
+		Preload("Items.VerifiedByUser", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
 		Preload("Sample").
-		Preload("Sample.CollectedByUser").
+		Preload("Sample.CollectedByUser", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
 		Where("investigation_orders.id = ?", id)
 	applyDoctorScope(query, scope, "investigation_orders.patient_id")
 	if err := query.First(&order).Error; err != nil {

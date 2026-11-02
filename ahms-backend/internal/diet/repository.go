@@ -37,6 +37,26 @@ type Repository interface {
 	GetDietTemplate(id uuid.UUID) (*models.DietTemplate, error)
 	CreateDietTemplate(t *models.DietTemplate) error
 	UpdateDietTemplate(t *models.DietTemplate) error
+
+	// Admissions (diet is IPD-only)
+	GetAdmissionByID(id uuid.UUID) (*models.Admission, error)
+
+	// Food groups and food master items
+	ListFoodGroups(activeOnly bool) ([]models.DietFoodGroup, error)
+	GetFoodGroup(id uuid.UUID) (*models.DietFoodGroup, error)
+	GetFoodGroupByCode(code string) (*models.DietFoodGroup, error)
+	CreateFoodGroup(g *models.DietFoodGroup) error
+	UpdateFoodGroup(g *models.DietFoodGroup) error
+	ListFoodItems(groupID *uuid.UUID, activeOnly bool) ([]models.DietFoodItem, error)
+	GetFoodItem(id uuid.UUID) (*models.DietFoodItem, error)
+	CreateFoodItem(i *models.DietFoodItem) error
+	UpdateFoodItem(i *models.DietFoodItem) error
+	FoodItemExists(groupID uuid.UUID, name string, excludeID uuid.UUID) (bool, error)
+
+	// Day-wise plan menu (configuration rows)
+	ListDietPlanMenus(planID uuid.UUID) ([]models.DietPlanMenu, error)
+	GetDietPlanMenuForDay(planID uuid.UUID, dayNo int) ([]models.DietPlanMenu, error)
+	ReplaceDietPlanMenus(planID uuid.UUID, rows []models.DietPlanMenu) error
 }
 
 type repository struct {
@@ -298,4 +318,138 @@ func (r *repository) CreateDietTemplate(t *models.DietTemplate) error {
 
 func (r *repository) UpdateDietTemplate(t *models.DietTemplate) error {
 	return r.db.Save(t).Error
+}
+
+// GetAdmissionByID is used to enforce that diet plans are prescribed only for
+// currently admitted IPD patients.
+func (r *repository) GetAdmissionByID(id uuid.UUID) (*models.Admission, error) {
+	var adm models.Admission
+	if err := r.db.First(&adm, "id = ?", id).Error; err != nil {
+		return nil, err
+	}
+	return &adm, nil
+}
+
+// ─── Food groups and food master items ───────────────────────────────────────
+
+func (r *repository) ListFoodGroups(activeOnly bool) ([]models.DietFoodGroup, error) {
+	var groups []models.DietFoodGroup
+	q := r.db.Order("sort_order ASC, code ASC")
+	if activeOnly {
+		q = q.Where("is_active = ?", true).
+			Preload("Items", func(db *gorm.DB) *gorm.DB {
+				return db.Where("is_active = ?", true).Order("sort_order ASC, name ASC")
+			})
+	} else {
+		q = q.Preload("Items", func(db *gorm.DB) *gorm.DB {
+			return db.Order("sort_order ASC, name ASC")
+		})
+	}
+	err := q.Find(&groups).Error
+	return groups, err
+}
+
+func (r *repository) GetFoodGroup(id uuid.UUID) (*models.DietFoodGroup, error) {
+	var group models.DietFoodGroup
+	if err := r.db.Preload("Items", func(db *gorm.DB) *gorm.DB {
+		return db.Order("sort_order ASC, name ASC")
+	}).First(&group, "id = ?", id).Error; err != nil {
+		return nil, err
+	}
+	return &group, nil
+}
+
+func (r *repository) GetFoodGroupByCode(code string) (*models.DietFoodGroup, error) {
+	var group models.DietFoodGroup
+	if err := r.db.First(&group, "code = ?", code).Error; err != nil {
+		return nil, err
+	}
+	return &group, nil
+}
+
+func (r *repository) CreateFoodGroup(g *models.DietFoodGroup) error {
+	return r.db.Create(g).Error
+}
+
+func (r *repository) UpdateFoodGroup(g *models.DietFoodGroup) error {
+	return r.db.Omit("Items").Save(g).Error
+}
+
+func (r *repository) ListFoodItems(groupID *uuid.UUID, activeOnly bool) ([]models.DietFoodItem, error) {
+	var items []models.DietFoodItem
+	q := r.db.Preload("Group").Order("sort_order ASC, name ASC")
+	if groupID != nil {
+		q = q.Where("group_id = ?", *groupID)
+	}
+	if activeOnly {
+		q = q.Where("is_active = ?", true)
+	}
+	err := q.Find(&items).Error
+	return items, err
+}
+
+func (r *repository) GetFoodItem(id uuid.UUID) (*models.DietFoodItem, error) {
+	var item models.DietFoodItem
+	if err := r.db.Preload("Group").First(&item, "id = ?", id).Error; err != nil {
+		return nil, err
+	}
+	return &item, nil
+}
+
+func (r *repository) CreateFoodItem(i *models.DietFoodItem) error {
+	return r.db.Omit("Group").Create(i).Error
+}
+
+func (r *repository) UpdateFoodItem(i *models.DietFoodItem) error {
+	return r.db.Omit("Group").Save(i).Error
+}
+
+// FoodItemExists reports whether the same name already exists (case
+// insensitive) inside the group. excludeID skips the row being updated.
+func (r *repository) FoodItemExists(groupID uuid.UUID, name string, excludeID uuid.UUID) (bool, error) {
+	q := r.db.Model(&models.DietFoodItem{}).
+		Where("group_id = ? AND LOWER(name) = LOWER(?)", groupID, name)
+	if excludeID != uuid.Nil {
+		q = q.Where("id <> ?", excludeID)
+	}
+	var count int64
+	if err := q.Count(&count).Error; err != nil {
+		return false, err
+	}
+	return count > 0, nil
+}
+
+// ─── Day-wise plan menu ──────────────────────────────────────────────────────
+
+func (r *repository) ListDietPlanMenus(planID uuid.UUID) ([]models.DietPlanMenu, error) {
+	var rows []models.DietPlanMenu
+	err := r.db.
+		Where("diet_plan_id = ?", planID).
+		Order("day_no ASC, group_sort ASC, sort_order ASC").
+		Find(&rows).Error
+	return rows, err
+}
+
+func (r *repository) GetDietPlanMenuForDay(planID uuid.UUID, dayNo int) ([]models.DietPlanMenu, error) {
+	var rows []models.DietPlanMenu
+	err := r.db.
+		Where("diet_plan_id = ? AND day_no = ?", planID, dayNo).
+		Order("group_sort ASC, sort_order ASC").
+		Find(&rows).Error
+	return rows, err
+}
+
+// ReplaceDietPlanMenus swaps the complete menu of a plan inside one
+// transaction. Old rows are soft-deleted so the operation is reversible and
+// never destroys audit history.
+func (r *repository) ReplaceDietPlanMenus(planID uuid.UUID, rows []models.DietPlanMenu) error {
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("diet_plan_id = ?", planID).Delete(&models.DietPlanMenu{}).Error; err != nil {
+			return err
+		}
+		if len(rows) == 0 {
+			return nil
+		}
+		return tx.CreateInBatches(rows, 100).Error
+	})
 }

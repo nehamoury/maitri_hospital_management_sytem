@@ -2,7 +2,6 @@ package pharmacy
 
 import (
 	"errors"
-	"fmt"
 	"time"
 
 	"github.com/ahms/backend/internal/models"
@@ -26,14 +25,37 @@ type Repository interface {
 	ReturnStock(m *models.Medicine, qty float64, batchNumber string, notes string, userID uuid.UUID) error
 	ListTransactions(medicineID uuid.UUID) ([]models.InventoryTransaction, error)
 	FindPrescriptionWithItems(id uuid.UUID, scope *models.DataScope) (*models.Prescription, error)
-	DispenseItems(rx *models.Prescription, updates []dispenseUpdate, userID uuid.UUID) error
+	CreateDispensing(rx *models.Prescription, lines []dispenseLine, opts dispenseOptions, userID uuid.UUID) (*models.Dispensing, bool, error)
 	FindDoctorOrStaffRoleName(userID uuid.UUID) (string, error)
-}
 
-type dispenseUpdate struct {
-	ItemID     uuid.UUID
-	Dispensed  int
-	MedicineID *uuid.UUID
+	// Suppliers, batch-wise inventory and purchasing (Phase 2).
+	CreateSupplier(s *models.Supplier) error
+	ListSuppliers(search string) ([]models.Supplier, error)
+	FindSupplierByID(id uuid.UUID) (*models.Supplier, error)
+	UpdateSupplier(s *models.Supplier) error
+
+	ListMedicineBatches(medicineID uuid.UUID) ([]models.MedicineBatch, error)
+	FindMedicineByUniqueName(name string) (*models.Medicine, error)
+	ReceiveStock(medicineID uuid.UUID, qty float64, batchNumber string, expiry *time.Time, unitCost float64, reference string, userID uuid.UUID) error
+
+	CreatePurchase(inv *models.PurchaseInvoice, items []models.PurchaseInvoiceItem) error
+	UpdatePurchase(id uuid.UUID, inv *models.PurchaseInvoice, items []models.PurchaseInvoiceItem) error
+	FindPurchaseWithItems(id uuid.UUID) (*models.PurchaseInvoice, error)
+	ListPurchases(status, supplierID string) ([]models.PurchaseInvoice, error)
+	FinalizePurchase(id uuid.UUID, userID uuid.UUID) (*models.PurchaseInvoice, error)
+
+	// Alerts (Phase 5).
+	FindLowStockMedicines() ([]models.Medicine, error)
+	FindExpiringBatches(now time.Time) (expired []models.MedicineBatch, nearExpiry []models.MedicineBatch, err error)
+
+	// Batch-level write-off / adjustment (Phase 5).
+	AdjustBatch(batchID uuid.UUID, qty float64, reason, kind string, userID uuid.UUID) (*models.MedicineBatch, error)
+
+	// Patient returns (Phase 5).
+	ReturnDispensing(dispensingID uuid.UUID, reason string, userID uuid.UUID) (*models.Dispensing, bool, error)
+
+	// Purchase returns to supplier (Phase 5).
+	ReturnPurchaseLine(invoiceID uuid.UUID, req PurchaseReturnRequest, userID uuid.UUID) (*models.PurchaseInvoice, error)
 }
 
 type repository struct {
@@ -181,63 +203,8 @@ func (r *repository) FindPrescriptionWithItems(id uuid.UUID, scope *models.DataS
 	return &p, err
 }
 
-// DispenseItems atomically records dispensing: increments the dispensed
-// quantities on the prescription items, decrements linked medicine stock
-// (recording DISPENSE inventory transactions) and updates the prescription
-// status.
-func (r *repository) DispenseItems(rx *models.Prescription, updates []dispenseUpdate, userID uuid.UUID) error {
-	return r.db.Transaction(func(tx *gorm.DB) error {
-		totalItems := len(rx.Items)
-		fullyDispensed := 0
-
-		for _, u := range updates {
-			var item models.PrescriptionItem
-			if err := tx.First(&item, "id = ?", u.ItemID).Error; err != nil {
-				return fmt.Errorf("prescription item not found: %s", u.ItemID)
-			}
-			newDispensed := item.DispensedQty + u.Dispensed
-			if err := tx.Model(&models.PrescriptionItem{}).
-				Where("id = ?", u.ItemID).
-				Update("dispensed_qty", newDispensed).Error; err != nil {
-				return err
-			}
-			if newDispensed >= item.Quantity {
-				fullyDispensed++
-			}
-
-			if u.MedicineID != nil {
-				var med models.Medicine
-				if err := tx.Set("gorm:query_option", "FOR UPDATE").First(&med, "id = ?", *u.MedicineID).Error; err != nil {
-					return fmt.Errorf("medicine not found: %s", *u.MedicineID)
-				}
-				newBalance := med.StockQty - float64(u.Dispensed)
-				if newBalance < 0 {
-					return ErrInsufficientStock
-				}
-				if err := tx.Model(&models.Medicine{}).Where("id = ?", *u.MedicineID).Update("stock_qty", newBalance).Error; err != nil {
-					return err
-				}
-				if err := tx.Create(&models.InventoryTransaction{
-					MedicineID:      med.ID,
-					Type:            models.InventoryDispense,
-					Quantity:        -float64(u.Dispensed),
-					BalanceAfter:    newBalance,
-					ReferenceID:     rx.ID.String(),
-					Notes:           "dispensed against prescription",
-					CreatedByUserID: userID,
-				}).Error; err != nil {
-					return err
-				}
-			}
-		}
-
-		status := models.PrescriptionPartiallyDispensed
-		if fullyDispensed >= totalItems {
-			status = models.PrescriptionDispensed
-		}
-		return tx.Model(&models.Prescription{}).Where("id = ?", rx.ID).Update("status", status).Error
-	})
-}
+// DispenseItems was superseded by CreateDispensing (see dispensing_repository.go),
+// which adds FEFO batch allocation, automatic pharmacy billing and idempotency.
 
 func (r *repository) FindDoctorOrStaffRoleName(userID uuid.UUID) (string, error) {
 	var user models.User

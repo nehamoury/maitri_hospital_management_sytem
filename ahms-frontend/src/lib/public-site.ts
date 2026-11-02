@@ -11,6 +11,8 @@ export interface PublicDoctor {
   name: string
   title: string
   department: string
+  designation?: string
+  registration_no?: string
   experience: number
   languages: string[]
   availability: string
@@ -87,13 +89,15 @@ export async function fetchDoctors(): Promise<PublicDoctor[]> {
     if (!Array.isArray(list) || list.length === 0) return mapStaticDoctors()
     return list.map(d => {
       const staticDoc = staticDoctors.find(s => s.name.toLowerCase() === ((d.name as string) || '').toLowerCase())
-      const title = [d.qualification, d.specialization].filter(Boolean).join(' — ')
+      const title = [d.designation, d.qualification, d.specialization].filter(Boolean).join(' · ')
       return {
         id: d.id || '',
         slug: staticDoc?.slug || slugify(d.name || ''),
         name: d.name || '',
         title: title || staticDoc?.title || 'Consultant',
         department: d.department || 'General Ayurveda',
+        designation: d.designation || '',
+        registration_no: d.registration_no || '',
         experience: d.experience_years ?? staticDoc?.experience ?? 0,
         languages: staticDoc?.languages || DEFAULT_LANGUAGES,
         availability: staticDoc?.availability || DEFAULT_AVAILABILITY,
@@ -102,7 +106,7 @@ export async function fetchDoctors(): Promise<PublicDoctor[]> {
         image: d.image_url || undefined,
         bio:
           staticDoc?.bio ||
-          `${d.name || 'Our physician'} is a specialist in ${d.specialization || 'Ayurvedic medicine'} with ${d.experience_years ?? 0} years of experience.`,
+          `${d.name || 'Our physician'} (${d.qualification || 'Ayurveda Specialist'}) is a ${d.designation || 'Consultant'} specializing in ${d.specialization || 'Ayurvedic medicine'} with ${d.experience_years ?? 0} years of clinical experience.`,
       }
     })
   } catch {

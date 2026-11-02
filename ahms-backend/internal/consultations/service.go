@@ -110,6 +110,12 @@ func (s *service) Create(encounterID uuid.UUID, req CreateConsultationRequest, d
 		TreatmentPlan:   req.TreatmentPlan,
 		DietPathya:      req.DietPathya,
 		DietApathya:     req.DietApathya,
+		FamilyHistory:   req.FamilyHistory,
+		PersonalHistory: req.PersonalHistory,
+		Vitals:          req.Vitals,
+		Investigations:  req.Investigations,
+		Procedures:      req.Procedures,
+		GPE:             req.GPE,
 		FollowUpDate:    followUp,
 	}
 	applyAyurvedaSync(c, scalarInput(req), req.AyurvedaFields)
@@ -155,6 +161,12 @@ func (s *service) Update(id uuid.UUID, req UpdateConsultationRequest, scope *mod
 	c.TreatmentPlan = req.TreatmentPlan
 	c.DietPathya = req.DietPathya
 	c.DietApathya = req.DietApathya
+	c.FamilyHistory = req.FamilyHistory
+	c.PersonalHistory = req.PersonalHistory
+	c.Vitals = req.Vitals
+	c.Investigations = req.Investigations
+	c.Procedures = req.Procedures
+	c.GPE = req.GPE
 	applyAyurvedaSync(c, scalarInputUpdate(req), req.AyurvedaFields)
 	c.FollowUpDate = followUp
 

@@ -3,17 +3,34 @@ package pharmacy
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/ahms/backend/internal/models"
 	"github.com/google/uuid"
 )
 
 type fakeRepo struct {
-	medicine      *models.Medicine
-	prescription  *models.Prescription
-	dispensed     []dispenseUpdate
-	insufficient  bool
-	notFound      bool
+	medicine          *models.Medicine
+	prescription      *models.Prescription
+	purchase          *models.PurchaseInvoice
+	supplier          *models.Supplier
+	dispenseLines     []dispenseLine
+	dispenseOpts      dispenseOptions
+	insufficient      bool
+	notFound          bool
+	expiredBatches    []models.MedicineBatch
+	nearExpiryBatches []models.MedicineBatch
+	adjustBatch       *models.MedicineBatch
+	adjustErr         error
+	lastAdjustQty     float64
+	lastAdjustKind    string
+	lastAdjustReason  string
+	returned          *models.Dispensing
+	returnErr         error
+	returnDuplicate   bool
+	lastReturnReason  string
+	purchaseReturnErr error
+	lastPurchaseRet   PurchaseReturnRequest
 }
 
 func (f *fakeRepo) CreateMedicine(m *models.Medicine) error {
@@ -53,13 +70,28 @@ func (f *fakeRepo) FindPrescriptionWithItems(id uuid.UUID, scope *models.DataSco
 	return f.prescription, nil
 }
 
-func (f *fakeRepo) DispenseItems(rx *models.Prescription, updates []dispenseUpdate, userID uuid.UUID) error {
+func (f *fakeRepo) CreateDispensing(rx *models.Prescription, lines []dispenseLine, opts dispenseOptions, userID uuid.UUID) (*models.Dispensing, bool, error) {
 	if f.insufficient {
-		return ErrInsufficientStock
+		return nil, false, ErrInsufficientStock
 	}
-	f.dispensed = updates
+	f.dispenseLines = lines
+	f.dispenseOpts = opts
 	rx.Status = models.PrescriptionDispensed
-	return nil
+	disp := &models.Dispensing{
+		BaseModel:      models.BaseModel{ID: uuid.New()},
+		PrescriptionID: rx.ID,
+		Status:         models.DispensingCompleted,
+		Prescription:   *rx,
+	}
+	for _, ln := range lines {
+		disp.Items = append(disp.Items, models.DispensingItem{
+			BaseModel:          models.BaseModel{ID: uuid.New()},
+			PrescriptionItemID: ln.PrescriptionItemID,
+			MedicineID:         ln.MedicineID,
+			DispensedQty:       ln.Qty,
+		})
+	}
+	return disp, false, nil
 }
 
 func (f *fakeRepo) FindDoctorOrStaffRoleName(userID uuid.UUID) (string, error) { return "", nil }
@@ -71,6 +103,124 @@ func (f *fakeRepo) ReturnStock(m *models.Medicine, qty float64, batchNumber stri
 
 func (f *fakeRepo) ListTransactions(medicineID uuid.UUID) ([]models.InventoryTransaction, error) {
 	return nil, nil
+}
+
+// ---- Phase 2 stubs ----
+
+func (f *fakeRepo) CreateSupplier(s *models.Supplier) error {
+	s.ID = uuid.New()
+	f.supplier = s
+	return nil
+}
+func (f *fakeRepo) ListSuppliers(search string) ([]models.Supplier, error) { return nil, nil }
+func (f *fakeRepo) FindSupplierByID(id uuid.UUID) (*models.Supplier, error) {
+	if f.supplier == nil {
+		return nil, ErrSupplierNotFound
+	}
+	return f.supplier, nil
+}
+func (f *fakeRepo) UpdateSupplier(s *models.Supplier) error { f.supplier = s; return nil }
+
+func (f *fakeRepo) ListMedicineBatches(medicineID uuid.UUID) ([]models.MedicineBatch, error) {
+	return nil, nil
+}
+
+func (f *fakeRepo) FindLowStockMedicines() ([]models.Medicine, error) {
+	if f.medicine != nil {
+		return []models.Medicine{*f.medicine}, nil
+	}
+	return nil, nil
+}
+
+func (f *fakeRepo) FindExpiringBatches(now time.Time) ([]models.MedicineBatch, []models.MedicineBatch, error) {
+	return f.expiredBatches, f.nearExpiryBatches, nil
+}
+
+func (f *fakeRepo) AdjustBatch(batchID uuid.UUID, qty float64, reason, kind string, userID uuid.UUID) (*models.MedicineBatch, error) {
+	f.lastAdjustQty = qty
+	f.lastAdjustKind = kind
+	f.lastAdjustReason = reason
+	if f.adjustErr != nil {
+		return nil, f.adjustErr
+	}
+	if f.adjustBatch == nil {
+		return nil, ErrBatchNotFound
+	}
+	return f.adjustBatch, nil
+}
+
+func (f *fakeRepo) ReturnDispensing(dispensingID uuid.UUID, reason string, userID uuid.UUID) (*models.Dispensing, bool, error) {
+	f.lastReturnReason = reason
+	if f.returnErr != nil {
+		return nil, false, f.returnErr
+	}
+	if f.returned != nil {
+		return f.returned, f.returnDuplicate, nil
+	}
+	return &models.Dispensing{BaseModel: models.BaseModel{ID: dispensingID}, Status: models.DispensingReversed}, false, nil
+}
+
+func (f *fakeRepo) ReturnPurchaseLine(invoiceID uuid.UUID, req PurchaseReturnRequest, userID uuid.UUID) (*models.PurchaseInvoice, error) {
+	f.lastPurchaseRet = req
+	if f.purchaseReturnErr != nil {
+		return nil, f.purchaseReturnErr
+	}
+	if f.purchase != nil {
+		return f.purchase, nil
+	}
+	return &models.PurchaseInvoice{BaseModel: models.BaseModel{ID: invoiceID}}, nil
+}
+
+func (f *fakeRepo) FindMedicineByUniqueName(name string) (*models.Medicine, error) {
+	if f.medicine != nil && f.medicine.Name == name {
+		return f.medicine, nil
+	}
+	return nil, ErrNotFound
+}
+
+func (f *fakeRepo) ReceiveStock(medicineID uuid.UUID, qty float64, batchNumber string, expiry *time.Time, unitCost float64, reference string, userID uuid.UUID) error {
+	if f.medicine != nil {
+		f.medicine.StockQty += qty
+	}
+	return nil
+}
+
+func (f *fakeRepo) CreatePurchase(inv *models.PurchaseInvoice, items []models.PurchaseInvoiceItem) error {
+	inv.ID = uuid.New()
+	inv.Status = models.PurchaseDraft
+	inv.Items = items
+	f.purchase = inv
+	return nil
+}
+
+func (f *fakeRepo) UpdatePurchase(id uuid.UUID, inv *models.PurchaseInvoice, items []models.PurchaseInvoiceItem) error {
+	inv.ID = id
+	inv.Status = models.PurchaseDraft
+	inv.Items = items
+	f.purchase = inv
+	return nil
+}
+
+func (f *fakeRepo) FindPurchaseWithItems(id uuid.UUID) (*models.PurchaseInvoice, error) {
+	if f.purchase == nil {
+		return nil, ErrPurchaseNotFound
+	}
+	return f.purchase, nil
+}
+
+func (f *fakeRepo) ListPurchases(status, supplierID string) ([]models.PurchaseInvoice, error) {
+	return nil, nil
+}
+
+func (f *fakeRepo) FinalizePurchase(id uuid.UUID, userID uuid.UUID) (*models.PurchaseInvoice, error) {
+	if f.purchase == nil {
+		return nil, ErrPurchaseNotFound
+	}
+	if f.purchase.Status != models.PurchaseDraft {
+		return nil, ErrPurchaseNotDraft
+	}
+	f.purchase.Status = models.PurchaseFinalized
+	return f.purchase, nil
 }
 
 func newTestService(f *fakeRepo) Service {
@@ -127,7 +277,7 @@ func TestDispenseHappyPath(t *testing.T) {
 	svc := newTestService(repo)
 
 	medID := uuid.New()
-	_, err := svc.Dispense(rx.ID, DispenseRequest{
+	disp, duplicate, err := svc.Dispense(rx.ID, DispenseRequest{
 		Items: []DispenseItem{
 			{PrescriptionItemID: item.ID.String(), Quantity: 30, MedicineID: medID.String()},
 		},
@@ -136,8 +286,17 @@ func TestDispenseHappyPath(t *testing.T) {
 	if err != nil {
 		t.Fatalf("dispense should succeed, got %v", err)
 	}
-	if len(repo.dispensed) != 1 || repo.dispensed[0].MedicineID == nil || *repo.dispensed[0].MedicineID != medID {
-		t.Fatal("dispense update should carry the linked medicine id")
+	if duplicate {
+		t.Fatal("first dispense should not be a duplicate")
+	}
+	if disp.Status != models.DispensingCompleted {
+		t.Fatalf("expected COMPLETED dispensing, got %s", disp.Status)
+	}
+	if len(repo.dispenseLines) != 1 || repo.dispenseLines[0].MedicineID != medID {
+		t.Fatal("dispense line should carry the linked medicine id")
+	}
+	if repo.dispenseLines[0].Qty != 30 {
+		t.Fatalf("expected qty 30, got %v", repo.dispenseLines[0].Qty)
 	}
 }
 
@@ -151,7 +310,7 @@ func TestDispenseRejectsInsufficientStock(t *testing.T) {
 	repo := &fakeRepo{prescription: rx, insufficient: true}
 	svc := newTestService(repo)
 
-	_, err := svc.Dispense(rx.ID, DispenseRequest{
+	_, _, err := svc.Dispense(rx.ID, DispenseRequest{
 		Items: []DispenseItem{
 			{PrescriptionItemID: item.ID.String(), Quantity: 12, MedicineID: uuid.NewString()},
 		},
@@ -171,7 +330,7 @@ func TestDispenseRejectsInvalidItemID(t *testing.T) {
 	repo := &fakeRepo{prescription: rx}
 	svc := newTestService(repo)
 
-	_, err := svc.Dispense(rx.ID, DispenseRequest{
+	_, _, err := svc.Dispense(rx.ID, DispenseRequest{
 		Items: []DispenseItem{{PrescriptionItemID: "not-a-uuid", Quantity: 10}},
 	}, uuid.New(), nil)
 
@@ -184,11 +343,206 @@ func TestDispenseRejectsMissingPrescription(t *testing.T) {
 	repo := &fakeRepo{}
 	svc := newTestService(repo)
 
-	_, err := svc.Dispense(uuid.New(), DispenseRequest{
+	_, _, err := svc.Dispense(uuid.New(), DispenseRequest{
 		Items: []DispenseItem{{PrescriptionItemID: uuid.NewString(), Quantity: 1}},
 	}, uuid.New(), nil)
 
 	if !errors.Is(err, ErrNotFound) {
 		t.Fatalf("expected ErrNotFound, got %v", err)
+	}
+}
+
+func TestCreatePurchaseConvertsStripsToTablets(t *testing.T) {
+	medID := uuid.New()
+	repo := &fakeRepo{medicine: &models.Medicine{
+		BaseModel: models.BaseModel{ID: medID},
+		Name:      "Paracetamol 500 mg",
+		PackSize:  10, // 10 tablets per strip
+	}}
+	svc := newTestService(repo)
+
+	// 10 strips @ ₹20/strip => must become 100 tablets, cost ₹2/tablet, ₹200 total.
+	req := CreatePurchaseRequest{
+		SupplierID:    uuid.NewString(),
+		InvoiceNumber: "INV-1",
+		InvoiceDate:   "2026-11-01",
+		Items: []PurchaseItemRequest{{
+			MedicineID:          medID.String(),
+			BatchNumber:         "BATCH-A",
+			PurchaseQty:         10,
+			PurchaseRatePerUnit: 20,
+		}},
+	}
+	inv, err := svc.CreatePurchase(req, uuid.New())
+	if err != nil {
+		t.Fatalf("create purchase should succeed, got %v", err)
+	}
+	if len(inv.Items) != 1 {
+		t.Fatalf("expected 1 item, got %d", len(inv.Items))
+	}
+	it := inv.Items[0]
+	if it.BaseUnits != 100 {
+		t.Fatalf("expected 100 base units (tablets), got %v", it.BaseUnits)
+	}
+	if it.ReceivedBaseUnits != 100 {
+		t.Fatalf("expected 100 received base units, got %v", it.ReceivedBaseUnits)
+	}
+	if it.UnitCost != 2 {
+		t.Fatalf("expected unit cost ₹2/tablet, got %v", it.UnitCost)
+	}
+	if inv.TotalAmount != 200 {
+		t.Fatalf("expected total ₹200, got %v", inv.TotalAmount)
+	}
+	if inv.Status != models.PurchaseDraft {
+		t.Fatalf("draft purchases must be DRAFT, got %s", inv.Status)
+	}
+	// Draft must not touch stock.
+	if repo.medicine.StockQty != 0 {
+		t.Fatalf("draft must not change stock, got %v", repo.medicine.StockQty)
+	}
+}
+
+func TestFinalizePurchaseIsIdempotentInDraftState(t *testing.T) {
+	medID := uuid.New()
+	repo := &fakeRepo{medicine: &models.Medicine{BaseModel: models.BaseModel{ID: medID}, PackSize: 10}}
+	svc := newTestService(repo)
+	inv, err := svc.CreatePurchase(CreatePurchaseRequest{
+		SupplierID:    uuid.NewString(),
+		InvoiceNumber: "INV-2",
+		Items:         []PurchaseItemRequest{{MedicineID: medID.String(), BatchNumber: "B1", PurchaseQty: 5, PurchaseRatePerUnit: 10}},
+	}, uuid.New())
+	if err != nil {
+		t.Fatalf("create failed: %v", err)
+	}
+	if _, err := svc.FinalizePurchase(inv.ID, uuid.New()); err != nil {
+		t.Fatalf("first finalize should succeed, got %v", err)
+	}
+	if _, err := svc.FinalizePurchase(inv.ID, uuid.New()); !errors.Is(err, ErrPurchaseNotDraft) {
+		t.Fatalf("re-finalize should be a no-op (ErrPurchaseNotDraft), got %v", err)
+	}
+}
+
+func TestGetStockAlertsClassifiesStockAndExpiry(t *testing.T) {
+	now := time.Now()
+	exp := now.AddDate(0, 0, -5)
+	soon := now.AddDate(0, 0, 30)
+	medID := uuid.New()
+	batchID := uuid.New()
+	repo := &fakeRepo{
+		medicine:          &models.Medicine{BaseModel: models.BaseModel{ID: medID}, Name: "Triphala", StockQty: 0, LowStockThreshold: 10},
+		expiredBatches:    []models.MedicineBatch{{BaseModel: models.BaseModel{ID: uuid.New()}, MedicineID: medID, Medicine: models.Medicine{BaseModel: models.BaseModel{ID: medID}, Name: "Triphala"}, BatchNumber: "E1", ExpiryDate: &exp, RemainingQty: 5}},
+		nearExpiryBatches: []models.MedicineBatch{{BaseModel: models.BaseModel{ID: batchID}, MedicineID: medID, Medicine: models.Medicine{BaseModel: models.BaseModel{ID: medID}, Name: "Triphala"}, BatchNumber: "N1", ExpiryDate: &soon, RemainingQty: 8}},
+	}
+	svc := newTestService(repo)
+
+	alerts, err := svc.GetStockAlerts()
+	if err != nil {
+		t.Fatalf("alerts should succeed, got %v", err)
+	}
+	if len(alerts.OutOfStock) != 1 || !alerts.OutOfStock[0].OutOfStock {
+		t.Fatalf("expected 1 out-of-stock alert, got %+v", alerts.OutOfStock)
+	}
+	if len(alerts.LowStock) != 0 {
+		t.Fatalf("zero-stock should not also be low-stock, got %+v", alerts.LowStock)
+	}
+	if len(alerts.Expired) != 1 || !alerts.Expired[0].AlreadyExpired {
+		t.Fatalf("expected 1 expired alert, got %+v", alerts.Expired)
+	}
+	if len(alerts.NearExpiry) != 1 || alerts.NearExpiry[0].AlreadyExpired {
+		t.Fatalf("expected 1 near-expiry alert not flagged expired, got %+v", alerts.NearExpiry)
+	}
+}
+
+func TestAdjustBatchNormalizesKindAndGuardsZero(t *testing.T) {
+	batchID := uuid.New()
+	updated := &models.MedicineBatch{BaseModel: models.BaseModel{ID: batchID}, RemainingQty: 2}
+	repo := &fakeRepo{adjustBatch: updated}
+	svc := newTestService(repo)
+
+	// Zero quantity is rejected before touching the repository.
+	if _, err := svc.AdjustBatch(batchID, BatchAdjustRequest{Quantity: 0, Reason: "recount"}, uuid.New()); err == nil {
+		t.Fatal("zero quantity adjustment should be rejected")
+	}
+
+	// EXPIRED is booked as a WRITE_OFF in the ledger.
+	if _, err := svc.AdjustBatch(batchID, BatchAdjustRequest{Quantity: -3, Reason: "expired stock", Kind: "EXPIRED"}, uuid.New()); err != nil {
+		t.Fatalf("expired write-off should succeed, got %v", err)
+	}
+	if repo.lastAdjustKind != models.InventoryWriteOff {
+		t.Fatalf("EXPIRED should normalize to WRITE_OFF, got %s", repo.lastAdjustKind)
+	}
+	if repo.lastAdjustQty != -3 || repo.lastAdjustReason != "expired stock" {
+		t.Fatalf("qty/reason not passed through: qty=%v reason=%q", repo.lastAdjustQty, repo.lastAdjustReason)
+	}
+
+	// A blank kind defaults to ADJUSTMENT.
+	if _, err := svc.AdjustBatch(batchID, BatchAdjustRequest{Quantity: 1, Reason: "recount found extra"}, uuid.New()); err != nil {
+		t.Fatalf("recount should succeed, got %v", err)
+	}
+	if repo.lastAdjustKind != models.InventoryAdjustment {
+		t.Fatalf("blank kind should default to ADJUSTMENT, got %s", repo.lastAdjustKind)
+	}
+
+	// Not-found bubbles up from the repository.
+	repo2 := &fakeRepo{adjustBatch: nil}
+	if _, err := newTestService(repo2).AdjustBatch(batchID, BatchAdjustRequest{Quantity: -1, Reason: "damage"}, uuid.New()); !errors.Is(err, ErrBatchNotFound) {
+		t.Fatalf("missing batch should return ErrBatchNotFound, got %v", err)
+	}
+}
+
+func TestReturnDispensingDelegatesAndPassesReason(t *testing.T) {
+	id := uuid.New()
+	repo := &fakeRepo{}
+	svc := newTestService(repo)
+
+	d, duplicate, err := svc.ReturnDispensing(id, ReturnDispensingRequest{Reason: "patient returned unopened strips"}, uuid.New())
+	if err != nil {
+		t.Fatalf("return should succeed, got %v", err)
+	}
+	if duplicate {
+		t.Fatal("fresh return should not be a duplicate")
+	}
+	if repo.lastReturnReason != "patient returned unopened strips" {
+		t.Fatalf("reason not passed through, got %q", repo.lastReturnReason)
+	}
+	if d.Status != models.DispensingReversed {
+		t.Fatalf("returned dispensing should be REVERSED, got %s", d.Status)
+	}
+
+	// An already-reversed dispensing replays as a no-op duplicate.
+	repo2 := &fakeRepo{returned: &models.Dispensing{BaseModel: models.BaseModel{ID: id}, Status: models.DispensingReversed}, returnDuplicate: true}
+	_, dup2, err := newTestService(repo2).ReturnDispensing(id, ReturnDispensingRequest{Reason: "retry"}, uuid.New())
+	if err != nil || !dup2 {
+		t.Fatalf("replay should be a duplicate no-op, dup=%v err=%v", dup2, err)
+	}
+
+	// Not-found bubbles up.
+	repo3 := &fakeRepo{returnErr: ErrDispensingNotFound}
+	if _, _, err := newTestService(repo3).ReturnDispensing(id, ReturnDispensingRequest{Reason: "x"}, uuid.New()); !errors.Is(err, ErrDispensingNotFound) {
+		t.Fatalf("missing dispensing should return ErrDispensingNotFound, got %v", err)
+	}
+}
+
+func TestReturnPurchaseLineDelegatesAndSurfacesStatus(t *testing.T) {
+	invID := uuid.New()
+	itemID := uuid.New()
+	req := PurchaseReturnRequest{ItemID: itemID, Quantity: 20, Reason: "damaged on arrival"}
+
+	repo := &fakeRepo{purchase: &models.PurchaseInvoice{BaseModel: models.BaseModel{ID: invID}, Status: models.PurchaseFinalized}}
+	inv, err := newTestService(repo).ReturnPurchaseLine(invID, req, uuid.New())
+	if err != nil {
+		t.Fatalf("return should succeed, got %v", err)
+	}
+	if inv.ID != invID {
+		t.Fatalf("expected invoice %v, got %v", invID, inv.ID)
+	}
+	if repo.lastPurchaseRet.ItemID != itemID || repo.lastPurchaseRet.Quantity != 20 {
+		t.Fatalf("request not passed through: %+v", repo.lastPurchaseRet)
+	}
+
+	// A draft invoice cannot be returned against.
+	repo2 := &fakeRepo{purchaseReturnErr: ErrPurchaseNotFinalized}
+	if _, err := newTestService(repo2).ReturnPurchaseLine(invID, req, uuid.New()); !errors.Is(err, ErrPurchaseNotFinalized) {
+		t.Fatalf("draft return should surface ErrPurchaseNotFinalized, got %v", err)
 	}
 }

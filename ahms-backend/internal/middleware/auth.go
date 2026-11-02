@@ -58,6 +58,18 @@ func (m *AuthMiddleware) RequireAuth() gin.HandlerFunc {
 			return
 		}
 
+		// Accounts provisioned with a shared admin-issued password may only
+		// reach the password change flow until they set their own password.
+		if claims.MustChangePassword {
+			switch c.FullPath() {
+			case "/api/v1/auth/change-password", "/api/v1/auth/me", "/api/v1/auth/logout":
+			default:
+				utils.Fail(c, http.StatusForbidden, "password change required before continuing")
+				c.Abort()
+				return
+			}
+		}
+
 		c.Set("user_id", claims.UserID.String())
 		c.Set("email", claims.Email)
 		c.Set("role_name", claims.RoleName)

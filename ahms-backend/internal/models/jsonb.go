@@ -12,6 +12,46 @@ import (
 // the schema stays flexible without migrations for every new field.
 type JSONB map[string]interface{}
 
+// JSONList is a string slice that marshals to a PostgreSQL jsonb array. It
+// backs clinical list fields (investigations, procedures) whose API shape is
+// a JSON array rather than an object.
+type JSONList []string
+
+// Value implements driver.Valuer so GORM stores the slice as a jsonb array.
+func (j JSONList) Value() (driver.Value, error) {
+	if j == nil {
+		return nil, nil
+	}
+	b, err := json.Marshal(j)
+	if err != nil {
+		return nil, err
+	}
+	return string(b), nil
+}
+
+// Scan implements sql.Scanner so GORM can read a jsonb array into the slice.
+func (j *JSONList) Scan(value interface{}) error {
+	if value == nil {
+		*j = nil
+		return nil
+	}
+	var data []byte
+	switch v := value.(type) {
+	case []byte:
+		data = v
+	case string:
+		data = []byte(v)
+	default:
+		return errors.New("jsonlist: unsupported scan type")
+	}
+	var items []string
+	if err := json.Unmarshal(data, &items); err != nil {
+		return fmt.Errorf("jsonlist: failed to unmarshal value: %w", err)
+	}
+	*j = items
+	return nil
+}
+
 // Value implements driver.Valuer so GORM stores the map as jsonb.
 func (j JSONB) Value() (driver.Value, error) {
 	if j == nil {

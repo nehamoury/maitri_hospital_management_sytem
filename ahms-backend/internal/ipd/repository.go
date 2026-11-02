@@ -17,6 +17,10 @@ var ErrNotFound = errors.New("record not found")
 // ErrInvalidState is returned for illegal bed/admission transitions.
 var ErrInvalidState = errors.New("invalid state transition")
 
+// ErrInvalidInput is returned when a payload value cannot be interpreted,
+// e.g. a malformed clinical observation timestamp.
+var ErrInvalidInput = errors.New("invalid input")
+
 // AdmissionFilter narrows the admission listing.
 type AdmissionFilter struct {
 	Status     string
@@ -232,15 +236,16 @@ func (r *repository) FindAdmissionByID(id uuid.UUID, scope *models.DataScope) (*
 	var a models.Admission
 	query := r.db.Preload("Patient").
 		Preload("Department").
-		Preload("Doctor.User").
+		Preload("Doctor", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
+		Preload("Doctor.User", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
 		Preload("Bed.Ward").
-		Preload("AdmittedBy").
-		Preload("DischargedBy").
-		Preload("ProgressNotes.RecordedBy").
-		Preload("Orders.OrderedBy").
-		Preload("DietOrders.OrderedBy").
+		Preload("AdmittedBy", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
+		Preload("DischargedBy", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
+		Preload("ProgressNotes.RecordedBy", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
+		Preload("Orders.OrderedBy", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
+		Preload("DietOrders.OrderedBy", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
 		Preload("BedHistory.Bed.Ward").
-		Preload("BedHistory.ChangedBy").
+		Preload("BedHistory.ChangedBy", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
 		Preload("Discharge").
 		Where("id = ?", id)
 	if scope != nil && scope.DoctorID != nil {
@@ -256,7 +261,8 @@ func (r *repository) ListAdmissions(f AdmissionFilter, scope *models.DataScope) 
 	q := r.db.Model(&models.Admission{}).
 		Preload("Patient").
 		Preload("Department").
-		Preload("Doctor.User").
+		Preload("Doctor", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
+		Preload("Doctor.User", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
 		Preload("Bed.Ward").
 		Preload("Discharge").
 		Order("created_at DESC").

@@ -80,11 +80,12 @@ func (r *repository) FindPlanByID(id uuid.UUID) (*models.TreatmentPlan, error) {
 	var p models.TreatmentPlan
 	err := r.db.Preload("Patient").
 		Preload("ProcedureType").
-		Preload("Doctor.User").
-		Preload("AssignedTherapistUser").
-		Preload("ApprovedByUser").
-		Preload("CompletedByUser").
-		Preload("Sessions.TherapistUser").
+		Preload("Doctor", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
+		Preload("Doctor.User", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
+		Preload("AssignedTherapistUser", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
+		Preload("ApprovedByUser", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
+		Preload("CompletedByUser", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
+		Preload("Sessions.TherapistUser", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
 		First(&p, "id = ?", id).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, ErrNotFound

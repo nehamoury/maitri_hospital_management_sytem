@@ -165,7 +165,7 @@ func (r *repository) CreateWithUHID(patient *models.Patient) error {
 		}
 
 		nextNumber := counter.LastNumber + 1
-		patient.UHID = fmt.Sprintf("MCAH-%d-%06d", year, nextNumber)
+		patient.UHID = fmt.Sprintf("%d%06d", year, nextNumber)
 
 		if err := tx.Create(patient).Error; err != nil {
 			return err

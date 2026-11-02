@@ -65,22 +65,24 @@ const (
 
 // Discharge types.
 const (
-	DischargeTypeCured    = "CURED"
-	DischargeTypeImproved = "IMPROVED"
-	DischargeTypeReferred = "REFERRED"
-	DischargeTypeLAMA     = "LAMA"
-	DischargeTypeAbscond  = "ABSCOND"
-	DischargeTypeExpired  = "EXPIRED"
+	DischargeTypeCured      = "CURED"
+	DischargeTypeImproved   = "IMPROVED"
+	DischargeTypeReferred   = "REFERRED"
+	DischargeTypeDischarged = "DISCHARGED"
+	DischargeTypeLAMA       = "LAMA"
+	DischargeTypeAbscond    = "ABSCOND"
+	DischargeTypeExpired    = "EXPIRED"
 )
 
 // ValidDischargeTypes is the allow-list for discharge summaries.
 var ValidDischargeTypes = map[string]bool{
-	DischargeTypeCured:    true,
-	DischargeTypeImproved: true,
-	DischargeTypeReferred: true,
-	DischargeTypeLAMA:     true,
-	DischargeTypeAbscond:  true,
-	DischargeTypeExpired:  true,
+	DischargeTypeCured:      true,
+	DischargeTypeImproved:   true,
+	DischargeTypeReferred:   true,
+	DischargeTypeDischarged: true,
+	DischargeTypeLAMA:       true,
+	DischargeTypeAbscond:    true,
+	DischargeTypeExpired:    true,
 }
 
 // Progress note types — admission assessment, doctor rounds, nurse notes,
@@ -244,6 +246,16 @@ type ProgressNote struct {
 	NoteType string `gorm:"type:varchar(30);not null;default:'PROGRESS'" json:"note_type"`
 	Notes    string `gorm:"type:text" json:"notes"`
 	Shift    string `gorm:"type:varchar(10)" json:"shift"`
+
+	// Treatment and Advice complete the hospital's Indoor Progress Slip
+	// columns (Date | Progress | Treatment | Advice). Notes carries Progress.
+	Treatment string `gorm:"type:text" json:"treatment"`
+	Advice    string `gorm:"type:text" json:"advice"`
+
+	// RecordedAt is the clinical observation/round time. It is distinct from
+	// CreatedAt (the row insert time) so a nurse can back-date an entry
+	// without losing the audit trail of when it was written.
+	RecordedAt *time.Time `gorm:"index" json:"recorded_at,omitempty"`
 	// Vitals holds typed observation values (bp, pulse, temp, rr, spo2,
 	// weight, blood_sugar) as a flexible JSONB object.
 	Vitals         JSONB `gorm:"type:jsonb" json:"vitals,omitempty"`
@@ -298,6 +310,7 @@ type DischargeSummary struct {
 	Admission   Admission `gorm:"foreignKey:AdmissionID" json:"admission,omitempty"`
 
 	DischargeType         string     `gorm:"type:varchar(20);not null" json:"discharge_type"`
+	DischargeTime         string     `gorm:"type:varchar(10)" json:"discharge_time"`
 	FinalDiagnosis        string     `gorm:"type:text" json:"final_diagnosis"`
 	TreatmentGiven        string     `gorm:"type:text" json:"treatment_given"`
 	ProceduresDone        string     `gorm:"type:text" json:"procedures_done"`

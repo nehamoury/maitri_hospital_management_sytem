@@ -207,6 +207,12 @@ func (h *Handler) Print(c *gin.Context) {
 	}
 }
 
+// RenderHTML builds the printable HTML slip for a prescription. It is exported
+// so the patient portal (and any other module) can reuse the same layout.
+func RenderHTML(p *models.Prescription) string {
+	return renderPrescriptionHTML(p)
+}
+
 // renderPrescriptionHTML builds the printable HTML slip for a prescription.
 func renderPrescriptionHTML(p *models.Prescription) string {
 	enc := p.Encounter

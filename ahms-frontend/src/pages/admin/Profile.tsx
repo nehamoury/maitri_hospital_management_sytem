@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, errorMessage } from '../../lib/api'
+import { api, saveAuth, errorMessage, type LoginResponse } from '../../lib/api'
 import { useAuth } from '../../lib/auth'
 import { Card, Field, Input, Button, Spinner, EmptyState } from '../../components/ui'
 import { User, Lock, Mail, Phone, ShieldCheck, CheckCircle2, AlertCircle } from 'lucide-react'
@@ -67,7 +67,14 @@ export default function Profile() {
     }
     setChanging(true)
     try {
-      await api.post('/auth/change-password', { old_password: oldPassword, new_password: newPassword })
+      const res = await api.post<{ data: LoginResponse }>('/auth/change-password', {
+        old_password: oldPassword,
+        new_password: newPassword,
+      })
+      // The backend returns a fresh token pair (password lock cleared) —
+      // persist it so the session continues without a re-login.
+      saveAuth(res.data.data)
+      updateUser({ must_change_password: false })
       setOldPassword('')
       setNewPassword('')
       setConfirmPassword('')

@@ -52,12 +52,15 @@ func (s *service) Create(req CreateUserRequest) (*models.User, error) {
 	}
 
 	user := &models.User{
-		FullName:     req.FullName,
-		Email:        req.Email,
-		Mobile:       req.Mobile,
-		PasswordHash: hash,
-		IsActive:     true,
-		RoleID:       roleID,
+		FullName:       req.FullName,
+		Email:          req.Email,
+		Mobile:         req.Mobile,
+		PasswordHash:   hash,
+		Designation:    req.Designation,
+		Qualification:  req.Qualification,
+		RegistrationNo: req.RegistrationNo,
+		IsActive:       true,
+		RoleID:         roleID,
 	}
 	if err := s.repo.Create(user); err != nil {
 		return nil, err
@@ -102,6 +105,9 @@ func (s *service) Update(id uuid.UUID, req UpdateUserRequest) (*models.User, err
 	user.Email = req.Email
 	user.Mobile = req.Mobile
 	user.RoleID = roleID
+	user.Designation = req.Designation
+	user.Qualification = req.Qualification
+	user.RegistrationNo = req.RegistrationNo
 	if req.IsActive != nil {
 		user.IsActive = *req.IsActive
 	}

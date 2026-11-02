@@ -26,6 +26,28 @@ type Consultation struct {
 	DietPathya      string `gorm:"type:text" json:"diet_pathya"`
 	DietApathya     string `gorm:"type:text" json:"diet_apathya"`
 
+	// FamilyHistory and PersonalHistory are the remaining history sections of
+	// the hospital's paper Case History form (History holds the present
+	// illness narrative).
+	FamilyHistory   string `gorm:"type:text" json:"family_history"`
+	PersonalHistory string `gorm:"type:text" json:"personal_history"`
+
+	// Structured vitals captured during the consultation (height, weight,
+	// bmi, temperature, pulse, bp_systolic, bp_diastolic, respiratory_rate,
+	// spo2, blood_sugar). The consultation screen has always sent these but
+	// they were previously dropped by the request DTO.
+	Vitals JSONB `gorm:"type:jsonb" json:"vitals,omitempty"`
+
+	// Investigations and Procedures hold the free-text lists the doctor
+	// selected/entered on the consultation form.
+	Investigations JSONList `gorm:"type:jsonb" json:"investigations,omitempty"`
+	Procedures     JSONList `gorm:"type:jsonb" json:"procedures,omitempty"`
+
+	// GPE is the General Physical Examination block of the Case History form:
+	// build, cyanosis, pallor, oedema, respiratory_rate, temperature,
+	// blood_pressure, pulse_rate, weight.
+	GPE JSONB `gorm:"type:jsonb" json:"gpe,omitempty"`
+
 	// AyurvedaFields holds configurable assessment keys such as prakriti,
 	// vikriti, dosha, agni, nadi, mala, mutra, jihva, nidra and the
 	// Ashtavidha/Dashavidha pariksha results.

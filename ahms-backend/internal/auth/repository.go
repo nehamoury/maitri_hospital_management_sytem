@@ -82,7 +82,11 @@ func (r *repository) UpdateProfile(id, fullName, email, mobile string) error {
 	}).Error
 }
 
-// SetPassword replaces the stored password hash for a user.
+// SetPassword replaces the stored password hash for a user and clears
+// the must-change-password lock in the same write.
 func (r *repository) SetPassword(id, hash string) error {
-	return r.db.Model(&models.User{}).Where("id = ?", id).Update("password_hash", hash).Error
+	return r.db.Model(&models.User{}).Where("id = ?", id).Updates(map[string]interface{}{
+		"password_hash":        hash,
+		"must_change_password": false,
+	}).Error
 }

@@ -17,6 +17,18 @@ var (
 	ErrDuplicateMeal     = errors.New("meal order already exists for this date")
 	ErrNoActiveDietPlan  = errors.New("no active diet plan for this admission")
 	ErrInvalidMealType   = errors.New("invalid meal type")
+
+	// Menu configuration errors.
+	ErrPlanNotActive   = errors.New("diet plan is not active")
+	ErrInvalidDay      = errors.New("day number is outside the diet plan validity")
+	ErrInvalidGroup    = errors.New("invalid or inactive food group")
+	ErrDuplicateGroup  = errors.New("a food group with this code already exists")
+	ErrDuplicateFood   = errors.New("a food item with this name already exists in the group")
+	ErrInvalidMenuItem = errors.New("a menu item needs either a food item or text")
+
+	// IPD-only scope errors.
+	ErrNotAdmitted     = errors.New("diet plans can only be prescribed for currently admitted IPD patients")
+	ErrPatientMismatch = errors.New("the selected patient does not match this admission")
 )
 
 type Service interface {
@@ -43,6 +55,17 @@ type Service interface {
 	ListDietTemplates(activeOnly bool) ([]DietTemplateResponse, error)
 	CreateDietTemplate(req CreateDietTemplateRequest, userID uuid.UUID) (*DietTemplateResponse, error)
 	UpdateDietTemplate(id uuid.UUID, req UpdateDietTemplateRequest, userID uuid.UUID) (*DietTemplateResponse, error)
+
+	// Food groups and food master items
+	ListFoodGroups(activeOnly bool) ([]DietFoodGroupResponse, error)
+	CreateFoodGroup(req DietFoodGroupRequest) (*DietFoodGroupResponse, error)
+	UpdateFoodGroup(id uuid.UUID, req DietFoodGroupRequest) (*DietFoodGroupResponse, error)
+	CreateFoodItem(req DietFoodItemRequest) (*DietFoodItemResponse, error)
+	UpdateFoodItem(id uuid.UUID, req DietFoodItemRequest) (*DietFoodItemResponse, error)
+
+	// Day-wise plan menu
+	GetDietPlanMenu(planID uuid.UUID, scope *models.DataScope) (*DietPlanMenuResponse, error)
+	SaveDietPlanMenu(planID uuid.UUID, req SaveDietPlanMenuRequest, scope *models.DataScope) (*DietPlanMenuResponse, error)
 }
 
 type service struct {
@@ -92,6 +115,18 @@ func (s *service) CreateDietPlan(req CreateDietPlanRequest, orderedByUserID uuid
 	if err != nil {
 		return nil, errors.New("invalid patient_id")
 	}
+
+	// Scope 1-A: diet is an IPD-only workflow. Validate at write time so a
+	// stale or crafted request cannot prescribe diet for a discharged patient
+	// or attach the plan to the wrong patient record.
+	adm, err := s.repo.GetAdmissionByID(admID)
+	if err != nil || adm.Status != models.AdmissionAdmitted {
+		return nil, ErrNotAdmitted
+	}
+	if adm.PatientID != patID {
+		return nil, ErrPatientMismatch
+	}
+
 	if scope != nil && scope.DoctorID != nil {
 		// Write-side ownership: a doctor may only prescribe diet for their own
 		// admissions.
@@ -291,20 +326,34 @@ func (s *service) GenerateDailyMeals(t time.Time) (int, error) {
 			continue
 		}
 
-		// Prepare 4 standard meals; carry the plan's kitchen-facing notes so
-		// the kitchen sheet shows meal-level instructions without an extra lookup.
-		mealTypes := []string{models.MealTypeBreakfast, models.MealTypeLunch, models.MealTypeDinner, models.MealTypeSnacks}
-		for _, mt := range mealTypes {
+		// Prepare only the meals that have a configured menu for this day.
+		// A day with no menu rows produces no meal orders at all, and an
+		// unconfigured optional SNACKS slot simply does not generate a meal.
+		dayNo := planDayNumber(plan.StartDate, dateTrunc)
+		menuRows, err := s.repo.GetDietPlanMenuForDay(plan.ID, dayNo)
+		if err != nil {
+			continue
+		}
+		menuByMeal := groupMenuByMeal(menuRows)
+		if len(menuByMeal) == 0 {
+			continue
+		}
+		for _, mt := range standardMealTypes {
+			rows := menuByMeal[mt]
+			if len(rows) == 0 {
+				continue
+			}
 			mealsList = append(mealsList, models.MealOrder{
-				DietPlanID:           plan.ID,
-				AdmissionID:          adm.ID,
-				PatientID:            adm.PatientID,
-				WardID:               activeAlloc.Bed.WardID,
-				BedID:                activeAlloc.BedID,
-				MealType:             mt,
-				ScheduledDate:        dateTrunc,
-				Status:               models.MealStatusPending,
-				SpecialInstructions:  plan.SpecialInstructions,
+				DietPlanID:          plan.ID,
+				AdmissionID:         adm.ID,
+				PatientID:           adm.PatientID,
+				WardID:              activeAlloc.Bed.WardID,
+				BedID:               activeAlloc.BedID,
+				MealType:            mt,
+				ScheduledDate:       dateTrunc,
+				Status:              models.MealStatusPending,
+				SpecialInstructions: plan.SpecialInstructions,
+				MenuText:            buildMenuText(rows),
 			})
 		}
 	}
@@ -345,19 +394,20 @@ func (s *service) GetKitchenSheet(f KitchenSheetFilter) ([]MealOrderResponse, er
 // When the service has no DB handle (unit tests), a bare response is built.
 func (s *service) toMealOrderResponse(o models.MealOrder) (*MealOrderResponse, error) {
 	resp := &MealOrderResponse{
-		ID:            o.ID,
-		DietPlanID:    o.DietPlanID,
-		AdmissionID:   o.AdmissionID,
-		PatientID:     o.PatientID,
-		MealType:      o.MealType,
-		ScheduledDate: o.ScheduledDate,
-		Status:        o.Status,
-		PreparedAt:    o.PreparedAt,
-		ReadyAt:       o.ReadyAt,
-		ServedAt:      o.ServedAt,
-		Remarks:       o.Remarks,
-		SpecialInstr:  o.SpecialInstructions,
-		CancelledAt:   o.CancelledAt,
+		ID:                 o.ID,
+		DietPlanID:         o.DietPlanID,
+		AdmissionID:        o.AdmissionID,
+		PatientID:          o.PatientID,
+		MealType:           o.MealType,
+		ScheduledDate:      o.ScheduledDate,
+		Status:             o.Status,
+		PreparedAt:         o.PreparedAt,
+		ReadyAt:            o.ReadyAt,
+		ServedAt:           o.ServedAt,
+		Remarks:            o.Remarks,
+		MenuText:           o.MenuText,
+		SpecialInstr:       o.SpecialInstructions,
+		CancelledAt:        o.CancelledAt,
 		CancellationReason: o.CancellationReason,
 	}
 	if s.db == nil {
@@ -451,16 +501,24 @@ func (s *service) CreateManualMeal(req CreateManualMealRequest, userID uuid.UUID
 		return nil, errors.New("admission is not currently allocated to a bed")
 	}
 
+	// Snapshot the configured menu for this meal type so editing the plan
+	// later cannot rewrite what the kitchen was asked to serve.
+	menuText := ""
+	if rows, err := s.repo.GetDietPlanMenuForDay(plan.ID, planDayNumber(plan.StartDate, date)); err == nil {
+		menuText = buildMenuText(filterMenuByMeal(rows, req.MealType))
+	}
+
 	meal := &models.MealOrder{
-		DietPlanID:           plan.ID,
-		AdmissionID:          adm.ID,
-		PatientID:            adm.PatientID,
-		WardID:               activeAlloc.Bed.WardID,
-		BedID:                activeAlloc.BedID,
-		MealType:             req.MealType,
-		ScheduledDate:        date,
-		Status:               models.MealStatusPending,
-		SpecialInstructions:  req.SpecialInstructions,
+		DietPlanID:          plan.ID,
+		AdmissionID:         adm.ID,
+		PatientID:           adm.PatientID,
+		WardID:              activeAlloc.Bed.WardID,
+		BedID:               activeAlloc.BedID,
+		MealType:            req.MealType,
+		ScheduledDate:       date,
+		Status:              models.MealStatusPending,
+		SpecialInstructions: req.SpecialInstructions,
+		MenuText:            menuText,
 	}
 	if meal.SpecialInstructions == "" {
 		meal.SpecialInstructions = plan.SpecialInstructions
@@ -684,4 +742,516 @@ func (s *service) UpdateMealStatus(mealID uuid.UUID, userID uuid.UUID, req Updat
 	}
 
 	return s.repo.UpdateMealOrder(meal)
+}
+
+// ─── Menu helpers ────────────────────────────────────────────────────────────
+
+// standardMealTypes is the display/generation order of meal slots. Breakfast,
+// lunch and dinner form the mandatory workflow; snacks is optional and only
+// appears when a menu or manual order exists for it.
+var standardMealTypes = []string{
+	models.MealTypeBreakfast,
+	models.MealTypeLunch,
+	models.MealTypeDinner,
+	models.MealTypeSnacks,
+}
+
+// planDayNumber converts a calendar date into the 1-based day index of a diet
+// plan. Both dates are normalised to UTC midnight so timezone offsets cannot
+// shift the day number.
+func planDayNumber(start, date time.Time) int {
+	s := time.Date(start.Year(), start.Month(), start.Day(), 0, 0, 0, 0, time.UTC)
+	d := time.Date(date.Year(), date.Month(), date.Day(), 0, 0, 0, 0, time.UTC)
+	return int(d.Sub(s).Hours()/24) + 1
+}
+
+func groupMenuByMeal(rows []models.DietPlanMenu) map[string][]models.DietPlanMenu {
+	out := make(map[string][]models.DietPlanMenu)
+	for _, r := range rows {
+		out[r.MealType] = append(out[r.MealType], r)
+	}
+	return out
+}
+
+func filterMenuByMeal(rows []models.DietPlanMenu, mealType string) []models.DietPlanMenu {
+	out := make([]models.DietPlanMenu, 0, len(rows))
+	for _, r := range rows {
+		if r.MealType == mealType {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// buildMenuText renders the kitchen-facing snapshot for one meal, e.g.
+// "A · Main Meal: Dal, Chawal\nB · Drinks: Dudh". Group order follows the
+// order rows were stored in.
+func buildMenuText(rows []models.DietPlanMenu) string {
+	if len(rows) == 0 {
+		return ""
+	}
+	type bucket struct {
+		code  string
+		name  string
+		items []string
+	}
+	var buckets []*bucket
+	index := make(map[uuid.UUID]int)
+	for _, r := range rows {
+		i, ok := index[r.GroupID]
+		if !ok {
+			i = len(buckets)
+			index[r.GroupID] = i
+			buckets = append(buckets, &bucket{code: r.GroupCode, name: r.GroupName})
+		}
+		if strings.TrimSpace(r.ItemName) != "" {
+			buckets[i].items = append(buckets[i].items, r.ItemName)
+		}
+	}
+
+	lines := make([]string, 0, len(buckets))
+	for _, b := range buckets {
+		if len(b.items) == 0 {
+			continue
+		}
+		label := strings.TrimSpace(b.code)
+		name := strings.TrimSpace(b.name)
+		if label != "" && name != "" {
+			label += " · " + name
+		} else if label == "" {
+			label = name
+		}
+		items := strings.Join(b.items, ", ")
+		if label == "" {
+			lines = append(lines, items)
+		} else {
+			lines = append(lines, label+": "+items)
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+func normalizeGroupCode(code string) string {
+	return strings.ToUpper(strings.TrimSpace(code))
+}
+
+func nextGroupCode(groups []models.DietFoodGroup) string {
+	used := make(map[string]bool, len(groups))
+	for _, g := range groups {
+		used[normalizeGroupCode(g.Code)] = true
+	}
+	for c := 'A'; c <= 'Z'; c++ {
+		code := string(c)
+		if !used[code] {
+			return code
+		}
+	}
+	return fmt.Sprintf("G%d", len(groups)+1)
+}
+
+// normalizeDefaultMeals validates the suggested meal types and returns them
+// in the standard meal order.
+func normalizeDefaultMeals(meals []string) (models.JSONList, error) {
+	seen := make(map[string]bool, len(meals))
+	for _, raw := range meals {
+		m := strings.ToUpper(strings.TrimSpace(raw))
+		if m == "" {
+			continue
+		}
+		if !models.ValidMealTypes[m] {
+			return nil, ErrInvalidMealType
+		}
+		seen[m] = true
+	}
+	out := models.JSONList{}
+	for _, mt := range standardMealTypes {
+		if seen[mt] {
+			out = append(out, mt)
+		}
+	}
+	return out, nil
+}
+
+// ─── Food groups & food master items ─────────────────────────────────────────
+
+func (s *service) ListFoodGroups(activeOnly bool) ([]DietFoodGroupResponse, error) {
+	groups, err := s.repo.ListFoodGroups(activeOnly)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]DietFoodGroupResponse, len(groups))
+	for i, g := range groups {
+		out[i] = dietFoodGroupToResponse(g)
+	}
+	return out, nil
+}
+
+func (s *service) CreateFoodGroup(req DietFoodGroupRequest) (*DietFoodGroupResponse, error) {
+	name := strings.TrimSpace(req.Name)
+	if name == "" {
+		return nil, errors.New("food group name is required")
+	}
+	groups, err := s.repo.ListFoodGroups(false)
+	if err != nil {
+		return nil, err
+	}
+	code := normalizeGroupCode(req.Code)
+	if code == "" {
+		code = nextGroupCode(groups)
+	}
+	for _, g := range groups {
+		if strings.EqualFold(g.Code, code) {
+			return nil, ErrDuplicateGroup
+		}
+	}
+
+	sortOrder := req.SortOrder
+	if sortOrder == 0 {
+		sortOrder = len(groups) + 1
+	}
+	isActive := true
+	if req.IsActive != nil {
+		isActive = *req.IsActive
+	}
+
+	group := &models.DietFoodGroup{
+		Code:        code,
+		Name:        name,
+		Description: strings.TrimSpace(req.Description),
+		SortOrder:   sortOrder,
+		IsActive:    isActive,
+	}
+	if err := s.repo.CreateFoodGroup(group); err != nil {
+		return nil, err
+	}
+	full, err := s.repo.GetFoodGroup(group.ID)
+	if err != nil {
+		return nil, err
+	}
+	resp := dietFoodGroupToResponse(*full)
+	return &resp, nil
+}
+
+func (s *service) UpdateFoodGroup(id uuid.UUID, req DietFoodGroupRequest) (*DietFoodGroupResponse, error) {
+	group, err := s.repo.GetFoodGroup(id)
+	if err != nil {
+		return nil, ErrNotFound
+	}
+	name := strings.TrimSpace(req.Name)
+	if name == "" {
+		return nil, errors.New("food group name is required")
+	}
+	code := normalizeGroupCode(req.Code)
+	if code != "" && !strings.EqualFold(code, group.Code) {
+		if existing, err := s.repo.GetFoodGroupByCode(code); err == nil && existing.ID != id {
+			return nil, ErrDuplicateGroup
+		}
+		group.Code = code
+	}
+	group.Name = name
+	group.Description = strings.TrimSpace(req.Description)
+	if req.SortOrder != 0 {
+		group.SortOrder = req.SortOrder
+	}
+	if req.IsActive != nil {
+		group.IsActive = *req.IsActive
+	}
+	if err := s.repo.UpdateFoodGroup(group); err != nil {
+		return nil, err
+	}
+	full, err := s.repo.GetFoodGroup(id)
+	if err != nil {
+		return nil, err
+	}
+	resp := dietFoodGroupToResponse(*full)
+	return &resp, nil
+}
+
+func (s *service) CreateFoodItem(req DietFoodItemRequest) (*DietFoodItemResponse, error) {
+	groupID, err := uuid.Parse(strings.TrimSpace(req.GroupID))
+	if err != nil {
+		return nil, errors.New("invalid group_id")
+	}
+	group, err := s.repo.GetFoodGroup(groupID)
+	if err != nil || !group.IsActive {
+		return nil, ErrInvalidGroup
+	}
+	name := strings.TrimSpace(req.Name)
+	if name == "" {
+		return nil, errors.New("food item name is required")
+	}
+	meals, err := normalizeDefaultMeals(req.DefaultMeals)
+	if err != nil {
+		return nil, err
+	}
+	exists, err := s.repo.FoodItemExists(groupID, name, uuid.Nil)
+	if err != nil {
+		return nil, err
+	}
+	if exists {
+		return nil, ErrDuplicateFood
+	}
+
+	sortOrder := req.SortOrder
+	if sortOrder == 0 {
+		sortOrder = len(group.Items) + 1
+	}
+	isActive := true
+	if req.IsActive != nil {
+		isActive = *req.IsActive
+	}
+
+	item := &models.DietFoodItem{
+		GroupID:      groupID,
+		Name:         name,
+		DefaultMeals: meals,
+		Portion:      strings.TrimSpace(req.Portion),
+		SortOrder:    sortOrder,
+		IsActive:     isActive,
+	}
+	if err := s.repo.CreateFoodItem(item); err != nil {
+		return nil, err
+	}
+	full, err := s.repo.GetFoodItem(item.ID)
+	if err != nil {
+		return nil, err
+	}
+	resp := dietFoodItemToResponse(*full)
+	return &resp, nil
+}
+
+func (s *service) UpdateFoodItem(id uuid.UUID, req DietFoodItemRequest) (*DietFoodItemResponse, error) {
+	item, err := s.repo.GetFoodItem(id)
+	if err != nil {
+		return nil, ErrNotFound
+	}
+	name := strings.TrimSpace(req.Name)
+	if name == "" {
+		return nil, errors.New("food item name is required")
+	}
+
+	groupID := item.GroupID
+	if req.GroupID != "" {
+		parsed, err := uuid.Parse(strings.TrimSpace(req.GroupID))
+		if err != nil {
+			return nil, errors.New("invalid group_id")
+		}
+		group, err := s.repo.GetFoodGroup(parsed)
+		if err != nil || !group.IsActive {
+			return nil, ErrInvalidGroup
+		}
+		groupID = parsed
+	}
+
+	exists, err := s.repo.FoodItemExists(groupID, name, id)
+	if err != nil {
+		return nil, err
+	}
+	if exists {
+		return nil, ErrDuplicateFood
+	}
+
+	item.GroupID = groupID
+	item.Name = name
+	if req.DefaultMeals != nil {
+		meals, err := normalizeDefaultMeals(req.DefaultMeals)
+		if err != nil {
+			return nil, err
+		}
+		item.DefaultMeals = meals
+	}
+	item.Portion = strings.TrimSpace(req.Portion)
+	if req.SortOrder != 0 {
+		item.SortOrder = req.SortOrder
+	}
+	if req.IsActive != nil {
+		item.IsActive = *req.IsActive
+	}
+	if err := s.repo.UpdateFoodItem(item); err != nil {
+		return nil, err
+	}
+	full, err := s.repo.GetFoodItem(id)
+	if err != nil {
+		return nil, err
+	}
+	resp := dietFoodItemToResponse(*full)
+	return &resp, nil
+}
+
+// ─── Day-wise plan menu ──────────────────────────────────────────────────────
+
+func (s *service) GetDietPlanMenu(planID uuid.UUID, scope *models.DataScope) (*DietPlanMenuResponse, error) {
+	plan, err := s.repo.GetDietPlan(planID, scope)
+	if err != nil {
+		return nil, ErrNotFound
+	}
+	rows, err := s.repo.ListDietPlanMenus(plan.ID)
+	if err != nil {
+		return nil, err
+	}
+	resp := buildDietPlanMenuResponse(*plan, rows)
+	return &resp, nil
+}
+
+func buildDietPlanMenuResponse(plan models.DietPlan, rows []models.DietPlanMenu) DietPlanMenuResponse {
+	maxDay := planDayNumber(plan.StartDate, plan.EndDate)
+	if maxDay < 1 {
+		maxDay = 1
+	}
+
+	days := make([]DietPlanMenuDayResponse, 0, maxDay)
+	for day := 1; day <= maxDay; day++ {
+		dayResp := DietPlanMenuDayResponse{
+			DayNo: day,
+			Date:  plan.StartDate.AddDate(0, 0, day-1).Format("2006-01-02"),
+			Meals: []DietPlanMenuMealResponse{},
+		}
+		for _, mealType := range standardMealTypes {
+			groupOrder := []uuid.UUID{}
+			byGroup := map[uuid.UUID]*DietPlanMenuGroupResponse{}
+			for _, r := range rows {
+				if r.DayNo != day || r.MealType != mealType {
+					continue
+				}
+				group, ok := byGroup[r.GroupID]
+				if !ok {
+					group = &DietPlanMenuGroupResponse{
+						GroupID:   r.GroupID,
+						GroupCode: r.GroupCode,
+						GroupName: r.GroupName,
+						Items:     []DietPlanMenuItemResponse{},
+					}
+					byGroup[r.GroupID] = group
+					groupOrder = append(groupOrder, r.GroupID)
+				}
+				group.Items = append(group.Items, DietPlanMenuItemResponse{
+					ID:         r.ID,
+					FoodItemID: r.FoodItemID,
+					Text:       r.ItemName,
+					SortOrder:  r.SortOrder,
+				})
+			}
+			if len(groupOrder) == 0 {
+				continue
+			}
+			meal := DietPlanMenuMealResponse{MealType: mealType, Groups: make([]DietPlanMenuGroupResponse, 0, len(groupOrder))}
+			for _, gid := range groupOrder {
+				meal.Groups = append(meal.Groups, *byGroup[gid])
+			}
+			dayResp.Meals = append(dayResp.Meals, meal)
+		}
+		days = append(days, dayResp)
+	}
+
+	return DietPlanMenuResponse{
+		DietPlanID: plan.ID,
+		StartDate:  plan.StartDate.Format("2006-01-02"),
+		EndDate:    plan.EndDate.Format("2006-01-02"),
+		Days:       days,
+	}
+}
+
+func (s *service) SaveDietPlanMenu(planID uuid.UUID, req SaveDietPlanMenuRequest, scope *models.DataScope) (*DietPlanMenuResponse, error) {
+	plan, err := s.repo.GetDietPlan(planID, scope)
+	if err != nil {
+		return nil, ErrNotFound
+	}
+	if !plan.IsActive {
+		return nil, ErrPlanNotActive
+	}
+	maxDay := planDayNumber(plan.StartDate, plan.EndDate)
+	if maxDay < 1 {
+		maxDay = 1
+	}
+
+	groups, err := s.repo.ListFoodGroups(false)
+	if err != nil {
+		return nil, err
+	}
+	groupByID := make(map[uuid.UUID]models.DietFoodGroup, len(groups))
+	for _, g := range groups {
+		groupByID[g.ID] = g
+	}
+
+	items, err := s.repo.ListFoodItems(nil, false)
+	if err != nil {
+		return nil, err
+	}
+	itemByID := make(map[uuid.UUID]models.DietFoodItem, len(items))
+	for _, item := range items {
+		itemByID[item.ID] = item
+	}
+
+	rows := make([]models.DietPlanMenu, 0)
+	cellSort := make(map[string]int)
+	cellSeen := make(map[string]bool)
+
+	for _, day := range req.Days {
+		if day.DayNo < 1 || day.DayNo > maxDay {
+			return nil, ErrInvalidDay
+		}
+		for _, meal := range day.Meals {
+			mealType := strings.ToUpper(strings.TrimSpace(meal.MealType))
+			if !models.ValidMealTypes[mealType] {
+				return nil, ErrInvalidMealType
+			}
+			for _, grp := range meal.Groups {
+				groupID, err := uuid.Parse(strings.TrimSpace(grp.GroupID))
+				if err != nil {
+					return nil, ErrInvalidGroup
+				}
+				group, ok := groupByID[groupID]
+				if !ok || !group.IsActive {
+					return nil, ErrInvalidGroup
+				}
+				for _, in := range grp.Items {
+					var itemID *uuid.UUID
+					name := strings.TrimSpace(in.Text)
+					if in.FoodItemID != nil && strings.TrimSpace(*in.FoodItemID) != "" {
+						id, err := uuid.Parse(strings.TrimSpace(*in.FoodItemID))
+						if err != nil {
+							return nil, ErrInvalidMenuItem
+						}
+						item, ok := itemByID[id]
+						if !ok || !item.IsActive {
+							return nil, ErrInvalidMenuItem
+						}
+						if item.GroupID != groupID {
+							return nil, fmt.Errorf("%w: %s does not belong to group %s", ErrInvalidMenuItem, item.Name, group.Code)
+						}
+						itemID = &item.ID
+						name = item.Name
+					}
+					if name == "" {
+						continue
+					}
+					cellKey := fmt.Sprintf("%d|%s|%s", day.DayNo, mealType, groupID.String())
+					itemKey := cellKey + "|" + strings.ToLower(name)
+					if cellSeen[itemKey] {
+						continue
+					}
+					cellSeen[itemKey] = true
+					cellSort[cellKey]++
+
+					rows = append(rows, models.DietPlanMenu{
+						DietPlanID: plan.ID,
+						DayNo:      day.DayNo,
+						MealType:   mealType,
+						GroupID:    group.ID,
+						GroupCode:  group.Code,
+						GroupName:  group.Name,
+						GroupSort:  group.SortOrder,
+						FoodItemID: itemID,
+						ItemName:   name,
+						SortOrder:  cellSort[cellKey],
+					})
+				}
+			}
+		}
+	}
+
+	if err := s.repo.ReplaceDietPlanMenus(plan.ID, rows); err != nil {
+		return nil, err
+	}
+	return s.GetDietPlanMenu(plan.ID, scope)
 }

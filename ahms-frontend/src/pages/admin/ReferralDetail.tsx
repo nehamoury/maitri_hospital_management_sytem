@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
-import { api, errorMessage } from '../../lib/api'
+import { api, errorMessage, openDocPrint } from '../../lib/api'
 import { Can } from '../../lib/can'
 import { Card, CardHeader, Badge, EmptyState, Spinner, PageHeader, Button } from '../../components/ui'
+import { Printer } from 'lucide-react'
 
 interface SourceEncounter {
   encounter_id: string
@@ -147,6 +148,11 @@ export default function ReferralDetail() {
               <span className="font-medium">Recommended Treatment:</span> {ref.recommended_treatment}
             </p>
           )}
+        </div>
+        <div className="flex flex-wrap gap-2 border-t border-slate-200 p-5">
+          <Button variant="secondary" onClick={() => openDocPrint(`/referrals/${ref.id}/print`).catch(() => {})}>
+            <Printer size={13} className="mr-1" /> Print Letter
+          </Button>
         </div>
         {ref.status !== 'COMPLETED' && ref.status !== 'REJECTED' && ref.status !== 'CANCELLED' && (
           <Can permission="referral.update">

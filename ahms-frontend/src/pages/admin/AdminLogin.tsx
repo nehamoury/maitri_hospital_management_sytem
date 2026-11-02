@@ -28,9 +28,7 @@ export default function AdminLogin() {
   }
 
   const testAccounts = [
-    { role: 'Hospital Admin', email: 'demo.hadmin@ahms.local', pass: 'Demo@12345' },
-    { role: 'Receptionist', email: 'demo.receptionist@ahms.local', pass: 'Demo@12345' },
-    { role: 'Doctor', email: 'demo.doctor@ahms.local', pass: 'Demo@12345' },
+    { role: 'Super Admin', email: 'admin@ahms.local', pass: 'ChangeMe123!' },
   ]
 
   const handleQuickLogin = (testEmail: string, testPass: string) => {

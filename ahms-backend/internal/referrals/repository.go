@@ -133,11 +133,13 @@ func (r *repository) FindByID(id uuid.UUID, scope *models.DataScope) (*models.Re
 	query := r.db.Preload("Patient").
 		Preload("FromDepartment").
 		Preload("ToDepartment").
-		Preload("PreferredDoctor.User").
-		Preload("ReferredBy").
-		Preload("Attachments.UploadedBy").
+		Preload("PreferredDoctor", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
+		Preload("PreferredDoctor.User", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
+		Preload("ReferredBy", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
+		Preload("Attachments.UploadedBy", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
 		Preload("SourceEncounter.Department").
-		Preload("SourceEncounter.Doctor.User").
+		Preload("SourceEncounter.Doctor", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
+		Preload("SourceEncounter.Doctor.User", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
 		Preload("SourceEncounter.Consultations.Diagnoses").
 		Preload("SourceEncounter.Diagnoses").
 		Preload("SourceEncounter.Prescriptions.Items").

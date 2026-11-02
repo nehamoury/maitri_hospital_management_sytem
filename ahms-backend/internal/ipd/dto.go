@@ -68,10 +68,13 @@ type TransferBedRequest struct {
 
 // NoteRequest is the payload for POST /admissions/{id}/notes.
 type NoteRequest struct {
-	NoteType string       `json:"note_type" binding:"required,oneof=ADMISSION_ASSESSMENT DOCTOR_ROUND NURSE_NOTE VITAL PROGRESS"`
-	Notes    string       `json:"notes"`
-	Shift    string       `json:"shift" binding:"omitempty,oneof=MORNING EVENING NIGHT"`
-	Vitals   models.JSONB `json:"vitals"`
+	NoteType   string       `json:"note_type" binding:"required,oneof=ADMISSION_ASSESSMENT DOCTOR_ROUND NURSE_NOTE VITAL PROGRESS"`
+	Notes      string       `json:"notes"`
+	Shift      string       `json:"shift" binding:"omitempty,oneof=MORNING EVENING NIGHT"`
+	Treatment  string       `json:"treatment"`
+	Advice     string       `json:"advice"`
+	RecordedAt string       `json:"recorded_at" binding:"omitempty,datetime=2006-01-02T15:04:05Z07:00"`
+	Vitals     models.JSONB `json:"vitals"`
 }
 
 // OrderRequest is the payload for POST /admissions/{id}/orders.
@@ -99,7 +102,7 @@ type DietRequest struct {
 
 // DischargeRequest is the payload for POST /admissions/{id}/discharge.
 type DischargeRequest struct {
-	DischargeType        string `json:"discharge_type" binding:"required,oneof=CURED IMPROVED REFERRED LAMA ABSCOND EXPIRED"`
+	DischargeType        string `json:"discharge_type" binding:"required,oneof=CURED IMPROVED REFERRED DISCHARGED LAMA ABSCOND EXPIRED"`
 	DischargeDate        string `json:"discharge_date" binding:"omitempty,datetime=2006-01-02"`
 	DischargeTime        string `json:"discharge_time"`
 	FinalDiagnosis       string `json:"final_diagnosis"`
@@ -202,13 +205,16 @@ type AdmissionResponse struct {
 
 // NoteResponse is the public shape of a progress note.
 type NoteResponse struct {
-	ID          string       `json:"id"`
-	NoteType    string       `json:"note_type"`
-	Notes       string       `json:"notes"`
-	Shift       string       `json:"shift"`
-	Vitals      models.JSONB `json:"vitals"`
-	RecordedBy  string       `json:"recorded_by"`
-	CreatedAt   string       `json:"created_at"`
+	ID         string       `json:"id"`
+	NoteType   string       `json:"note_type"`
+	Notes      string       `json:"notes"`
+	Shift      string       `json:"shift"`
+	Treatment  string       `json:"treatment"`
+	Advice     string       `json:"advice"`
+	Vitals     models.JSONB `json:"vitals"`
+	RecordedBy string       `json:"recorded_by"`
+	RecordedAt string       `json:"recorded_at,omitempty"`
+	CreatedAt  string       `json:"created_at"`
 }
 
 // OrderResponse is the public shape of a clinical order.
@@ -250,6 +256,7 @@ type BedHistoryResponse struct {
 // DischargeResponse is the public shape of a discharge summary.
 type DischargeResponse struct {
 	DischargeType        string `json:"discharge_type"`
+	DischargeTime        string `json:"discharge_time,omitempty"`
 	FinalDiagnosis       string `json:"final_diagnosis"`
 	TreatmentGiven       string `json:"treatment_given"`
 	ProceduresDone       string `json:"procedures_done"`

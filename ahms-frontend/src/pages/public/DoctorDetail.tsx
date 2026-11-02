@@ -105,13 +105,25 @@ export default function DoctorDetail() {
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
               {d.department}
             </div>
-            <h1 className="mt-4 text-4xl font-extrabold md:text-5xl lg:text-6xl text-white tracking-tight" style={{ fontFamily: "'Poppins', sans-serif" }}>
+            <h1 className="mt-4 text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-extrabold text-white tracking-tight break-words" style={{ fontFamily: "'Poppins', sans-serif" }}>
               {d.name}
             </h1>
             <p className="mt-3 text-emerald-200/80 text-lg md:text-xl font-medium max-w-3xl leading-relaxed">
               {d.title}
             </p>
             <div className="mt-6 flex flex-wrap justify-center md:justify-start gap-4 text-sm">
+              {d.designation && (
+                <span className="bg-white/5 backdrop-blur-md border border-white/10 rounded-2xl px-4 py-2 flex items-center font-medium shadow-inner text-emerald-300">
+                  <Award className="mr-2 h-4 w-4 text-teal-400" />
+                  {d.designation}
+                </span>
+              )}
+              {d.registration_no && (
+                <span className="bg-white/5 backdrop-blur-md border border-white/10 rounded-2xl px-4 py-2 flex items-center font-medium shadow-inner font-mono text-emerald-300">
+                  <span className="mr-2 text-xs uppercase text-emerald-400 font-sans font-bold">Reg:</span>
+                  {d.registration_no}
+                </span>
+              )}
               <span className="bg-white/5 backdrop-blur-md border border-white/10 rounded-2xl px-4 py-2 flex items-center font-medium shadow-inner">
                 <Star className="mr-2 h-4 w-4 text-[#C8A14D] fill-current" />
                 {d.rating} Rating
@@ -148,9 +160,9 @@ export default function DoctorDetail() {
               <h2 className="text-2xl font-semibold text-foreground mb-6" style={{ fontFamily: "'Poppins', sans-serif" }}>Experience & education</h2>
               <div className="grid gap-4">
                 {[
-                  { icon: GraduationCap, t: "MD / MS (Ayurveda) Specialization", s: "Academically certified specialist in Ayurvedic sciences" },
-                  { icon: Award, t: `Senior consultant, ${d.department} — Maitri Ayurveda`, s: `${d.experience} years` },
-                  { icon: BookOpen, t: "18 peer-reviewed publications", s: "AYUSH & integrative journals" },
+                  { icon: GraduationCap, t: d.title || "MD / MS (Ayurveda) Specialization", s: "Academically certified specialist in Ayurvedic sciences" },
+                  { icon: Award, t: `${d.designation || 'Senior consultant'}, ${d.department} — Maitri Ayurveda`, s: `${d.experience} years` },
+                  { icon: BookOpen, t: "Official State Registration", s: d.registration_no ? `Registration No: ${d.registration_no}` : "Registered with Ayurvedic Board" },
                 ].map((r, idx) => (
                   <div key={idx} className="bg-card border border-border shadow-sm flex gap-4 rounded-2xl p-6 hover:shadow-md transition-shadow">
                     <r.icon className="text-[#14B8A6] mt-0.5 h-6 w-6 shrink-0" />

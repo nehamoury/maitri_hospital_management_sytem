@@ -101,12 +101,12 @@ type PortalPrescriptionItemResponse struct {
 // PortalPrescriptionResponse is a patient's own prescription with the
 // prescribed-vs-dispensed distinction.
 type PortalPrescriptionResponse struct {
-	ID        string                         `json:"id"`
-	Date      string                         `json:"date"`
-	Doctor    string                         `json:"doctor"`
-	Status    string                         `json:"status"`
-	Notes     string                         `json:"notes"`
-	Items     []PortalPrescriptionItemResponse `json:"items"`
+	ID     string                           `json:"id"`
+	Date   string                           `json:"date"`
+	Doctor string                           `json:"doctor"`
+	Status string                           `json:"status"`
+	Notes  string                           `json:"notes"`
+	Items  []PortalPrescriptionItemResponse `json:"items"`
 }
 
 func toPrescription(p *models.Prescription) PortalPrescriptionResponse {
@@ -136,22 +136,22 @@ func toPrescription(p *models.Prescription) PortalPrescriptionResponse {
 
 // PortalPaymentResponse is one payment a patient made.
 type PortalPaymentResponse struct {
-	Amount   float64 `json:"amount"`
-	Method   string  `json:"method"`
-	Date     string  `json:"date"`
+	Amount float64 `json:"amount"`
+	Method string  `json:"method"`
+	Date   string  `json:"date"`
 }
 
 // PortalBillResponse is a patient's own bill with outstanding balance.
 type PortalBillResponse struct {
-	ID            string                  `json:"id"`
-	BillNo        string                  `json:"bill_no"`
-	Date          string                  `json:"date"`
-	TotalAmount   float64                 `json:"total_amount"`
-	Discount      float64                 `json:"discount"`
-	NetAmount     float64                 `json:"net_amount"`
-	PaidAmount    float64                 `json:"paid_amount"`
-	DueAmount     float64                 `json:"due_amount"`
-	PaymentStatus string                  `json:"payment_status"`
+	ID            string                   `json:"id"`
+	BillNo        string                   `json:"bill_no"`
+	Date          string                   `json:"date"`
+	TotalAmount   float64                  `json:"total_amount"`
+	Discount      float64                  `json:"discount"`
+	NetAmount     float64                  `json:"net_amount"`
+	PaidAmount    float64                  `json:"paid_amount"`
+	DueAmount     float64                  `json:"due_amount"`
+	PaymentStatus string                   `json:"payment_status"`
 	Items         []PortalBillItemResponse `json:"items"`
 	Payments      []PortalPaymentResponse  `json:"payments"`
 }
@@ -194,4 +194,46 @@ func toBill(b *models.Bill) PortalBillResponse {
 		})
 	}
 	return resp
+}
+
+// ─── Prescribed IPD diet chart ──────────────────────────────────────────────
+
+type PortalDietItemResponse struct {
+	Text string `json:"text"`
+}
+
+type PortalDietGroupResponse struct {
+	GroupCode string   `json:"group_code"`
+	GroupName string   `json:"group_name"`
+	Items     []string `json:"items"`
+}
+
+type PortalDietMealResponse struct {
+	MealType string                    `json:"meal_type"`
+	Groups   []PortalDietGroupResponse `json:"groups"`
+}
+
+type PortalDietDayResponse struct {
+	DayNo int                      `json:"day_no"`
+	Date  string                   `json:"date"`
+	Meals []PortalDietMealResponse `json:"meals"`
+}
+
+// PortalDietChartResponse is one prescribed diet plan with its day-wise menu.
+type PortalDietChartResponse struct {
+	ID                  string                  `json:"id"`
+	AdmissionID         string                  `json:"admission_id"`
+	AdmissionNo         string                  `json:"admission_no"`
+	WardName            string                  `json:"ward_name,omitempty"`
+	BedNo               string                  `json:"bed_no,omitempty"`
+	DietType            string                  `json:"diet_type"`
+	Pathya              string                  `json:"pathya,omitempty"`
+	Apathya             string                  `json:"apathya,omitempty"`
+	SpecialInstructions string                  `json:"special_instructions,omitempty"`
+	StartDate           string                  `json:"start_date"`
+	EndDate             string                  `json:"end_date"`
+	IsActive            bool                    `json:"is_active"`
+	CancellationReason  string                  `json:"cancellation_reason,omitempty"`
+	OrderedByName       string                  `json:"ordered_by_name,omitempty"`
+	Days                []PortalDietDayResponse `json:"days"`
 }

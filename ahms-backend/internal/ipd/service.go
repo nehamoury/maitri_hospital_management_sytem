@@ -487,8 +487,17 @@ func (s *service) AddNote(id string, req NoteRequest, userID uuid.UUID, scope *m
 		NoteType:         req.NoteType,
 		Notes:            req.Notes,
 		Shift:            req.Shift,
+		Treatment:        req.Treatment,
+		Advice:           req.Advice,
 		Vitals:           req.Vitals,
 		RecordedByUserID: userID,
+	}
+	if req.RecordedAt != "" {
+		ts, err := time.Parse(time.RFC3339, req.RecordedAt)
+		if err != nil {
+			return nil, ErrInvalidInput
+		}
+		n.RecordedAt = &ts
 	}
 	if err := s.repo.CreateNote(n); err != nil {
 		return nil, err
@@ -584,6 +593,9 @@ func (s *service) Discharge(id string, req DischargeRequest, userID uuid.UUID, s
 	if err != nil {
 		return nil, err
 	}
+	if !models.ValidDischargeTypes[req.DischargeType] {
+		return nil, ErrInvalidInput
+	}
 	now := time.Now()
 	dischargeDate := now
 	if req.DischargeDate != "" {
@@ -606,6 +618,7 @@ func (s *service) Discharge(id string, req DischargeRequest, userID uuid.UUID, s
 	summary := &models.DischargeSummary{
 		AdmissionID:           a.ID,
 		DischargeType:         req.DischargeType,
+		DischargeTime:         req.DischargeTime,
 		FinalDiagnosis:        req.FinalDiagnosis,
 		TreatmentGiven:        req.TreatmentGiven,
 		ProceduresDone:        req.ProceduresDone,

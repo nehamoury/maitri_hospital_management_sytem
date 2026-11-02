@@ -129,6 +129,12 @@ const (
 	PermDietOrder  = "diet.order"  // Prescribe diet plan
 	PermDietManage = "diet.manage" // Manage diet masters & configurations
 	PermDietServe  = "diet.serve"  // Mark meals prepared/served
+
+	// Vital Records (Birth & Death).
+	PermRecordView   = "record.view"
+	PermRecordCreate = "record.create"
+	PermRecordUpdate = "record.update"
+	PermRecordDelete = "record.delete"
 )
 
 // Permission represents a single fine-grained capability (e.g.

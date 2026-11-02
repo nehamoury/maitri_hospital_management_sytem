@@ -43,6 +43,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         email: data.user.email,
         mobile: data.user.mobile,
         role_name: data.user.role_name,
+        must_change_password: data.user.must_change_password ?? false,
         permissions: data.user.permissions ?? [],
       },
     })
@@ -52,6 +53,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       email: data.user.email,
       mobile: data.user.mobile,
       role_name: data.user.role_name,
+      must_change_password: data.user.must_change_password ?? false,
       permissions: data.user.permissions ?? [],
     })
     setToken(data.access_token)

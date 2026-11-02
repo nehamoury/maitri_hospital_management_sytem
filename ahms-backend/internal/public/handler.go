@@ -46,6 +46,8 @@ type DoctorPublic struct {
 	Department      string  `json:"department"`
 	Specialization  string  `json:"specialization"`
 	Qualification   string  `json:"qualification"`
+	Designation     string  `json:"designation"`
+	RegistrationNo  string  `json:"registration_no"`
 	ExperienceYears int     `json:"experience_years"`
 	ConsultationFee float64 `json:"consultation_fee"`
 	ImageUrl        string  `json:"image_url"`
@@ -90,6 +92,8 @@ func (h *Handler) Doctors(c *gin.Context) {
 			Department:      d.Department.Name,
 			Specialization:  d.Specialization,
 			Qualification:   d.Qualification,
+			Designation:     d.Designation,
+			RegistrationNo:  d.RegistrationNo,
 			ExperienceYears: d.ExperienceYears,
 			ConsultationFee: d.ConsultationFee,
 			ImageUrl:        d.ImageUrl,

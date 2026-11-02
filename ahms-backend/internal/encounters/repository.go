@@ -14,14 +14,19 @@ import (
 // ErrNotFound is returned when an encounter id doesn't match any row.
 var ErrNotFound = errors.New("encounter not found")
 
+// ErrTokenLimitReached is returned when a doctor already has 30 encounters
+// registered on the requested day. The hospital's daily token cap is 30.
+var ErrTokenLimitReached = errors.New("daily token limit reached (30) for this doctor")
+
 // Repository is the data-access layer for encounters. CreateWithToken
 // assigns the next sequential token for (DoctorID, VisitDate) inside a
 // transaction that row-locks the doctor row, so concurrent registrations
 // for the same doctor on the same day can never collide.
 type Repository interface {
 	CreateWithToken(e *models.Encounter) error
-	FindAll(patientID, departmentID, doctorID *uuid.UUID, status string, date *time.Time, scope *models.DataScope) ([]models.Encounter, error)
+	FindAll(patientID, departmentID, doctorID *uuid.UUID, status string, date *time.Time, encounterType string, scope *models.DataScope) ([]models.Encounter, error)
 	FindByID(id uuid.UUID, scope *models.DataScope) (*models.Encounter, error)
+	FindByAdmissionID(admissionID uuid.UUID, scope *models.DataScope) ([]models.Encounter, error)
 	UpdateStatus(id uuid.UUID, status string, scope *models.DataScope) (*models.Encounter, error)
 	SetReferral(id uuid.UUID, referralID uuid.UUID) error
 }
@@ -78,6 +83,25 @@ func (r *repository) CreateWithToken(e *models.Encounter) error {
 			return err
 		}
 
+		// Single source of truth: appointments and encounters share one
+		// token counter per doctor per day, so the two modules can never
+		// hand out duplicate token numbers.
+		var apptMax int
+		apptRow := tx.Raw(
+			"SELECT COALESCE(MAX(token_number), 0) FROM appointments WHERE doctor_id = ? AND appointment_date >= ? AND appointment_date < ? AND status != ?",
+			e.DoctorID, dayStart, dayEnd, models.AppointmentCancelled).Row()
+		if err := apptRow.Scan(&apptMax); err != nil {
+			return err
+		}
+		if apptMax > maxToken {
+			maxToken = apptMax
+		}
+
+		// Hospital daily token cap: 30 per doctor per day.
+		if maxToken >= 30 {
+			return ErrTokenLimitReached
+		}
+
 		e.TokenNumber = maxToken + 1
 		e.VisitDate = dayStart
 
@@ -85,8 +109,8 @@ func (r *repository) CreateWithToken(e *models.Encounter) error {
 	})
 }
 
-func (r *repository) FindAll(patientID, departmentID, doctorID *uuid.UUID, status string, date *time.Time, scope *models.DataScope) ([]models.Encounter, error) {
-	query := r.db.Preload("Patient").Preload("Department").Preload("Doctor.User").
+func (r *repository) FindAll(patientID, departmentID, doctorID *uuid.UUID, status string, date *time.Time, encounterType string, scope *models.DataScope) ([]models.Encounter, error) {
+	query := r.db.Preload("Patient").Preload("Department").Preload("Doctor", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).Preload("Doctor.User", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
 		Order("visit_date desc, token_number asc")
 
 	if patientID != nil {
@@ -100,6 +124,9 @@ func (r *repository) FindAll(patientID, departmentID, doctorID *uuid.UUID, statu
 	}
 	if status != "" {
 		query = query.Where("status = ?", status)
+	}
+	if encounterType != "" {
+		query = query.Where("encounter_type = ?", encounterType)
 	}
 	if date != nil {
 		dayStart := time.Date(date.Year(), date.Month(), date.Day(), 0, 0, 0, 0, date.Location())
@@ -116,12 +143,33 @@ func (r *repository) FindAll(patientID, departmentID, doctorID *uuid.UUID, statu
 	return list, err
 }
 
+// FindByAdmissionID returns the encounters created for an IPD admission
+// (usually exactly one). The IPD encounter carries the admission's clinical
+// record link, so printouts can resolve the admission's case history.
+func (r *repository) FindByAdmissionID(admissionID uuid.UUID, scope *models.DataScope) ([]models.Encounter, error) {
+	query := r.db.
+		Preload("Patient").
+		Preload("Department").
+		Preload("Doctor", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
+		Preload("Doctor.User", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
+		Preload("Consultations.Diagnoses").
+		Where("admission_id = ?", admissionID).
+		Order("created_at asc")
+	if scope != nil && scope.DoctorID != nil {
+		query = query.Where("doctor_id = ?", *scope.DoctorID)
+	}
+	var list []models.Encounter
+	err := query.Find(&list).Error
+	return list, err
+}
+
 func (r *repository) FindByID(id uuid.UUID, scope *models.DataScope) (*models.Encounter, error) {
 	var e models.Encounter
 	err := r.db.
 		Preload("Patient").
 		Preload("Department").
-		Preload("Doctor.User").
+		Preload("Doctor", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
+		Preload("Doctor.User", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
 		Preload("Consultations.Diagnoses").
 		Preload("Diagnoses").
 		Preload("Prescriptions.Items").

@@ -65,6 +65,15 @@ func dietFail(c *gin.Context, err error) {
 		utils.Fail(c, http.StatusBadRequest, err.Error())
 		return
 	}
+	if errors.Is(err, ErrPlanNotActive) || errors.Is(err, ErrDuplicateGroup) || errors.Is(err, ErrDuplicateFood) {
+		utils.Fail(c, http.StatusConflict, err.Error())
+		return
+	}
+	if errors.Is(err, ErrInvalidDay) || errors.Is(err, ErrInvalidGroup) || errors.Is(err, ErrInvalidMenuItem) ||
+		errors.Is(err, ErrNotAdmitted) || errors.Is(err, ErrPatientMismatch) {
+		utils.Fail(c, http.StatusBadRequest, err.Error())
+		return
+	}
 	utils.Fail(c, http.StatusInternalServerError, "diet operation failed")
 }
 
@@ -516,4 +525,167 @@ func (h *Handler) UpdateDietTemplate(c *gin.Context) {
 		h.audit.Log(c, "DIET_TEMPLATE_UPDATED", "DietTemplate", id.String())
 	}
 	utils.Success(c, http.StatusOK, "diet template updated", template)
+}
+
+// ─── Food groups & food master items ─────────────────────────────────────────
+
+// ListFoodGroups godoc
+// @Summary      List food groups with their food items
+// @Tags         diet
+// @Security     BearerAuth
+// @Router       /diet/food-groups [get]
+func (h *Handler) ListFoodGroups(c *gin.Context) {
+	activeOnly := c.Query("active") == "true" || c.Query("active_only") == "true"
+	groups, err := h.service.ListFoodGroups(activeOnly)
+	if err != nil {
+		dietFail(c, err)
+		return
+	}
+	utils.Success(c, http.StatusOK, "food groups fetched", groups)
+}
+
+// CreateFoodGroup godoc
+// @Summary      Create a food group (A, B, C, D, ...)
+// @Tags         diet
+// @Security     BearerAuth
+// @Router       /diet/food-groups [post]
+func (h *Handler) CreateFoodGroup(c *gin.Context) {
+	var req DietFoodGroupRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.Fail(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	group, err := h.service.CreateFoodGroup(req)
+	if err != nil {
+		dietFail(c, err)
+		return
+	}
+	if h.audit != nil {
+		h.audit.Log(c, "DIET_GROUP_CREATED", "DietFoodGroup", group.ID.String())
+	}
+	utils.Success(c, http.StatusCreated, "food group created", group)
+}
+
+// UpdateFoodGroup godoc
+// @Summary      Update or deactivate a food group
+// @Tags         diet
+// @Security     BearerAuth
+// @Router       /diet/food-groups/:id [put]
+func (h *Handler) UpdateFoodGroup(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		utils.Fail(c, http.StatusBadRequest, "invalid food group id")
+		return
+	}
+	var req DietFoodGroupRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.Fail(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	group, err := h.service.UpdateFoodGroup(id, req)
+	if err != nil {
+		dietFail(c, err)
+		return
+	}
+	if h.audit != nil {
+		h.audit.Log(c, "DIET_GROUP_UPDATED", "DietFoodGroup", id.String())
+	}
+	utils.Success(c, http.StatusOK, "food group updated", group)
+}
+
+// CreateFoodItem godoc
+// @Summary      Create a food master item
+// @Tags         diet
+// @Security     BearerAuth
+// @Router       /diet/food-items [post]
+func (h *Handler) CreateFoodItem(c *gin.Context) {
+	var req DietFoodItemRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.Fail(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	item, err := h.service.CreateFoodItem(req)
+	if err != nil {
+		dietFail(c, err)
+		return
+	}
+	if h.audit != nil {
+		h.audit.Log(c, "DIET_FOOD_ITEM_CREATED", "DietFoodItem", item.ID.String())
+	}
+	utils.Success(c, http.StatusCreated, "food item created", item)
+}
+
+// UpdateFoodItem godoc
+// @Summary      Update or deactivate a food master item
+// @Tags         diet
+// @Security     BearerAuth
+// @Router       /diet/food-items/:id [put]
+func (h *Handler) UpdateFoodItem(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		utils.Fail(c, http.StatusBadRequest, "invalid food item id")
+		return
+	}
+	var req DietFoodItemRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.Fail(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	item, err := h.service.UpdateFoodItem(id, req)
+	if err != nil {
+		dietFail(c, err)
+		return
+	}
+	if h.audit != nil {
+		h.audit.Log(c, "DIET_FOOD_ITEM_UPDATED", "DietFoodItem", id.String())
+	}
+	utils.Success(c, http.StatusOK, "food item updated", item)
+}
+
+// ─── Day-wise plan menu ──────────────────────────────────────────────────────
+
+// GetDietPlanMenu godoc
+// @Summary      Get the day-wise menu of a diet plan
+// @Tags         diet
+// @Security     BearerAuth
+// @Router       /diet/plans/:id/menu [get]
+func (h *Handler) GetDietPlanMenu(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		utils.Fail(c, http.StatusBadRequest, "invalid plan id")
+		return
+	}
+	menu, err := h.service.GetDietPlanMenu(id, dietScope(c))
+	if err != nil {
+		dietFail(c, err)
+		return
+	}
+	utils.Success(c, http.StatusOK, "diet plan menu fetched", menu)
+}
+
+// SaveDietPlanMenu godoc
+// @Summary      Replace the day-wise menu of a diet plan
+// @Tags         diet
+// @Security     BearerAuth
+// @Router       /diet/plans/:id/menu [put]
+func (h *Handler) SaveDietPlanMenu(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		utils.Fail(c, http.StatusBadRequest, "invalid plan id")
+		return
+	}
+	var req SaveDietPlanMenuRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.Fail(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	menu, err := h.service.SaveDietPlanMenu(id, req, dietScope(c))
+	if err != nil {
+		dietFail(c, err)
+		return
+	}
+	if h.audit != nil {
+		h.audit.Log(c, "DIET_MENU_SAVED", "DietPlan", id.String())
+	}
+	utils.Success(c, http.StatusOK, "diet plan menu saved", menu)
 }

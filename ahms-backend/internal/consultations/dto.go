@@ -24,6 +24,12 @@ type CreateConsultationRequest struct {
 	TreatmentPlan   string           `json:"treatment_plan"`
 	DietPathya      string           `json:"diet_pathya"`
 	DietApathya     string           `json:"diet_apathya"`
+	FamilyHistory   string           `json:"family_history"`
+	PersonalHistory string           `json:"personal_history"`
+	Vitals          models.JSONB     `json:"vitals"`
+	Investigations  models.JSONList  `json:"investigations"`
+	Procedures      models.JSONList  `json:"procedures"`
+	GPE             models.JSONB     `json:"gpe"`
 	AyurvedaFields  models.JSONB     `json:"ayurveda_fields"`
 	Prakriti        string           `json:"prakriti"`
 	Vikriti         string           `json:"vikriti"`
@@ -47,6 +53,12 @@ type UpdateConsultationRequest struct {
 	TreatmentPlan   string           `json:"treatment_plan"`
 	DietPathya      string           `json:"diet_pathya"`
 	DietApathya     string           `json:"diet_apathya"`
+	FamilyHistory   string           `json:"family_history"`
+	PersonalHistory string           `json:"personal_history"`
+	Vitals          models.JSONB     `json:"vitals"`
+	Investigations  models.JSONList  `json:"investigations"`
+	Procedures      models.JSONList  `json:"procedures"`
+	GPE             models.JSONB     `json:"gpe"`
 	AyurvedaFields  models.JSONB     `json:"ayurveda_fields"`
 	Prakriti        string           `json:"prakriti"`
 	Vikriti         string           `json:"vikriti"`
@@ -74,6 +86,12 @@ type ConsultationResponse struct {
 	TreatmentPlan   string              `json:"treatment_plan"`
 	DietPathya      string              `json:"diet_pathya"`
 	DietApathya     string              `json:"diet_apathya"`
+	FamilyHistory   string              `json:"family_history"`
+	PersonalHistory string              `json:"personal_history"`
+	Vitals          models.JSONB        `json:"vitals"`
+	Investigations  models.JSONList     `json:"investigations"`
+	Procedures      models.JSONList     `json:"procedures"`
+	GPE             models.JSONB        `json:"gpe"`
 	AyurvedaFields  models.JSONB        `json:"ayurveda_fields"`
 	Prakriti        string              `json:"prakriti"`
 	Vikriti         string              `json:"vikriti"`
@@ -113,6 +131,12 @@ func toResponse(c *models.Consultation) ConsultationResponse {
 		TreatmentPlan:   c.TreatmentPlan,
 		DietPathya:      c.DietPathya,
 		DietApathya:     c.DietApathya,
+		FamilyHistory:   c.FamilyHistory,
+		PersonalHistory: c.PersonalHistory,
+		Vitals:          c.Vitals,
+		Investigations:  c.Investigations,
+		Procedures:      c.Procedures,
+		GPE:             c.GPE,
 		AyurvedaFields:  c.AyurvedaFields,
 		Prakriti:        c.Prakriti,
 		Vikriti:         c.Vikriti,

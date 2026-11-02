@@ -4,9 +4,10 @@ import "github.com/google/uuid"
 
 // Bill payment statuses.
 const (
-	BillUnpaid  = "UNPAID"
-	BillPartial = "PARTIAL"
-	BillPaid    = "PAID"
+	BillUnpaid   = "UNPAID"
+	BillPartial  = "PARTIAL"
+	BillPaid     = "PAID"
+	BillRefunded = "REFUNDED"
 )
 
 // PaymentMethodRefund marks a refund ledger entry (stored as a negative
@@ -35,6 +36,7 @@ type Bill struct {
 
 	TotalAmount   float64 `gorm:"type:decimal(10,2);not null;default:0" json:"total_amount"`
 	Discount      float64 `gorm:"type:decimal(10,2);not null;default:0" json:"discount"`
+	TaxAmount     float64 `gorm:"type:decimal(10,2);not null;default:0" json:"tax_amount"`
 	NetAmount     float64 `gorm:"type:decimal(10,2);not null;default:0" json:"net_amount"`
 	PaidAmount    float64 `gorm:"type:decimal(10,2);not null;default:0" json:"paid_amount"`
 	DueAmount     float64 `gorm:"type:decimal(10,2);not null;default:0" json:"due_amount"`

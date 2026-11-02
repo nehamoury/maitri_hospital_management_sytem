@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { FileText, Calendar, Info, ShieldAlert } from 'lucide-react'
-import { portalApi, errorMessage } from '../../lib/api'
+import { portalApi, errorMessage, openPortalDocPrint } from '../../lib/api'
+import { Printer } from 'lucide-react'
 import { Card, Badge, EmptyState, Spinner } from '../../components/ui'
 
 interface RxItem {
@@ -87,9 +88,17 @@ export default function PortalPrescriptions() {
                     </p>
                   </div>
                 </div>
-                <Badge color={rx.status === 'DISPENSED' ? 'green' : rx.status === 'PARTIALLY_DISPENSED' ? 'amber' : 'blue'}>
-                  {rx.status}
-                </Badge>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => openPortalDocPrint(`/portal/prescriptions/${rx.id}/print`).catch(() => {})}
+                    className="inline-flex items-center gap-1 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-white hover:bg-white/20 transition-colors border border-white/10"
+                  >
+                    <Printer className="h-3.5 w-3.5" /> Print
+                  </button>
+                  <Badge color={rx.status === 'DISPENSED' ? 'green' : rx.status === 'PARTIALLY_DISPENSED' ? 'amber' : 'blue'}>
+                    {rx.status}
+                  </Badge>
+                </div>
               </div>
 
               {/* Items List */}

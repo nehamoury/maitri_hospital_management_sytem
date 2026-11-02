@@ -1,36 +1,66 @@
 import { useState, useEffect, useMemo } from 'react'
+import { useParams, useSearchParams } from 'react-router-dom'
 import type { ReportFilters as Filters } from '@/lib/api'
-import { reportsApi } from '@/lib/api'
+import { reportsApi, api } from '@/lib/api'
 import { ReportFilters } from './components/ReportFilters'
 import { SummaryCards } from './components/SummaryCards'
 import { RevenueChart } from './components/RevenueChart'
 import { DepartmentDistribution } from './components/DepartmentDistribution'
 import { ReportTable } from './components/ReportTable'
 import { ExportButtons } from './components/ExportButtons'
-import { api } from '@/lib/api'
-import { Loader2, ShieldAlert } from 'lucide-react'
+import {
+  Loader2,
+  ShieldAlert,
+  Pill,
+  AlertTriangle,
+  Users,
+  Stethoscope,
+  BriefcaseMedical,
+  ArrowLeftRight,
+  PackageCheck,
+  IndianRupee,
+  Activity,
+  CheckCircle2,
+  Layers,
+} from 'lucide-react'
 import { toast } from 'sonner'
-import { PageHeader } from '@/components/ui'
-import { cn } from '@/lib/utils'
+import { PageHeader, Card } from '@/components/ui'
 
 const TABS = [
-  { id: 'summary', label: 'Summary Overview' },
-  { id: 'department-distribution', label: 'Department Distribution' },
-  { id: 'revenue', label: 'Revenue Trends' },
-  { id: 'pharmacy-dispensing', label: 'Pharmacy Dispensing' },
-  { id: 'pharmacy-stock', label: 'Pharmacy Stock Ledger' },
-  { id: 'doctors', label: 'Practitioner Performance' },
-  { id: 'patients', label: 'Patient Demographics' },
-  { id: 'panchakarma', label: 'Panchakarma Cycles' },
-  { id: 'referrals', label: 'Referrals & Affiliates' },
+  { id: 'summary', label: 'Summary Overview', desc: 'Overall hospital clinical volumes, financial totals, and bed utilization.' },
+  { id: 'department-distribution', label: 'Department Distribution', desc: 'Clinical workload and patient footfall across Ayurvedic departments.' },
+  { id: 'revenue', label: 'Revenue Trends', desc: 'Financial collections, billings, discounts, and receivables by time period.' },
+  { id: 'pharmacy-dispensing', label: 'Pharmacy Dispensing', desc: 'Audit log of medicines prescribed vs dispensed to patients.' },
+  { id: 'pharmacy-stock', label: 'Pharmacy Stock Ledger', desc: 'Inventory status, batch numbers, low stock alerts, and expiration tracking.' },
+  { id: 'doctors', label: 'Practitioner Performance', desc: 'Doctor clinical consultations, patient volumes, and revenue contribution.' },
+  { id: 'patients', label: 'Patient Demographics', desc: 'Patient registrations, visit patterns, gender distribution, and age categories.' },
+  { id: 'panchakarma', label: 'Panchakarma Cycles', desc: 'Ayurvedic therapy plans, session completions, and therapist workload.' },
+  { id: 'referrals', label: 'Referrals & Affiliates', desc: 'Internal and external patient referrals, department pathways, and fulfillment status.' },
+  { id: 'pharmacy-purchase', label: 'Purchase Register', desc: 'Supplier purchase lines with batch, quantity, unit cost and line totals.' },
+  { id: 'pharmacy-sales', label: 'Sales Register', desc: 'Completed dispensing lines with revenue, weighted cost and margin.' },
+  { id: 'pharmacy-valuation', label: 'Stock Valuation', desc: 'Live batch stock valued at weighted cost and retail, with unrealised margin.' },
 ]
 
 export default function Reports() {
-  const [activeTab, setActiveTab] = useState('summary')
+  const { reportType } = useParams<{ reportType?: string }>()
+  const [searchParams] = useSearchParams()
+
+  // Determine active tab from URL param (:reportType) or query (?tab=) or default to 'summary'
+  const activeTab = useMemo(() => {
+    if (reportType && TABS.some((t) => t.id === reportType)) {
+      return reportType
+    }
+    const queryTab = searchParams.get('tab')
+    if (queryTab && TABS.some((t) => t.id === queryTab)) {
+      return queryTab
+    }
+    return 'summary'
+  }, [reportType, searchParams])
+
   const [loading, setLoading] = useState(false)
   const [reportData, setReportData] = useState<any>(null)
   const [departments, setDepartments] = useState<{ id: string; name: string }[]>([])
-  
+
   // Set default dates: Last 30 days
   const [filters, setFilters] = useState<Filters>(() => {
     const today = new Date()
@@ -53,11 +83,14 @@ export default function Reports() {
   }, [filters, activeTab])
 
   useEffect(() => {
-    api.get('/departments').then(res => {
-      if (res.data?.data) {
-        setDepartments(res.data.data)
-      }
-    }).catch(console.error)
+    api
+      .get('/departments')
+      .then((res) => {
+        if (res.data?.data) {
+          setDepartments(res.data.data)
+        }
+      })
+      .catch(console.error)
   }, [])
 
   useEffect(() => {
@@ -97,6 +130,15 @@ export default function Reports() {
         case 'referrals':
           data = await reportsApi.getReferrals(sanitizedFilters)
           break
+        case 'pharmacy-purchase':
+          data = await reportsApi.getPurchaseRegister(sanitizedFilters)
+          break
+        case 'pharmacy-sales':
+          data = await reportsApi.getSalesRegister(sanitizedFilters)
+          break
+        case 'pharmacy-valuation':
+          data = await reportsApi.getStockValuation(sanitizedFilters)
+          break
       }
       setReportData(data?.data || null)
     } catch (err: any) {
@@ -107,11 +149,13 @@ export default function Reports() {
     }
   }
 
+  const currentTabInfo = TABS.find((t) => t.id === activeTab) || TABS[0]
+
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Reports & Analytics"
-        subtitle="Analyze clinical performance, pharmacy log streams, and financial distributions."
+        title={currentTabInfo.label}
+        subtitle={currentTabInfo.desc}
         action={
           reportData && (
             <ExportButtons reportType={activeTab} filters={sanitizedFilters} />
@@ -119,75 +163,427 @@ export default function Reports() {
         }
       />
 
-      <div className="flex flex-col lg:flex-row gap-6">
-        {/* Sidebar Navigation */}
-        <div className="w-full lg:w-64 shrink-0">
-          <nav className="flex flex-col space-y-1 bg-card p-3 rounded-2xl border border-border shadow-sm">
-            <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-[0.2em] px-3 mb-2">Available Reports</p>
-            {TABS.map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={cn(
-                  'px-3.5 py-2.5 text-xs font-semibold rounded-xl transition-all text-left border',
-                  activeTab === tab.id
-                    ? 'bg-primary/10 text-primary border-primary/20 font-bold'
-                    : 'text-muted-foreground border-transparent hover:bg-muted/40 hover:text-foreground'
-                )}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </nav>
+      {/* Report Filters */}
+      <ReportFilters
+        filters={filters}
+        setFilters={setFilters}
+        showDepartment={['department-distribution', 'doctors'].includes(activeTab)}
+        showGroupBy={activeTab === 'revenue'}
+        departments={departments}
+      />
+
+      {loading && !reportData ? (
+        <div className="flex items-center justify-center p-16 bg-card rounded-2xl border border-border shadow-sm">
+          <Loader2 className="w-8 h-8 animate-spin text-primary" />
         </div>
+      ) : reportData ? (
+        <div className="space-y-6 animate-in fade-in duration-200">
+          {/* TAB 1: SUMMARY OVERVIEW */}
+          {activeTab === 'summary' && (
+            <>
+              <SummaryCards summary={reportData} />
+              <ReportTable table={reportData.table} />
+            </>
+          )}
 
-        {/* Report Content */}
-        <div className="flex-1 min-w-0 space-y-6">
-          <ReportFilters 
-            filters={filters} 
-            setFilters={setFilters} 
-            showDepartment={['department-distribution', 'doctors'].includes(activeTab)}
-            showGroupBy={activeTab === 'revenue'}
-            departments={departments}
-          />
-
-          {loading && !reportData ? (
-            <div className="flex items-center justify-center p-16 bg-card rounded-2xl border border-border shadow-sm">
-              <Loader2 className="w-8 h-8 animate-spin text-primary" />
-            </div>
-          ) : reportData ? (
-            <div className="space-y-6 animate-in fade-in duration-200">
-              {activeTab === 'summary' && (
-                <>
-                  <SummaryCards summary={reportData} />
-                  <ReportTable table={reportData.table} />
-                </>
-              )}
+              {/* TAB 2: DEPARTMENT DISTRIBUTION */}
               {activeTab === 'department-distribution' && (
                 <>
                   <DepartmentDistribution report={reportData} />
                   <ReportTable table={reportData.table} />
                 </>
               )}
+
+              {/* TAB 3: REVENUE TRENDS */}
               {activeTab === 'revenue' && (
                 <>
                   <RevenueChart report={reportData} />
                   <ReportTable table={reportData.table} />
                 </>
               )}
-              {['pharmacy-dispensing', 'pharmacy-stock', 'doctors', 'patients', 'panchakarma', 'referrals'].includes(activeTab) && (
-                <ReportTable table={reportData.table} />
+
+              {/* TAB 4: PHARMACY DISPENSING */}
+              {activeTab === 'pharmacy-dispensing' && (
+                <>
+                  <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                    <Card className="p-4 shadow-sm border-border">
+                      <div className="flex items-center gap-3">
+                        <div className="p-2.5 rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400">
+                          <Pill size={20} />
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase text-muted-foreground">Total Prescribed Items</p>
+                          <p className="text-xl font-bold text-foreground mt-0.5">{reportData.total_items ?? 0}</p>
+                        </div>
+                      </div>
+                    </Card>
+                    <Card className="p-4 shadow-sm border-border">
+                      <div className="flex items-center gap-3">
+                        <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400">
+                          <PackageCheck size={20} />
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase text-muted-foreground">Total Dispensed Quantity</p>
+                          <p className="text-xl font-bold text-foreground mt-0.5">{reportData.total_qty ?? 0}</p>
+                        </div>
+                      </div>
+                    </Card>
+                    <Card className="p-4 shadow-sm border-border col-span-2 md:col-span-1">
+                      <div className="flex items-center gap-3">
+                        <div className="p-2.5 rounded-xl bg-purple-50 text-purple-600 dark:bg-purple-950/40 dark:text-purple-400">
+                          <Activity size={20} />
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase text-muted-foreground">Dispense Records</p>
+                          <p className="text-xl font-bold text-foreground mt-0.5">{reportData.table?.rows?.length ?? 0}</p>
+                        </div>
+                      </div>
+                    </Card>
+                  </div>
+                  <ReportTable table={reportData.table} />
+                </>
+              )}
+
+              {/* TAB 5: PHARMACY STOCK LEDGER */}
+              {activeTab === 'pharmacy-stock' && (
+                <>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
+                    <Card className="p-3.5 shadow-sm border-border">
+                      <p className="text-[10px] font-bold uppercase text-muted-foreground">Total Catalog Items</p>
+                      <p className="text-xl font-bold text-foreground mt-1">{reportData.total ?? 0}</p>
+                    </Card>
+                    <Card className="p-3.5 shadow-sm border-amber-200 bg-amber-50/30 dark:bg-amber-950/20">
+                      <p className="text-[10px] font-bold uppercase text-amber-700 dark:text-amber-400">Low Stock</p>
+                      <p className="text-xl font-bold text-amber-700 dark:text-amber-300 mt-1">{reportData.low ?? 0}</p>
+                    </Card>
+                    <Card className="p-3.5 shadow-sm border-red-200 bg-red-50/30 dark:bg-red-950/20">
+                      <p className="text-[10px] font-bold uppercase text-red-700 dark:text-red-400">Out of Stock</p>
+                      <p className="text-xl font-bold text-red-700 dark:text-red-300 mt-1">{reportData.out_of_stock ?? 0}</p>
+                    </Card>
+                    <Card className="p-3.5 shadow-sm border-amber-200 bg-amber-50/30 dark:bg-amber-950/20">
+                      <p className="text-[10px] font-bold uppercase text-amber-700 dark:text-amber-400">Near Expiry (30d)</p>
+                      <p className="text-xl font-bold text-amber-700 dark:text-amber-300 mt-1">{reportData.near_expiry ?? 0}</p>
+                    </Card>
+                    <Card className="p-3.5 shadow-sm border-red-200 bg-red-50/30 dark:bg-red-950/20">
+                      <p className="text-[10px] font-bold uppercase text-red-700 dark:text-red-400">Expired Medicines</p>
+                      <p className="text-xl font-bold text-red-700 dark:text-red-300 mt-1">{reportData.expired ?? 0}</p>
+                    </Card>
+                  </div>
+                  <ReportTable table={reportData.table} />
+                </>
+              )}
+
+              {/* TAB 6: PRACTITIONER PERFORMANCE */}
+              {activeTab === 'doctors' && (
+                <>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    <Card className="p-4 shadow-sm border-border">
+                      <div className="flex items-center gap-3">
+                        <div className="p-2.5 rounded-xl bg-teal-50 text-teal-600 dark:bg-teal-950/40 dark:text-teal-400">
+                          <Stethoscope size={20} />
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase text-muted-foreground">Doctors Evaluated</p>
+                          <p className="text-xl font-bold text-foreground mt-0.5">{reportData.rows?.length ?? 0}</p>
+                        </div>
+                      </div>
+                    </Card>
+                    <Card className="p-4 shadow-sm border-border">
+                      <div className="flex items-center gap-3">
+                        <div className="p-2.5 rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400">
+                          <Activity size={20} />
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase text-muted-foreground">OPD Consultations</p>
+                          <p className="text-xl font-bold text-foreground mt-0.5">{reportData.total?.total_opd ?? 0}</p>
+                        </div>
+                      </div>
+                    </Card>
+                    <Card className="p-4 shadow-sm border-border">
+                      <div className="flex items-center gap-3">
+                        <div className="p-2.5 rounded-xl bg-purple-50 text-purple-600 dark:bg-purple-950/40 dark:text-purple-400">
+                          <Layers size={20} />
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase text-muted-foreground">Procedures / IPD</p>
+                          <p className="text-xl font-bold text-foreground mt-0.5">
+                            {(reportData.total?.total_ipd ?? 0) + (reportData.total?.total_procedures ?? 0)}
+                          </p>
+                        </div>
+                      </div>
+                    </Card>
+                    <Card className="p-4 shadow-sm border-border">
+                      <div className="flex items-center gap-3">
+                        <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400">
+                          <IndianRupee size={20} />
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase text-muted-foreground">Doctor Revenue</p>
+                          <p className="text-xl font-bold text-foreground mt-0.5">
+                            ₹{(reportData.total?.total_revenue ?? 0).toLocaleString()}
+                          </p>
+                        </div>
+                      </div>
+                    </Card>
+                  </div>
+                  <ReportTable table={reportData.table} />
+                </>
+              )}
+
+              {/* TAB 7: PATIENT DEMOGRAPHICS */}
+              {activeTab === 'patients' && (
+                <>
+                  <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                    <Card className="p-4 shadow-sm border-border">
+                      <div className="flex items-center gap-3">
+                        <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400">
+                          <Users size={20} />
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase text-muted-foreground">New Registrations</p>
+                          <p className="text-xl font-bold text-foreground mt-0.5">{reportData.new_registrations ?? 0}</p>
+                        </div>
+                      </div>
+                    </Card>
+                    <Card className="p-4 shadow-sm border-border">
+                      <div className="flex items-center gap-3">
+                        <div className="p-2.5 rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400">
+                          <Activity size={20} />
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase text-muted-foreground">Visiting Patients</p>
+                          <p className="text-xl font-bold text-foreground mt-0.5">{reportData.visiting_patients ?? 0}</p>
+                        </div>
+                      </div>
+                    </Card>
+                    <Card className="p-4 shadow-sm border-border col-span-2 md:col-span-1">
+                      <div className="flex items-center gap-3">
+                        <div className="p-2.5 rounded-xl bg-purple-50 text-purple-600 dark:bg-purple-950/40 dark:text-purple-400">
+                          <CheckCircle2 size={20} />
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase text-muted-foreground">Total Footfall</p>
+                          <p className="text-xl font-bold text-foreground mt-0.5">
+                            {(reportData.new_registrations ?? 0) + (reportData.visiting_patients ?? 0)}
+                          </p>
+                        </div>
+                      </div>
+                    </Card>
+                  </div>
+                  <ReportTable table={reportData.table} />
+                </>
+              )}
+
+              {/* TAB 8: PANCHAKARMA CYCLES */}
+              {activeTab === 'panchakarma' && (
+                <>
+                  <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                    <Card className="p-4 shadow-sm border-border">
+                      <div className="flex items-center gap-3">
+                        <div className="p-2.5 rounded-xl bg-teal-50 text-teal-600 dark:bg-teal-950/40 dark:text-teal-400">
+                          <BriefcaseMedical size={20} />
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase text-muted-foreground">Therapy Plans Created</p>
+                          <p className="text-xl font-bold text-foreground mt-0.5">{reportData.plans_created ?? 0}</p>
+                        </div>
+                      </div>
+                    </Card>
+                    <Card className="p-4 shadow-sm border-border">
+                      <div className="flex items-center gap-3">
+                        <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400">
+                          <CheckCircle2 size={20} />
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase text-muted-foreground">Sessions Completed</p>
+                          <p className="text-xl font-bold text-foreground mt-0.5">{reportData.sessions_completed ?? 0}</p>
+                        </div>
+                      </div>
+                    </Card>
+                    <Card className="p-4 shadow-sm border-border col-span-2 md:col-span-1">
+                      <div className="flex items-center gap-3">
+                        <div className="p-2.5 rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950/40 dark:text-amber-400">
+                          <Layers size={20} />
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase text-muted-foreground">Therapy Modalities</p>
+                          <p className="text-xl font-bold text-foreground mt-0.5">
+                            {reportData.by_procedure?.length ?? 0}
+                          </p>
+                        </div>
+                      </div>
+                    </Card>
+                  </div>
+                  <ReportTable table={reportData.table} />
+                </>
+              )}
+
+              {/* TAB 9: REFERRALS & AFFILIATES */}
+              {activeTab === 'referrals' && (
+                <>
+                  <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                    <Card className="p-4 shadow-sm border-border">
+                      <div className="flex items-center gap-3">
+                        <div className="p-2.5 rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400">
+                          <ArrowLeftRight size={20} />
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase text-muted-foreground">Total Referrals</p>
+                          <p className="text-xl font-bold text-foreground mt-0.5">{reportData.created ?? 0}</p>
+                        </div>
+                      </div>
+                    </Card>
+                    <Card className="p-4 shadow-sm border-border">
+                      <div className="flex items-center gap-3">
+                        <div className="p-2.5 rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950/40 dark:text-amber-400">
+                          <AlertTriangle size={20} />
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase text-muted-foreground">Pending Review</p>
+                          <p className="text-xl font-bold text-foreground mt-0.5">{reportData.pending ?? 0}</p>
+                        </div>
+                      </div>
+                    </Card>
+                    <Card className="p-4 shadow-sm border-border col-span-2 md:col-span-1">
+                      <div className="flex items-center gap-3">
+                        <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400">
+                          <CheckCircle2 size={20} />
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase text-muted-foreground">Completed Referrals</p>
+                          <p className="text-xl font-bold text-foreground mt-0.5">{reportData.completed ?? 0}</p>
+                        </div>
+                      </div>
+                    </Card>
+                  </div>
+                  <ReportTable table={reportData.table} />
+                </>
+              )}
+
+              {/* TAB 10: PURCHASE REGISTER */}
+              {activeTab === 'pharmacy-purchase' && (
+                <>
+                  <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                    <Card className="p-4 shadow-sm border-border">
+                      <div className="flex items-center gap-3">
+                        <div className="p-2.5 rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400">
+                          <PackageCheck size={20} />
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase text-muted-foreground">Purchase Lines</p>
+                          <p className="text-xl font-bold text-foreground mt-0.5">{reportData.rows?.length ?? 0}</p>
+                        </div>
+                      </div>
+                    </Card>
+                    <Card className="p-4 shadow-sm border-border col-span-2 md:col-span-1">
+                      <div className="flex items-center gap-3">
+                        <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400">
+                          <IndianRupee size={20} />
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase text-muted-foreground">Total Purchase Value</p>
+                          <p className="text-xl font-bold text-foreground mt-0.5">₹{(reportData.total_value ?? 0).toLocaleString()}</p>
+                        </div>
+                      </div>
+                    </Card>
+                  </div>
+                  <ReportTable table={reportData.table} />
+                </>
+              )}
+
+              {/* TAB 11: SALES REGISTER */}
+              {activeTab === 'pharmacy-sales' && (
+                <>
+                  <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                    <Card className="p-4 shadow-sm border-border">
+                      <div className="flex items-center gap-3">
+                        <div className="p-2.5 rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400">
+                          <Pill size={20} />
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase text-muted-foreground">Sales Lines</p>
+                          <p className="text-xl font-bold text-foreground mt-0.5">{reportData.rows?.length ?? 0}</p>
+                        </div>
+                      </div>
+                    </Card>
+                    <Card className="p-4 shadow-sm border-border">
+                      <div className="flex items-center gap-3">
+                        <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400">
+                          <IndianRupee size={20} />
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase text-muted-foreground">Revenue</p>
+                          <p className="text-xl font-bold text-foreground mt-0.5">₹{(reportData.total_revenue ?? 0).toLocaleString()}</p>
+                        </div>
+                      </div>
+                    </Card>
+                    <Card className="p-4 shadow-sm border-border col-span-2 md:col-span-1">
+                      <div className="flex items-center gap-3">
+                        <div className="p-2.5 rounded-xl bg-purple-50 text-purple-600 dark:bg-purple-950/40 dark:text-purple-400">
+                          <Activity size={20} />
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase text-muted-foreground">Margin</p>
+                          <p className="text-xl font-bold text-foreground mt-0.5">₹{(reportData.total_margin ?? 0).toLocaleString()}</p>
+                        </div>
+                      </div>
+                    </Card>
+                  </div>
+                  <ReportTable table={reportData.table} />
+                </>
+              )}
+
+              {/* TAB 12: STOCK VALUATION */}
+              {activeTab === 'pharmacy-valuation' && (
+                <>
+                  <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                    <Card className="p-4 shadow-sm border-border">
+                      <div className="flex items-center gap-3">
+                        <div className="p-2.5 rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400">
+                          <Layers size={20} />
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase text-muted-foreground">Medicines In Stock</p>
+                          <p className="text-xl font-bold text-foreground mt-0.5">{reportData.rows?.length ?? 0}</p>
+                        </div>
+                      </div>
+                    </Card>
+                    <Card className="p-4 shadow-sm border-border">
+                      <div className="flex items-center gap-3">
+                        <div className="p-2.5 rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950/40 dark:text-amber-400">
+                          <IndianRupee size={20} />
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase text-muted-foreground">Cost Value</p>
+                          <p className="text-xl font-bold text-foreground mt-0.5">₹{(reportData.total_cost ?? 0).toLocaleString()}</p>
+                        </div>
+                      </div>
+                    </Card>
+                    <Card className="p-4 shadow-sm border-border col-span-2 md:col-span-1">
+                      <div className="flex items-center gap-3">
+                        <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400">
+                          <IndianRupee size={20} />
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase text-muted-foreground">Retail Value</p>
+                          <p className="text-xl font-bold text-foreground mt-0.5">₹{(reportData.total_retail ?? 0).toLocaleString()}</p>
+                        </div>
+                      </div>
+                    </Card>
+                  </div>
+                  <ReportTable table={reportData.table} />
+                </>
               )}
             </div>
           ) : (
             <div className="flex flex-col items-center justify-center p-16 bg-card rounded-2xl border border-border shadow-sm text-center">
               <ShieldAlert className="h-10 w-10 text-muted-foreground/60 mb-2" />
               <p className="text-sm font-semibold text-foreground">Select a report</p>
-              <p className="text-xs text-muted-foreground mt-1">Please select an analytics category from the sidebar navigation panel.</p>
+              <p className="text-xs text-muted-foreground mt-1">
+                Please select an analytics category from the sidebar navigation panel.
+              </p>
             </div>
           )}
-        </div>
-      </div>
     </div>
   )
 }

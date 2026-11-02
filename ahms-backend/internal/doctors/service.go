@@ -47,11 +47,14 @@ func (s *service) Create(req CreateDoctorRequest) (*models.Doctor, error) {
 	}
 
 	user := &models.User{
-		FullName:     req.FullName,
-		Email:        req.Email,
-		Mobile:       req.Mobile,
-		PasswordHash: hash,
-		IsActive:     true,
+		FullName:       req.FullName,
+		Email:          req.Email,
+		Mobile:         req.Mobile,
+		PasswordHash:   hash,
+		Designation:    req.Designation,
+		Qualification:  req.Qualification,
+		RegistrationNo: req.RegistrationNo,
+		IsActive:       true,
 	}
 
 	roleID, err := s.repo.DoctorRoleID()
@@ -64,6 +67,8 @@ func (s *service) Create(req CreateDoctorRequest) (*models.Doctor, error) {
 		DepartmentID:    deptID,
 		Specialization:  req.Specialization,
 		Qualification:   req.Qualification,
+		Designation:     req.Designation,
+		RegistrationNo:  req.RegistrationNo,
 		ExperienceYears: req.ExperienceYears,
 		ConsultationFee: req.ConsultationFee,
 		ImageUrl:        req.ImageUrl,
@@ -104,6 +109,8 @@ func (s *service) Update(id uuid.UUID, req UpdateDoctorRequest) (*models.Doctor,
 	doctor.Department = models.Department{} // Clear preloaded department to prevent GORM from overriding DepartmentID
 	doctor.Specialization = req.Specialization
 	doctor.Qualification = req.Qualification
+	doctor.Designation = req.Designation
+	doctor.RegistrationNo = req.RegistrationNo
 	doctor.ExperienceYears = req.ExperienceYears
 	doctor.ConsultationFee = req.ConsultationFee
 	doctor.ImageUrl = req.ImageUrl
@@ -113,6 +120,9 @@ func (s *service) Update(id uuid.UUID, req UpdateDoctorRequest) (*models.Doctor,
 
 	doctor.User.FullName = req.FullName
 	doctor.User.Mobile = req.Mobile
+	doctor.User.Designation = req.Designation
+	doctor.User.Qualification = req.Qualification
+	doctor.User.RegistrationNo = req.RegistrationNo
 
 	if err := s.repo.Update(doctor); err != nil {
 		return nil, err

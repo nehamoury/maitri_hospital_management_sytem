@@ -1,6 +1,7 @@
 package lab
 
 import (
+	"strings"
 	"time"
 
 	"github.com/ahms/backend/internal/models"
@@ -139,6 +140,7 @@ type OrderItemResponse struct {
 	TestCode               string     `json:"test_code"`
 	TestUnit               string     `json:"test_unit"`
 	SampleType             string     `json:"sample_type"`
+	Cost                   float64    `json:"cost"`
 	Status                 string     `json:"status"`
 	ResultValue            string     `json:"result_value,omitempty"`
 	ResultUnit             string     `json:"result_unit,omitempty"`
@@ -171,6 +173,11 @@ type OrderResponse struct {
 	PatientID      uuid.UUID          `json:"patient_id"`
 	PatientName    string             `json:"patient_name"`
 	PatientUHID    string             `json:"patient_uhid"`
+	PatientAge     int                `json:"patient_age"`
+	PatientGender  string             `json:"patient_gender"`
+	PatientMobile  string             `json:"patient_mobile"`
+	PatientAddress string             `json:"patient_address"`
+	TotalAmount    float64            `json:"total_amount"`
 	EncounterID    *uuid.UUID         `json:"encounter_id,omitempty"`
 	AdmissionID    *uuid.UUID         `json:"admission_id,omitempty"`
 	DepartmentID   *uuid.UUID         `json:"department_id,omitempty"`
@@ -222,6 +229,7 @@ func orderItemToResponse(item models.InvestigationOrderItem) OrderItemResponse {
 		r.TestCode = item.Test.Code
 		r.TestUnit = item.Test.Unit
 		r.SampleType = item.Test.SampleType
+		r.Cost = item.Test.Cost
 	}
 	if item.ResultedByUser != nil {
 		r.ResultedByName = item.ResultedByUser.FullName
@@ -269,7 +277,16 @@ func orderToResponse(o models.InvestigationOrder) OrderResponse {
 	if o.Patient.ID != uuid.Nil {
 		resp.PatientName = o.Patient.FullName
 		resp.PatientUHID = o.Patient.UHID
+		resp.PatientAge = o.Patient.Age
+		resp.PatientGender = o.Patient.Gender
+		resp.PatientMobile = o.Patient.Mobile
+		resp.PatientAddress = strings.TrimSpace(strings.Join([]string{o.Patient.Address, o.Patient.City, o.Patient.State, o.Patient.Pincode}, ", "))
 	}
+	var total float64
+	for _, item := range o.Items {
+		total += item.Test.Cost
+	}
+	resp.TotalAmount = total
 	if o.OrderedByUser.ID != uuid.Nil {
 		resp.OrderedBy = o.OrderedByUser.FullName
 	}

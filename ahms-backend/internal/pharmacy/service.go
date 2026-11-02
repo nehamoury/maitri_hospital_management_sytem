@@ -17,7 +17,30 @@ type Service interface {
 	AdjustStock(id uuid.UUID, req StockAdjustRequest, userID uuid.UUID) (*models.Medicine, error)
 	ReturnStock(id uuid.UUID, req ReturnStockRequest, userID uuid.UUID) (*models.Medicine, error)
 	ListTransactions(id uuid.UUID) ([]models.InventoryTransaction, error)
-	Dispense(prescriptionID uuid.UUID, req DispenseRequest, userID uuid.UUID, scope *models.DataScope) (*models.Prescription, error)
+	Dispense(prescriptionID uuid.UUID, req DispenseRequest, userID uuid.UUID, scope *models.DataScope) (*models.Dispensing, bool, error)
+
+	// Phase 2: suppliers, batch-wise inventory and purchasing.
+	CreateSupplier(req CreateSupplierRequest) (*models.Supplier, error)
+	ListSuppliers(search string) ([]models.Supplier, error)
+	GetSupplier(id uuid.UUID) (*models.Supplier, error)
+	UpdateSupplier(id uuid.UUID, req UpdateSupplierRequest) (*models.Supplier, error)
+	GetMedicineBatches(id uuid.UUID) ([]models.MedicineBatch, error)
+
+	CreatePurchase(req CreatePurchaseRequest, userID uuid.UUID) (*models.PurchaseInvoice, error)
+	UpdatePurchase(id uuid.UUID, req CreatePurchaseRequest) (*models.PurchaseInvoice, error)
+	FinalizePurchase(id uuid.UUID, userID uuid.UUID) (*models.PurchaseInvoice, error)
+	GetPurchase(id uuid.UUID) (*models.PurchaseInvoice, error)
+	ListPurchases(status, supplierID string) ([]models.PurchaseInvoice, error)
+
+	// Phase 5: stock + expiry alerts.
+	GetStockAlerts() (*StockAlertsResponse, error)
+	AdjustBatch(batchID uuid.UUID, req BatchAdjustRequest, userID uuid.UUID) (*models.MedicineBatch, error)
+
+	// Phase 5: patient returns.
+	ReturnDispensing(dispensingID uuid.UUID, req ReturnDispensingRequest, userID uuid.UUID) (*models.Dispensing, bool, error)
+
+	// Phase 5: purchase returns to supplier.
+	ReturnPurchaseLine(invoiceID uuid.UUID, req PurchaseReturnRequest, userID uuid.UUID) (*models.PurchaseInvoice, error)
 }
 
 type service struct {
@@ -32,12 +55,27 @@ func NewService(repo Repository) Service {
 func (s *service) CreateMedicine(req CreateMedicineRequest) (*models.Medicine, error) {
 	m := &models.Medicine{
 		Name:              req.Name,
+		GenericName:       req.GenericName,
+		BrandName:         req.BrandName,
+		Category:          req.Category,
+		Manufacturer:      req.Manufacturer,
+		MedicineType:      req.MedicineType,
+		Strength:          req.Strength,
+		DosageForm:        req.DosageForm,
 		Formulation:       req.Formulation,
 		Unit:              req.Unit,
-		BatchNumber:       req.BatchNumber,
-		StockQty:          req.StockQty,
+		StockUnit:         firstNonEmpty(req.StockUnit, req.Unit),
+		DispensingUnit:    firstNonEmpty(req.DispensingUnit, req.Unit),
+		PurchaseUnit:      req.PurchaseUnit,
+		PackSize:          req.PackSize,
+		SellingPrice:      req.SellingPrice,
+		TaxRate:           req.TaxRate,
 		LowStockThreshold: req.LowStockThreshold,
+		ReorderLevel:      req.ReorderLevel,
 		IsActive:          true,
+	}
+	if m.PackSize <= 0 {
+		m.PackSize = 1
 	}
 	if req.ExpiryDate != "" {
 		if t, err := time.Parse("2006-01-02", req.ExpiryDate); err == nil {
@@ -47,10 +85,50 @@ func (s *service) CreateMedicine(req CreateMedicineRequest) (*models.Medicine, e
 	if m.LowStockThreshold == 0 {
 		m.LowStockThreshold = 10
 	}
+	// Opening stock (if any) is received as a single batch through the same
+	// finalize path so the ledger stays the source of truth.
+	med, err := s.persistMedicine(m)
+	if err != nil {
+		return nil, err
+	}
+	if req.StockQty > 0 {
+		batchNo := req.BatchNumber
+		if batchNo == "" {
+			batchNo = "OPENING"
+		}
+		var expiry *time.Time
+		if req.ExpiryDate != "" {
+			if t, err := time.Parse("2006-01-02", req.ExpiryDate); err == nil {
+				expiry = &t
+			}
+		}
+		if err := s.repo.ReceiveStock(med.ID, req.StockQty, batchNo, expiry, med.PurchasePrice, "OPENING", uuid.Nil); err != nil {
+			return nil, err
+		}
+		return s.repo.FindMedicineByID(med.ID)
+	}
+	return med, nil
+}
+
+// persistMedicine creates the master row, guarding against a duplicate name so
+// the unique index surfaces as a clean service error.
+func (s *service) persistMedicine(m *models.Medicine) (*models.Medicine, error) {
+	if existing, err := s.repo.FindMedicineByUniqueName(m.Name); err == nil && existing != nil {
+		return nil, errors.New("a medicine with this name already exists")
+	}
 	if err := s.repo.CreateMedicine(m); err != nil {
 		return nil, err
 	}
 	return s.repo.FindMedicineByID(m.ID)
+}
+
+func firstNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
 }
 
 func (s *service) ListMedicines(search string, lowStock bool, outOfStock bool, nearExpiry bool, expired bool) ([]models.Medicine, error) {
@@ -67,10 +145,25 @@ func (s *service) UpdateMedicine(id uuid.UUID, req UpdateMedicineRequest) (*mode
 		return nil, err
 	}
 	m.Name = req.Name
+	m.GenericName = req.GenericName
+	m.BrandName = req.BrandName
+	m.Category = req.Category
+	m.Manufacturer = req.Manufacturer
+	m.MedicineType = req.MedicineType
+	m.Strength = req.Strength
+	m.DosageForm = req.DosageForm
 	m.Formulation = req.Formulation
 	m.Unit = req.Unit
-	m.BatchNumber = req.BatchNumber
+	m.StockUnit = firstNonEmpty(req.StockUnit, req.Unit)
+	m.DispensingUnit = firstNonEmpty(req.DispensingUnit, req.Unit)
+	m.PurchaseUnit = req.PurchaseUnit
+	if req.PackSize > 0 {
+		m.PackSize = req.PackSize
+	}
+	m.SellingPrice = req.SellingPrice
+	m.TaxRate = req.TaxRate
 	m.LowStockThreshold = req.LowStockThreshold
+	m.ReorderLevel = req.ReorderLevel
 	if req.ExpiryDate != "" {
 		if t, err := time.Parse("2006-01-02", req.ExpiryDate); err == nil {
 			m.ExpiryDate = &t
@@ -113,34 +206,44 @@ func (s *service) ListTransactions(id uuid.UUID) ([]models.InventoryTransaction,
 	return s.repo.ListTransactions(id)
 }
 
-func (s *service) Dispense(prescriptionID uuid.UUID, req DispenseRequest, userID uuid.UUID, scope *models.DataScope) (*models.Prescription, error) {
+func (s *service) Dispense(prescriptionID uuid.UUID, req DispenseRequest, userID uuid.UUID, scope *models.DataScope) (*models.Dispensing, bool, error) {
 	rx, err := s.repo.FindPrescriptionWithItems(prescriptionID, scope)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
-	updates := make([]dispenseUpdate, 0, len(req.Items))
+	lines := make([]dispenseLine, 0, len(req.Items))
 	for _, in := range req.Items {
 		itemID, err := uuid.Parse(in.PrescriptionItemID)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
-		upd := dispenseUpdate{ItemID: itemID, Dispensed: in.Quantity}
-		if in.MedicineID != "" {
-			mid, err := uuid.Parse(in.MedicineID)
+		medID, err := uuid.Parse(in.MedicineID)
+		if err != nil {
+			return nil, false, err
+		}
+		ln := dispenseLine{PrescriptionItemID: itemID, MedicineID: medID, Qty: float64(in.Quantity)}
+		if in.BatchID != "" {
+			bid, err := uuid.Parse(in.BatchID)
 			if err != nil {
-				return nil, err
+				return nil, false, err
 			}
-			upd.MedicineID = &mid
+			ln.BatchID = &bid
 		}
-		updates = append(updates, upd)
+		lines = append(lines, ln)
 	}
 
-	if err := s.repo.DispenseItems(rx, updates, userID); err != nil {
-		if errors.Is(err, ErrInsufficientStock) {
-			return nil, ErrInsufficientStock
-		}
-		return nil, err
+	opts := dispenseOptions{
+		IdempotencyKey: req.IdempotencyKey,
+		PaymentMethod:  req.PaymentMethod,
+		AmountPaid:     req.AmountPaid,
+		Discount:       req.Discount,
+		Notes:          req.Notes,
 	}
-	return s.repo.FindPrescriptionWithItems(prescriptionID, scope)
+
+	disp, duplicate, err := s.repo.CreateDispensing(rx, lines, opts, userID)
+	if err != nil {
+		return nil, false, err
+	}
+	return disp, duplicate, nil
 }

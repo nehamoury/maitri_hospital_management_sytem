@@ -30,6 +30,8 @@ func toResponse(d *models.Doctor) DoctorResponse {
 		DepartmentName:  d.Department.Name,
 		Specialization:  d.Specialization,
 		Qualification:   d.Qualification,
+		Designation:     d.Designation,
+		RegistrationNo:  d.RegistrationNo,
 		ExperienceYears: d.ExperienceYears,
 		ConsultationFee: d.ConsultationFee,
 		ImageUrl:        d.ImageUrl,
