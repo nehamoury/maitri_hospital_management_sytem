@@ -588,7 +588,7 @@ export default function AdmissionDetail() {
               </div>
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="text-xl md:text-2xl font-bold text-slate-900 dark:text-slate-100">
+                  <h1 className="text-xl md:text-2xl font-semibold text-slate-800 dark:text-slate-100">
                     {adm.patient_name}
                   </h1>
                   <span className="rounded-full bg-slate-100 px-3 py-0.5 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
@@ -647,7 +647,7 @@ export default function AdmissionDetail() {
           <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4 border-t border-slate-100 pt-4 dark:border-slate-800">
             <div className="rounded-xl bg-slate-50/80 p-3 border border-slate-100 dark:bg-slate-800/50 dark:border-slate-800">
               <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Admission Date & Time</p>
-              <p className="mt-1 text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+              <p className="mt-1 text-xs font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                 <Calendar size={13} className="text-teal-600" />
                 {new Date(adm.admission_date).toLocaleDateString()}
                 {adm.admission_time ? ` (${adm.admission_time})` : ''}
@@ -671,14 +671,14 @@ export default function AdmissionDetail() {
 
             <div className="rounded-xl bg-slate-50/80 p-3 border border-slate-100 dark:bg-slate-800/50 dark:border-slate-800">
               <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Primary Diagnosis</p>
-              <p className="mt-1 text-xs font-bold text-slate-800 dark:text-slate-200 truncate" title={adm.diagnosis || '—'}>
+              <p className="mt-1 text-xs font-semibold text-slate-800 dark:text-slate-200 truncate" title={adm.diagnosis || '—'}>
                 {adm.diagnosis || 'Under Evaluation'}
               </p>
             </div>
 
             <div className="rounded-xl bg-slate-50/80 p-3 border border-slate-100 dark:bg-slate-800/50 dark:border-slate-800">
               <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Expected Discharge</p>
-              <p className="mt-1 text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+              <p className="mt-1 text-xs font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                 <Clock size={13} className="text-slate-400" />
                 {adm.expected_discharge_date ? new Date(adm.expected_discharge_date).toLocaleDateString() : 'To be planned'}
               </p>
@@ -796,7 +796,7 @@ export default function AdmissionDetail() {
           {Object.keys(latestVitals).length > 0 && (
             <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
               <div className="mb-3 flex items-center justify-between">
-                <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
                   <Heart size={14} className="text-red-500" /> Latest Recorded Vitals Snapshot
                 </p>
                 {latestVitalNote?.recorded_at && (
@@ -808,7 +808,7 @@ export default function AdmissionDetail() {
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-6">
                 <div className="rounded-xl bg-slate-50 p-2.5 text-center dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
                   <p className="text-[10px] font-bold uppercase text-slate-400">Blood Pressure</p>
-                  <p className="mt-0.5 text-sm font-bold text-slate-800 dark:text-slate-200">
+                  <p className="mt-0.5 text-sm font-semibold text-slate-800 dark:text-slate-200">
                     {latestVitals.bp_systolic && latestVitals.bp_diastolic
                       ? `${latestVitals.bp_systolic}/${latestVitals.bp_diastolic} mmHg`
                       : latestVitals.bp || '—'}
@@ -816,31 +816,31 @@ export default function AdmissionDetail() {
                 </div>
                 <div className="rounded-xl bg-slate-50 p-2.5 text-center dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
                   <p className="text-[10px] font-bold uppercase text-slate-400">Pulse</p>
-                  <p className="mt-0.5 text-sm font-bold text-slate-800 dark:text-slate-200">
+                  <p className="mt-0.5 text-sm font-semibold text-slate-800 dark:text-slate-200">
                     {latestVitals.pulse ? `${latestVitals.pulse} bpm` : '—'}
                   </p>
                 </div>
                 <div className="rounded-xl bg-slate-50 p-2.5 text-center dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
                   <p className="text-[10px] font-bold uppercase text-slate-400">Temp</p>
-                  <p className="mt-0.5 text-sm font-bold text-slate-800 dark:text-slate-200">
+                  <p className="mt-0.5 text-sm font-semibold text-slate-800 dark:text-slate-200">
                     {latestVitals.temp || latestVitals.temperature ? `${latestVitals.temp || latestVitals.temperature} °F` : '—'}
                   </p>
                 </div>
                 <div className="rounded-xl bg-slate-50 p-2.5 text-center dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
                   <p className="text-[10px] font-bold uppercase text-slate-400">SpO₂</p>
-                  <p className="mt-0.5 text-sm font-bold text-slate-800 dark:text-slate-200">
+                  <p className="mt-0.5 text-sm font-semibold text-slate-800 dark:text-slate-200">
                     {latestVitals.spo2 ? `${latestVitals.spo2} %` : '—'}
                   </p>
                 </div>
                 <div className="rounded-xl bg-slate-50 p-2.5 text-center dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
                   <p className="text-[10px] font-bold uppercase text-slate-400">Blood Sugar</p>
-                  <p className="mt-0.5 text-sm font-bold text-slate-800 dark:text-slate-200">
+                  <p className="mt-0.5 text-sm font-semibold text-slate-800 dark:text-slate-200">
                     {latestVitals.blood_sugar ? `${latestVitals.blood_sugar} mg/dL` : '—'}
                   </p>
                 </div>
                 <div className="rounded-xl bg-slate-50 p-2.5 text-center dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
                   <p className="text-[10px] font-bold uppercase text-slate-400">Weight</p>
-                  <p className="mt-0.5 text-sm font-bold text-slate-800 dark:text-slate-200">
+                  <p className="mt-0.5 text-sm font-semibold text-slate-800 dark:text-slate-200">
                     {latestVitals.weight ? `${latestVitals.weight} kg` : '—'}
                   </p>
                 </div>
@@ -938,7 +938,7 @@ export default function AdmissionDetail() {
                 </div>
 
                 <div className="sm:col-span-2 rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800">
-                  <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     Vitals Recorded During This Round (Optional)
                   </p>
                   <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -1041,7 +1041,7 @@ export default function AdmissionDetail() {
             {adm.progress_notes.some((n) => n.note_type === 'VITAL' || (n.vitals && Object.keys(n.vitals).length > 0)) && (
               <div className="border-b border-border p-5">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                  <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                     <FileSpreadsheet size={15} className="text-teal-600" /> Vitals History Chart
                   </h3>
                   <Button
@@ -1081,7 +1081,7 @@ export default function AdmissionDetail() {
                                 })}
                               </span>
                             </td>
-                            <td className="px-3.5 py-2.5 text-xs font-bold text-slate-800 dark:text-slate-200">
+                            <td className="px-3.5 py-2.5 text-xs font-semibold text-slate-800 dark:text-slate-200">
                               {n.vitals?.bp_systolic && n.vitals?.bp_diastolic
                                 ? `${n.vitals.bp_systolic}/${n.vitals.bp_diastolic}`
                                 : n.vitals?.bp ?? '—'}
@@ -1114,7 +1114,7 @@ export default function AdmissionDetail() {
 
             {/* Progress Notes Timeline */}
             <div className="p-5">
-              <h3 className="mb-3 text-sm font-bold text-slate-800 dark:text-slate-200">
+              <h3 className="mb-3 text-sm font-semibold text-slate-800 dark:text-slate-200">
                 Doctor Rounds & Clinical Notes ({adm.progress_notes.length})
               </h3>
               {adm.progress_notes.length === 0 ? (
@@ -1269,7 +1269,7 @@ export default function AdmissionDetail() {
                   >
                     <div>
                       <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2 dark:border-slate-800">
-                        <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                        <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
                           {o.order_type}
                         </span>
                         <Badge color={orderStatusColor(o.status)}>{o.status.replace(/_/g, ' ')}</Badge>
@@ -1378,7 +1378,7 @@ export default function AdmissionDetail() {
           <div className="p-5 space-y-6">
             {/* Active Diet Plan */}
             <div>
-              <h4 className="text-xs font-bold uppercase tracking-wider text-teal-800 dark:text-teal-300 mb-3 flex items-center gap-2">
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-teal-800 dark:text-teal-300 mb-3 flex items-center gap-2">
                 <UtensilsCrossed size={15} /> Active Diet Regimen
               </h4>
               {dietPlans.filter((p) => p.is_active).length === 0 ? (
@@ -1405,7 +1405,7 @@ export default function AdmissionDetail() {
                       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-teal-100 pb-3 dark:border-teal-900">
                         <div>
                           <div className="flex items-center gap-2">
-                            <h3 className="text-base font-bold text-teal-900 dark:text-teal-200">
+                            <h3 className="text-base font-semibold text-teal-900 dark:text-teal-200">
                               {plan.diet_type}
                             </h3>
                             <Badge color="green">Active</Badge>
@@ -1490,7 +1490,7 @@ export default function AdmissionDetail() {
             {/* Diet History & Instructions */}
             {dietPlans.filter((p) => !p.is_active).length > 0 && (
               <div className="border-t border-slate-100 pt-5 dark:border-slate-800">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">Past Diet Regimens</h4>
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">Past Diet Regimens</h4>
                 <div className="space-y-2">
                   {dietPlans
                     .filter((p) => !p.is_active)
@@ -1500,7 +1500,7 @@ export default function AdmissionDetail() {
                         className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 p-3 text-xs dark:border-slate-800"
                       >
                         <div>
-                          <p className="font-bold text-slate-800 dark:text-slate-200">{plan.diet_type}</p>
+                          <p className="font-semibold text-slate-800 dark:text-slate-200">{plan.diet_type}</p>
                           <p className="text-slate-500">
                             {new Date(plan.start_date).toLocaleDateString()} →{' '}
                             {new Date(plan.end_date).toLocaleDateString()}{' '}
@@ -1522,7 +1522,7 @@ export default function AdmissionDetail() {
             {/* Quick Diet Orders History */}
             {adm.diet_orders.length > 0 && (
               <div className="border-t border-slate-100 pt-5 dark:border-slate-800">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">
                   Quick Diet Instructions ({adm.diet_orders.length})
                 </h4>
                 <div className="space-y-2">
@@ -1567,7 +1567,7 @@ export default function AdmissionDetail() {
                     <BedDouble size={26} />
                   </div>
                   <div>
-                    <p className="text-xs font-bold uppercase tracking-wider text-teal-800 dark:text-teal-300">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-teal-800 dark:text-teal-300">
                       Currently Assigned Bed
                     </p>
                     <p className="text-xl font-bold text-slate-900 dark:text-slate-100">
@@ -1584,7 +1584,7 @@ export default function AdmissionDetail() {
               {/* Transfer Form (Only if active) */}
               {isActive && (
                 <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-                  <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200 mb-1 flex items-center gap-2">
+                  <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-200 mb-1 flex items-center gap-2">
                     <ArrowRightLeft size={16} className="text-teal-600" /> Transfer to Another Bed / Ward
                   </h3>
                   <p className="text-xs text-slate-500 mb-4">
@@ -1625,7 +1625,7 @@ export default function AdmissionDetail() {
 
               {/* Bed History Timeline */}
               <div>
-                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3">
                   Bed Movement History ({adm.bed_history.length})
                 </h4>
                 {adm.bed_history.length === 0 ? (
@@ -1677,13 +1677,25 @@ export default function AdmissionDetail() {
                 }${adm.discharged_by ? ` • By ${adm.discharged_by}` : ''}`}
                 action={
                   <div className="flex items-center gap-2">
-                    <Badge color="green">DISCHARGED</Badge>
+                    {adm.discharge.discharge_type === 'EXPIRED' ? (
+                      <Badge color="red">EXPIRED / DECEASED</Badge>
+                    ) : (
+                      <Badge color="green">DISCHARGED ({adm.discharge.discharge_type})</Badge>
+                    )}
                     <Button
-                      variant="primary"
+                      variant="secondary"
                       onClick={() => openDocPrint(`/admissions/${id}/discharge-slip`).catch(() => {})}
                     >
                       <Printer size={14} className="mr-1" /> Print Discharge Slip
                     </Button>
+                    {adm.discharge.discharge_type === 'EXPIRED' && (
+                      <Link
+                        to={`/admin/records/death/new?patient_id=${adm.patient_id}&admission_id=${adm.id}`}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shadow-2xs transition"
+                      >
+                        📋 Official Death Certificate
+                      </Link>
+                    )}
                   </div>
                 }
               />
@@ -1747,11 +1759,36 @@ export default function AdmissionDetail() {
                   >
                     {DISCHARGE_TYPES.map((t) => (
                       <option key={t} value={t}>
-                        {t}
+                        {t === 'EXPIRED' ? 'EXPIRED (Patient Deceased)' : t}
                       </option>
                     ))}
                   </Select>
                 </Field>
+
+                {dischargeForm.discharge_type === 'EXPIRED' && (
+                  <div className="sm:col-span-2 rounded-2xl border border-rose-200 bg-rose-50/80 p-4 text-rose-900 shadow-xs">
+                    <div className="flex items-start gap-3">
+                      <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+                      <div className="flex-1 text-xs space-y-2">
+                        <div>
+                          <p className="font-semibold text-sm text-rose-800">Patient Expiry / Death During Treatment</p>
+                          <p className="text-rose-700 mt-0.5">
+                            Submitting this will discharge the patient with clinical status <strong>EXPIRED</strong>, release bed #{adm.bed_no || ''}, and record hospital mortality.
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                          <Link
+                            to={`/admin/records/death/new?patient_id=${adm.patient_id}&admission_id=${adm.id}`}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-rose-700 text-white text-xs font-semibold hover:bg-rose-800 shadow-2xs transition"
+                          >
+                            📋 Issue Official Death Certificate & Intimation ➔
+                          </Link>
+                          <span className="text-rose-600 text-[11px]">(Auto-loads patient UHID, admission & doctor)</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
                 <Field label="Discharge Date *">
                   <Input
                     type="date"
@@ -1861,7 +1898,7 @@ export default function AdmissionDetail() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
           <div className="bg-card rounded-2xl border border-border w-full max-w-md shadow-2xl overflow-hidden flex flex-col">
             <div className="flex items-center justify-between px-6 py-5 border-b border-border">
-              <h2 className="font-bold text-foreground">Renew Diet Plan</h2>
+              <h2 className="text-lg font-semibold text-foreground">Renew Diet Plan</h2>
               <button onClick={() => setRenewPlan(null)} className="text-muted-foreground hover:text-foreground">
                 <X size={18} />
               </button>
@@ -1892,7 +1929,7 @@ export default function AdmissionDetail() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
           <div className="bg-card rounded-2xl border border-border w-full max-w-md shadow-2xl overflow-hidden flex flex-col">
             <div className="flex items-center justify-between px-6 py-5 border-b border-border">
-              <h2 className="font-bold text-foreground">Cancel Diet Plan</h2>
+              <h2 className="text-lg font-semibold text-foreground">Cancel Diet Plan</h2>
               <button onClick={() => setCancelPlan(null)} className="text-muted-foreground hover:text-foreground">
                 <X size={18} />
               </button>

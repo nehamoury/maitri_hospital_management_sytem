@@ -208,7 +208,7 @@ export default function BirthRecordNew() {
           <span className="text-foreground font-semibold">New Birth Record</span>
         </div>
         <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
+          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-800 dark:text-slate-100 flex items-center gap-2">
             <Baby className="h-6 w-6 text-primary" />
             <span>Record New Birth</span>
           </h1>
@@ -230,7 +230,7 @@ export default function BirthRecordNew() {
               <div className="w-8 h-8 rounded-lg bg-pink-100 text-pink-700 dark:bg-pink-950/60 dark:text-pink-300 flex items-center justify-center font-bold text-sm">
                 1
               </div>
-              <h2 className="text-base font-bold text-foreground">Mother Information</h2>
+              <h2 className="text-base font-semibold text-slate-700 dark:text-slate-200">Mother Information</h2>
             </div>
             <div className="flex items-center gap-1 bg-muted/40 p-1 rounded-xl text-xs">
               <button
@@ -376,7 +376,7 @@ export default function BirthRecordNew() {
             <div className="w-8 h-8 rounded-lg bg-teal-100 text-teal-700 dark:bg-teal-950/60 dark:text-teal-300 flex items-center justify-center font-bold text-sm">
               2
             </div>
-            <h2 className="text-base font-bold text-foreground">Delivery & Newborn Details</h2>
+            <h2 className="text-base font-semibold text-slate-700 dark:text-slate-200">Delivery & Newborn Details</h2>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
@@ -529,7 +529,7 @@ export default function BirthRecordNew() {
             <div className="w-8 h-8 rounded-lg bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 flex items-center justify-center font-bold text-sm">
               3
             </div>
-            <h2 className="text-base font-bold text-foreground">Father & Family Details</h2>
+            <h2 className="text-base font-semibold text-slate-700 dark:text-slate-200">Father & Family Details</h2>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
@@ -577,7 +577,7 @@ export default function BirthRecordNew() {
             <div className="w-8 h-8 rounded-lg bg-purple-100 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300 flex items-center justify-center font-bold text-sm">
               4
             </div>
-            <h2 className="text-base font-bold text-foreground">Clinical Observations & Delivery Notes</h2>
+            <h2 className="text-base font-semibold text-slate-700 dark:text-slate-200">Clinical Observations & Delivery Notes</h2>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">

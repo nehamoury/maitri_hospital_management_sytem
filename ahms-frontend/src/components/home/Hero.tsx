@@ -22,7 +22,7 @@ export function Hero() {
     let cancelled = false
     api.get<{ data: { pages: Record<string, boolean> } }>('/page-settings/enabled')
       .then((res) => {
-        if (!cancelled) setAppointmentsEnabled(res.data.data?.pages?.appointments !== false)
+        if (!cancelled) setAppointmentsEnabled(res.data.data?.pages?.online_booking !== false)
       })
       .catch(() => { if (!cancelled) setAppointmentsEnabled(true) })
     return () => { cancelled = true }
@@ -86,7 +86,7 @@ export function Hero() {
         className="relative z-10 w-full max-w-[96%] mx-auto px-4 md:px-8"
       >
         <div className="max-w-3xl">
-          <motion.div variants={fadeUp} className="mb-6 flex items-center gap-3">
+          <motion.div variants={fadeUp} className="mb-6 flex items-center gap-3 rd-hero-badge">
             <span className="text-sm font-bold uppercase tracking-[0.2em]" style={{ color: '#14B8A6' }}>
               NABH ACCREDITED • EST. 1984
             </span>
@@ -94,7 +94,7 @@ export function Hero() {
 
           <motion.h1
             variants={heroTextVariants}
-            className="text-4xl md:text-[3.5rem] lg:text-[4.2rem] font-bold leading-[1.05] tracking-tighter mb-5"
+            className="rd-h1 text-4xl md:text-[3.5rem] lg:text-[4.2rem] font-bold leading-[1.05] tracking-tighter mb-5"
             style={{ fontFamily: "'Outfit', 'Inter', sans-serif", color: '#ffffff' }}
           >
             Ancient healing,<br />

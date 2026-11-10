@@ -53,7 +53,7 @@ export default function BirthRecordDetail() {
     return (
       <div className="p-8 text-center space-y-4">
         <AlertCircle className="h-10 w-10 text-rose-500 mx-auto" />
-        <h2 className="text-lg font-bold text-foreground">Birth Record Not Found</h2>
+        <h2 className="text-lg font-semibold text-foreground">Birth Record Not Found</h2>
         <Link to="/admin/records/birth" className="text-xs text-primary hover:underline">
           Return to Birth Records List
         </Link>
@@ -80,7 +80,7 @@ export default function BirthRecordDetail() {
 
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
+            <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-800 dark:text-slate-100 flex items-center gap-2">
               <Baby className="h-6 w-6 text-primary" />
               <span>Birth Record #{record.case_number}</span>
             </h1>
@@ -183,7 +183,7 @@ export default function BirthRecordDetail() {
           <div className="flex items-center gap-3.5">
             <HospitalLogoIcon className="h-16 w-16" />
             <div>
-              <h2 className="text-xl font-black tracking-tight text-slate-950 uppercase">
+              <h2 className="text-lg font-bold tracking-tight text-slate-800 uppercase">
                 Maitri Ayurvedic Medical College & Hospital
               </h2>
               <p className="text-xs text-slate-600 font-medium">

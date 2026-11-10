@@ -279,7 +279,7 @@ export default function Billing() {
             </div>
 
             <div className="rounded-xl border border-border bg-muted/20 p-5">
-              <h4 className="mb-4 text-xs font-bold uppercase tracking-wider text-foreground">Add Billing Line Items</h4>
+              <h4 className="mb-4 text-xs font-semibold uppercase tracking-wider text-foreground">Add Billing Line Items</h4>
               <div className="grid gap-3 items-end sm:grid-cols-5">
                 <div className="sm:col-span-2">
                   <Field label="Service / Item Description">

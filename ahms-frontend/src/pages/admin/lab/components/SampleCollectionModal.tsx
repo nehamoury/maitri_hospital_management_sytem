@@ -34,7 +34,7 @@ export function SampleCollectionModal({ orderId, onClose, onDone }: Props) {
         <div className="flex items-center justify-between px-6 py-5 border-b border-border">
           <div className="flex items-center gap-2">
             <TestTube size={18} className="text-teal-600" />
-            <h2 className="font-bold text-foreground">Record Sample Collection</h2>
+            <h2 className="text-lg font-semibold text-foreground">Record Sample Collection</h2>
           </div>
           <button onClick={onClose} className="text-muted-foreground hover:text-foreground"><X size={18} /></button>
         </div>

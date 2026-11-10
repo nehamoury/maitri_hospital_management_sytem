@@ -432,7 +432,7 @@ export default function Appointments() {
       {/* ─── Breadcrumb & Title Bar (Matching Cliniva/PreClinic) ────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white tracking-tight">
+          <h1 className="text-xl sm:text-2xl font-semibold text-slate-800 dark:text-slate-100 tracking-tight">
             {activeTab === 'calendar'
               ? 'Appointment Calendar'
               : activeTab === 'kanban'
@@ -466,8 +466,8 @@ export default function Appointments() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111C44] p-4 sm:p-5 shadow-2xs flex items-center justify-between">
           <div>
-            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Total Bookings</p>
-            <h3 className="text-2xl font-bold text-slate-900 dark:text-white mt-1">{metrics.total}</h3>
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">Total Bookings</p>
+            <h3 className="text-2xl font-semibold text-slate-800 dark:text-slate-100 mt-1">{metrics.total}</h3>
             <span className="text-[11px] font-medium text-teal-600 dark:text-teal-400 flex items-center gap-1 mt-0.5">
               <Sparkles className="h-3 w-3" /> All OPD encounters
             </span>
@@ -479,8 +479,8 @@ export default function Appointments() {
 
         <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111C44] p-4 sm:p-5 shadow-2xs flex items-center justify-between">
           <div>
-            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Scheduled Today</p>
-            <h3 className="text-2xl font-bold text-blue-600 dark:text-blue-400 mt-1">{metrics.today}</h3>
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">Scheduled Today</p>
+            <h3 className="text-2xl font-semibold text-blue-600 dark:text-blue-400 mt-1">{metrics.today}</h3>
             <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
               Queue tokens active
             </span>
@@ -492,8 +492,8 @@ export default function Appointments() {
 
         <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111C44] p-4 sm:p-5 shadow-2xs flex items-center justify-between">
           <div>
-            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Completed Visits</p>
-            <h3 className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">{metrics.completed}</h3>
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">Completed Visits</p>
+            <h3 className="text-2xl font-semibold text-emerald-600 dark:text-emerald-400 mt-1">{metrics.completed}</h3>
             <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400 flex items-center gap-1 mt-0.5">
               <CheckCircle2 className="h-3 w-3" /> Checked out
             </span>
@@ -505,8 +505,8 @@ export default function Appointments() {
 
         <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111C44] p-4 sm:p-5 shadow-2xs flex items-center justify-between">
           <div>
-            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Cancelled / No-Show</p>
-            <h3 className="text-2xl font-bold text-rose-600 dark:text-rose-400 mt-1">{metrics.cancelled}</h3>
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">Cancelled / No-Show</p>
+            <h3 className="text-2xl font-semibold text-rose-600 dark:text-rose-400 mt-1">{metrics.cancelled}</h3>
             <span className="text-[11px] font-medium text-rose-500 dark:text-rose-400">
               Slots released
             </span>
@@ -528,7 +528,7 @@ export default function Appointments() {
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
-              <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+              <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
                 {calendarDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
               </h2>
               <button
@@ -640,7 +640,7 @@ export default function Appointments() {
         <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-6 shadow-xs space-y-6">
           <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
             <div>
-              <h2 className="text-lg font-bold text-slate-900 dark:text-white">OPD Appointments Board</h2>
+              <h2 className="text-lg font-semibold text-slate-900 dark:text-white">OPD Appointments Board</h2>
               <p className="text-xs text-slate-500">Real-time status progression from scheduled to consultation completion</p>
             </div>
             <button
@@ -657,7 +657,7 @@ export default function Appointments() {
               <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2.5">
                 <div className="flex items-center gap-2">
                   <div className="h-2.5 w-2.5 rounded-full bg-amber-500" />
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-slate-800 dark:text-slate-200">
                     Scheduled / In-Queue
                   </span>
                 </div>
@@ -718,7 +718,7 @@ export default function Appointments() {
               <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2.5">
                 <div className="flex items-center gap-2">
                   <div className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-slate-800 dark:text-slate-200">
                     Completed
                   </span>
                 </div>
@@ -739,7 +739,7 @@ export default function Appointments() {
                         <span className="text-[11px] font-mono text-emerald-600 font-bold">Token #{a.token_number}</span>
                         <span className="text-[10px] text-slate-400">{formatDate(a.appointment_date)}</span>
                       </div>
-                      <h4 className="text-sm font-bold text-slate-900 dark:text-white">{a.patient_name}</h4>
+                      <h4 className="text-sm font-semibold text-slate-900 dark:text-white">{a.patient_name}</h4>
                       <p className="text-[11px] text-slate-500">{a.doctor_name}</p>
                     </div>
                   ))}
@@ -751,7 +751,7 @@ export default function Appointments() {
               <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2.5">
                 <div className="flex items-center gap-2">
                   <div className="h-2.5 w-2.5 rounded-full bg-rose-500" />
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-slate-800 dark:text-slate-200">
                     Cancelled
                   </span>
                 </div>
@@ -772,7 +772,7 @@ export default function Appointments() {
                         <span className="text-[11px] font-mono text-rose-500 font-bold">Token #{a.token_number}</span>
                         <span className="text-[10px] text-slate-400">{formatDate(a.appointment_date)}</span>
                       </div>
-                      <h4 className="text-sm font-bold text-slate-900 dark:text-white">{a.patient_name}</h4>
+                      <h4 className="text-sm font-semibold text-slate-900 dark:text-white">{a.patient_name}</h4>
                       <p className="text-[11px] text-slate-500">{a.doctor_name}</p>
                     </div>
                   ))}
@@ -787,7 +787,7 @@ export default function Appointments() {
         <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-6 shadow-xs space-y-6">
           <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
             <div>
-              <h2 className="text-lg font-bold text-slate-900 dark:text-white">Online & Walk-In Appointment Requests</h2>
+              <h2 className="text-lg font-semibold text-slate-900 dark:text-white">Online & Walk-In Appointment Requests</h2>
               <p className="text-xs text-slate-500">Unassigned public consultations awaiting doctor slot confirmation</p>
             </div>
             <button
@@ -800,7 +800,7 @@ export default function Appointments() {
 
           <div className="p-8 text-center bg-slate-50 dark:bg-slate-900/40 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
             <CheckCircle2 className="h-10 w-10 text-teal-600 mx-auto mb-2 opacity-80" />
-            <h3 className="text-sm font-bold text-slate-800 dark:text-white">All Incoming Requests Scheduled</h3>
+            <h3 className="text-sm font-semibold text-slate-800 dark:text-white">All Incoming Requests Scheduled</h3>
             <p className="text-xs text-slate-500 max-w-md mx-auto mt-1">
               There are no pending unapproved requests in the queue. New patient appointments will appear here automatically when booked from the portal.
             </p>
@@ -951,7 +951,7 @@ export default function Appointments() {
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#25388c] hover:bg-[#1c2c72] text-white text-xs font-bold shadow-xs cursor-pointer"
                 >
                   <CalendarPlus className="h-4 w-4" />
-                  <span>+ New Appointment</span>
+                  <span>New Appointment</span>
                 </Link>
               </Can>
             </div>
@@ -960,7 +960,7 @@ export default function Appointments() {
           {/* Table Container */}
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200/80 dark:border-slate-800 text-slate-600 dark:text-slate-400 text-xs font-bold uppercase tracking-wider">
+              <thead className="bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200/80 dark:border-slate-800 text-slate-600 dark:text-slate-400 text-xs font-semibold uppercase tracking-wider">
                 <tr>
                   <th className="py-3.5 px-4 w-10 text-center">
                     <button onClick={toggleSelectAll} className="cursor-pointer text-slate-400 hover:text-slate-700">
@@ -1051,7 +1051,7 @@ export default function Appointments() {
                         {/* Date & Time Column (Matching PreClinic reference image) */}
                         <td className="py-3.5 px-4 whitespace-nowrap">
                           <div className="flex flex-col">
-                            <span className="text-sm font-bold text-slate-900 dark:text-white">
+                            <span className="text-sm font-semibold text-slate-900 dark:text-white">
                               {formatDate(a.appointment_date)}
                             </span>
                             <div className="flex items-center gap-1.5 mt-0.5">
@@ -1182,18 +1182,18 @@ export default function Appointments() {
                                 <button
                                   onClick={() => handleUpdateStatus(a, 'COMPLETED')}
                                   disabled={updatingId === a.id}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-600 hover:text-white dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-700 transition-colors cursor-pointer"
-                                  title="Mark visit as attended and completed"
+                                  className="p-1.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-600 hover:text-white dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-700 transition-colors cursor-pointer"
+                                  title="Mark Completed"
                                 >
-                                  <Check className="h-3.5 w-3.5" /> Complete
+                                  <Check className="h-4 w-4" />
                                 </button>
                                 <button
                                   onClick={() => handleUpdateStatus(a, 'CANCELLED')}
                                   disabled={updatingId === a.id}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-600 hover:text-white dark:bg-rose-950/50 dark:text-rose-300 dark:hover:bg-rose-700 transition-colors cursor-pointer"
-                                  title="Cancel appointment slot"
+                                  className="p-1.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-600 hover:text-white dark:bg-rose-950/50 dark:text-rose-300 dark:hover:bg-rose-700 transition-colors cursor-pointer"
+                                  title="Cancel Appointment"
                                 >
-                                  <X className="h-3.5 w-3.5" /> Cancel
+                                  <X className="h-4 w-4" />
                                 </button>
                               </Can>
                             )}
@@ -1244,7 +1244,7 @@ export default function Appointments() {
             {/* Modal Header */}
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4 mb-5">
               <div>
-                <h3 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <h3 className="text-lg font-semibold text-slate-900 dark:text-white flex items-center gap-2">
                   <CalendarPlus className="h-5 w-5 text-[#25388c] dark:text-teal-400" />
                   Schedule OPD Appointment
                 </h3>

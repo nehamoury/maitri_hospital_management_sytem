@@ -215,7 +215,7 @@ export default function BirthRecords() {
             <span>/</span>
             <span className="text-foreground font-semibold">Birth Records</span>
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
+          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-800 dark:text-slate-100 flex items-center gap-2">
             <Baby className="h-6 w-6 text-primary" />
             <span>Birth Records</span>
           </h1>
@@ -599,7 +599,7 @@ export default function BirthRecords() {
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-card text-card-foreground rounded-2xl border border-border shadow-xl max-w-lg w-full p-6 space-y-4 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between border-b border-border pb-3">
-              <h3 className="text-lg font-bold text-foreground">
+              <h3 className="text-base font-semibold text-slate-700 dark:text-slate-200">
                 Edit Birth Record #{editingRecord.case_number}
               </h3>
               <button
@@ -736,7 +736,7 @@ export default function BirthRecords() {
                 <AlertCircle className="h-5 w-5" />
               </div>
               <div>
-                <h3 className="text-base font-bold text-foreground">Delete Birth Record</h3>
+                <h3 className="text-base font-semibold text-slate-700 dark:text-slate-200">Delete Birth Record</h3>
                 <p className="text-xs text-muted-foreground">This action will soft-delete the record.</p>
               </div>
             </div>

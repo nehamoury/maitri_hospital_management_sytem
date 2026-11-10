@@ -208,13 +208,16 @@ export default function DeathRecords() {
               <span>Dashboard</span>
             </Link>
             <span>/</span>
-            <span className="text-muted-foreground">Records</span>
+            <span className="text-muted-foreground">Clinical</span>
             <span>/</span>
             <span className="text-foreground font-semibold">Death Records</span>
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
+          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-800 dark:text-slate-100 flex items-center gap-2">
             <span>Death Records</span>
           </h1>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Inpatient mortality registry & official death intimation certificates for admitted patients.
+          </p>
         </div>
 
         <div className="flex items-center gap-2">
@@ -572,7 +575,7 @@ export default function DeathRecords() {
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-card text-card-foreground rounded-2xl border border-border shadow-xl max-w-lg w-full p-6 space-y-4 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between border-b border-border pb-3">
-              <h3 className="text-lg font-bold text-foreground">
+              <h3 className="text-base font-semibold text-slate-700 dark:text-slate-200">
                 Edit Death Record #{editingRecord.case_number}
               </h3>
               <button
@@ -687,7 +690,7 @@ export default function DeathRecords() {
                 <AlertCircle className="h-5 w-5" />
               </div>
               <div>
-                <h3 className="text-base font-bold text-foreground">Delete Death Record</h3>
+                <h3 className="text-base font-semibold text-slate-700 dark:text-slate-200">Delete Death Record</h3>
                 <p className="text-xs text-muted-foreground">This action will soft-delete the record.</p>
               </div>
             </div>

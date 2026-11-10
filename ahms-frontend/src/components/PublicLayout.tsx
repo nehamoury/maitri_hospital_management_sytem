@@ -7,7 +7,7 @@ import type { ReactNode } from 'react'
 // This is the main layout wrapper. Outlet renders the matched child route.
 export default function PublicLayout() {
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="flex min-h-screen flex-col public-site">
       <Navbar />
       <main className="flex-1">
         <Outlet />
@@ -21,7 +21,7 @@ export default function PublicLayout() {
 // App.tsx uses <PublicPage><SomePage /></PublicPage> pattern
 export function PublicPage({ children }: { children: ReactNode }) {
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="flex min-h-screen flex-col public-site">
       <Navbar />
       <main className="flex-1">
         {children}

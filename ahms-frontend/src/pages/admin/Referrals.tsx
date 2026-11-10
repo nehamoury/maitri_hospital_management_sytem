@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useMemo } from 'react'
 import { Link, useSearchParams, useNavigate } from 'react-router-dom'
-import { api, errorMessage } from '../../lib/api'
+import { api, errorMessage, openDocPrint } from '../../lib/api'
 import { Can } from '../../lib/can'
 import { Card, CardHeader, Badge, Table, EmptyState, Spinner, PageHeader, Button, Select, Input, Field } from '../../components/ui'
+import { Printer, ArrowRight, Clock, CheckCircle2, AlertCircle, ArrowLeftRight } from 'lucide-react'
 
 interface ReferralItem {
   id: string
@@ -87,7 +88,25 @@ export default function Referrals() {
     api.get<{ data: Department[] }>('/departments').then((res) => setDepartments(res.data.data)).catch(() => {})
   }, [])
 
-  const patientEncounters = encounters.filter((e) => e.patient_id === form.patient_id)
+  const patientEncounters = useMemo(() => {
+    return encounters.filter((e) => e.patient_id === form.patient_id)
+  }, [encounters, form.patient_id])
+
+  // Handle patient selection and auto-select encounter if available
+  const handlePatientSelect = (pid: string) => {
+    const matchedEncounters = encounters.filter((e) => e.patient_id === pid)
+    setForm((prev) => ({
+      ...prev,
+      patient_id: pid,
+      source_encounter_id: matchedEncounters.length > 0 ? matchedEncounters[0].id : '',
+    }))
+  }
+
+  // Summary Metrics calculations
+  const totalCount = incoming ? incoming.length : 0
+  const pendingCount = incoming ? incoming.filter((r) => r.status === 'CREATED' || r.status === 'RECEIVED').length : 0
+  const inProgressCount = incoming ? incoming.filter((r) => r.status === 'ACCEPTED' || r.status === 'CONSULTATION_STARTED').length : 0
+  const completedCount = incoming ? incoming.filter((r) => r.status === 'COMPLETED').length : 0
 
   const create = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -107,75 +126,148 @@ export default function Referrals() {
   }
 
   return (
-    <div>
-      <PageHeader title="Referrals" subtitle="Inter-department referrals" />
-      <div className="mb-4 flex gap-2">
-        <Button variant={tab === 'incoming' ? 'primary' : 'secondary'} onClick={() => setTab('incoming')}>
-          Incoming
-        </Button>
-        <Can permission="referral.create">
-          <Button variant={tab === 'create' ? 'primary' : 'secondary'} onClick={() => setTab('create')}>
-            Create Referral
-          </Button>
-        </Can>
+    <div className="space-y-6">
+      <PageHeader
+        title="Referrals"
+        subtitle="Inter-department medical referrals & specialist transfers"
+        action={
+          <div className="flex gap-2">
+            <Button variant={tab === 'incoming' ? 'primary' : 'secondary'} onClick={() => setTab('incoming')}>
+              Incoming Referrals
+            </Button>
+            <Can permission="referral.create">
+              <Button variant={tab === 'create' ? 'primary' : 'secondary'} onClick={() => setTab('create')}>
+                + Create Referral
+              </Button>
+            </Can>
+          </div>
+        }
+      />
+
+      {/* ─── 4 Top KPI Summary Cards ─── */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-2xs">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-slate-500 uppercase tracking-wider">Total Referrals</span>
+            <div className="h-8 w-8 rounded-xl bg-teal-50 dark:bg-teal-950/40 text-teal-600 flex items-center justify-center">
+              <ArrowLeftRight className="h-4 w-4" />
+            </div>
+          </div>
+          <p className="mt-2 text-2xl font-semibold text-slate-800 dark:text-slate-100 font-mono">{totalCount}</p>
+          <span className="text-[11px] text-slate-400">Recorded transfers</span>
+        </div>
+
+        <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-2xs">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-amber-600 uppercase tracking-wider">Pending Action</span>
+            <div className="h-8 w-8 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 flex items-center justify-center">
+              <Clock className="h-4 w-4" />
+            </div>
+          </div>
+          <p className="mt-2 text-2xl font-semibold text-amber-600 font-mono">{pendingCount}</p>
+          <span className="text-[11px] text-slate-400">Awaiting acknowledgment</span>
+        </div>
+
+        <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-2xs">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-blue-600 uppercase tracking-wider">In Progress</span>
+            <div className="h-8 w-8 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 flex items-center justify-center">
+              <AlertCircle className="h-4 w-4" />
+            </div>
+          </div>
+          <p className="mt-2 text-2xl font-semibold text-blue-600 font-mono">{inProgressCount}</p>
+          <span className="text-[11px] text-slate-400">Accepted / in consult</span>
+        </div>
+
+        <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-2xs">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-emerald-600 uppercase tracking-wider">Completed</span>
+            <div className="h-8 w-8 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 flex items-center justify-center">
+              <CheckCircle2 className="h-4 w-4" />
+            </div>
+          </div>
+          <p className="mt-2 text-2xl font-semibold text-emerald-600 font-mono">{completedCount}</p>
+          <span className="text-[11px] text-slate-400">Consultation done</span>
+        </div>
       </div>
-      {error && <div className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
+
+      {error && <div className="rounded-xl bg-rose-50 border border-rose-200 px-4 py-3 text-sm text-rose-700">{error}</div>}
 
       {tab === 'incoming' && (
         <div className="space-y-4">
-          <div className="flex max-w-xs items-center gap-2">
-            <span className="text-sm font-medium text-slate-600 whitespace-nowrap">Department:</span>
-            <Select value={selectedDeptId} onChange={(e) => setSelectedDeptId(e.target.value)}>
-              <option value="">My Department (Default)</option>
-              {departments.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name}
-                </option>
-              ))}
-            </Select>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex max-w-xs items-center gap-2">
+              <span className="text-xs font-semibold text-slate-600 whitespace-nowrap">Department:</span>
+              <Select value={selectedDeptId} onChange={(e) => setSelectedDeptId(e.target.value)}>
+                <option value="">My Department (Default)</option>
+                {departments.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <Link to="/admin/reports/referrals" className="text-xs font-semibold text-teal-700 hover:underline flex items-center gap-1">
+              View Comprehensive Referrals Analytics Report <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
           </div>
+
           <Card>
             {!incoming ? (
               <Spinner label="Loading referrals..." />
             ) : incoming.length === 0 ? (
-              <EmptyState message="No incoming referrals found" />
+              <EmptyState message="No incoming referrals found for this department." />
             ) : (
-              <Table headers={['Ref No', 'Patient', 'From', 'To', 'Reason', 'Priority', 'Status', '']}>
-              {incoming.map((r) => (
-                <tr key={r.id} className="hover:bg-slate-50">
-                  <td className="px-4 py-3 font-mono text-xs text-emerald-700">{r.referral_no}</td>
-                  <td className="px-4 py-3">
-                    <span className="font-medium text-slate-800">{r.patient_name}</span>
-                    <span className="ml-1 font-mono text-xs text-slate-400">{r.uhid}</span>
-                  </td>
-                  <td className="px-4 py-3 text-slate-600">{r.from_department}</td>
-                  <td className="px-4 py-3 text-slate-600">{r.to_department}</td>
-                  <td className="max-w-[220px] truncate px-4 py-3 text-slate-600">{r.reason}</td>
-                  <td className="px-4 py-3">
-                    <Badge color={priorityColor(r.priority)}>{r.priority}</Badge>
-                  </td>
-                  <td className="px-4 py-3">
-                    <Badge color={statusColor(r.status)}>{r.status}</Badge>
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <Link to={`/admin/referrals/${r.id}`} className="text-sm font-medium text-emerald-700 hover:underline">
-                      View
-                    </Link>
-                  </td>
-                </tr>
-              ))}
-            </Table>
-          )}
-        </Card>
-      </div>
-    )}
+              <Table headers={['Ref No', 'Patient', 'From', 'To', 'Reason', 'Priority', 'Status', 'Actions']}>
+                {incoming.map((r) => (
+                  <tr key={r.id} className="hover:bg-slate-50/80 transition-colors">
+                    <td className="px-4 py-3 font-mono text-xs font-semibold text-teal-700">{r.referral_no}</td>
+                    <td className="px-4 py-3">
+                      <span className="font-semibold text-slate-800 dark:text-slate-200 block">{r.patient_name}</span>
+                      <span className="font-mono text-[11px] text-slate-400">{r.uhid}</span>
+                    </td>
+                    <td className="px-4 py-3 text-slate-600 text-xs">{r.from_department}</td>
+                    <td className="px-4 py-3 text-slate-600 text-xs font-medium">{r.to_department}</td>
+                    <td className="max-w-[200px] truncate px-4 py-3 text-slate-600 text-xs" title={r.reason}>{r.reason}</td>
+                    <td className="px-4 py-3">
+                      <Badge color={priorityColor(r.priority)}>{r.priority}</Badge>
+                    </td>
+                    <td className="px-4 py-3">
+                      <Badge color={statusColor(r.status)}>{r.status}</Badge>
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openDocPrint(`/referrals/${r.id}/print`).catch(() => {})}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 text-xs font-medium transition-all shadow-2xs cursor-pointer"
+                          title="Print Referral Slip / Letter"
+                        >
+                          <Printer className="w-3.5 h-3.5 text-slate-500" />
+                          <span className="hidden sm:inline">Slip</span>
+                        </button>
+                        <Link
+                          to={`/admin/referrals/${r.id}`}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300 hover:bg-teal-100 text-xs font-semibold transition-all border border-teal-200/50"
+                        >
+                          View
+                        </Link>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </Table>
+            )}
+          </Card>
+        </div>
+      )}
 
       {tab === 'create' && (
-        <Card className="max-w-2xl">
-          <CardHeader title="Create Referral" />
+        <Card className="max-w-2xl mx-auto">
+          <CardHeader title="Create Department Referral" subtitle="Transfer patient care or request specialist opinion in another department." />
           <form onSubmit={create} className="grid gap-4 p-5 sm:grid-cols-2">
             <Field label="Patient *">
-              <Select value={form.patient_id} onChange={(e) => setForm({ ...form, patient_id: e.target.value, source_encounter_id: '' })} required>
+              <Select value={form.patient_id} onChange={(e) => handlePatientSelect(e.target.value)} required>
                 <option value="">Select patient</option>
                 {patients.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -184,6 +276,7 @@ export default function Referrals() {
                 ))}
               </Select>
             </Field>
+
             <Field label="To Department *">
               <Select value={form.to_department_id} onChange={(e) => setForm({ ...form, to_department_id: e.target.value })} required>
                 <option value="">Select department</option>
@@ -194,16 +287,32 @@ export default function Referrals() {
                 ))}
               </Select>
             </Field>
+
             <Field label="Source Encounter *">
-              <Select value={form.source_encounter_id} onChange={(e) => setForm({ ...form, source_encounter_id: e.target.value })} required>
+              <Select
+                value={form.source_encounter_id}
+                onChange={(e) => setForm({ ...form, source_encounter_id: e.target.value })}
+                required
+              >
                 <option value="">Select encounter</option>
                 {patientEncounters.map((en) => (
                   <option key={en.id} value={en.id}>
                     {new Date(en.visit_date).toLocaleDateString()} — {en.department_name} ({en.doctor_name})
                   </option>
                 ))}
+                {form.patient_id && patientEncounters.length === 0 && (
+                  <option value="" disabled>
+                    ⚠️ No prior OPD visits found for this patient
+                  </option>
+                )}
               </Select>
+              {form.patient_id && patientEncounters.length === 0 && (
+                <p className="mt-1 text-xs text-amber-600">
+                  Patient needs an active OPD visit before referral.
+                </p>
+              )}
             </Field>
+
             <Field label="Priority">
               <Select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })}>
                 <option value="ROUTINE">Routine</option>
@@ -211,25 +320,33 @@ export default function Referrals() {
                 <option value="EMERGENCY">Emergency</option>
               </Select>
             </Field>
+
             <div className="sm:col-span-2">
-              <Field label="Reason *">
-                <Input value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} required />
+              <Field label="Reason for Referral *">
+                <Input value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} placeholder="e.g. For specialised Panchakarma Virechana evaluation" required />
               </Field>
             </div>
+
             <div className="sm:col-span-2">
-              <Field label="Clinical Notes">
-                <Input value={form.clinical_notes} onChange={(e) => setForm({ ...form, clinical_notes: e.target.value })} />
+              <Field label="Clinical Notes / Findings">
+                <Input value={form.clinical_notes} onChange={(e) => setForm({ ...form, clinical_notes: e.target.value })} placeholder="Key observations, pulse diagnosis, dosha involvement" />
               </Field>
             </div>
+
             <Field label="Diagnosis">
-              <Input value={form.diagnosis} onChange={(e) => setForm({ ...form, diagnosis: e.target.value })} />
+              <Input value={form.diagnosis} onChange={(e) => setForm({ ...form, diagnosis: e.target.value })} placeholder="e.g. Amavata / Rheumatoid condition" />
             </Field>
+
             <Field label="Recommended Treatment">
-              <Input value={form.recommended_treatment} onChange={(e) => setForm({ ...form, recommended_treatment: e.target.value })} />
+              <Input value={form.recommended_treatment} onChange={(e) => setForm({ ...form, recommended_treatment: e.target.value })} placeholder="e.g. Basti therapy / Shirodhara" />
             </Field>
-            <div className="sm:col-span-2">
+
+            <div className="sm:col-span-2 flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <Button type="button" variant="secondary" onClick={() => setTab('incoming')}>
+                Cancel
+              </Button>
               <Button type="submit" disabled={loading}>
-                {loading ? 'Creating...' : 'Create Referral'}
+                {loading ? 'Creating & Generating Slip...' : 'Create & Open Referral Slip'}
               </Button>
             </div>
           </form>

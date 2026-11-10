@@ -56,7 +56,7 @@ export default function DepartmentNew() {
             <span>/</span>
             <span className="text-foreground font-semibold">Add Department</span>
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2.5">
+          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-800 dark:text-slate-100 flex items-center gap-2.5">
             <FolderPlus className="h-6 w-6 text-primary" />
             Add Hospital Department
           </h1>

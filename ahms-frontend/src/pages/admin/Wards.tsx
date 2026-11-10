@@ -485,7 +485,7 @@ export default function Wards() {
       {/* 1. Header Bar with Breadcrumb and Actions */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-slate-200/80 dark:border-slate-800 pb-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white" style={{ fontFamily: "'Poppins', sans-serif" }}>
+          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-800 dark:text-slate-100">
             Rooms by Department
           </h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
@@ -585,48 +585,48 @@ export default function Wards() {
         {/* Total Beds */}
         <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs hover:shadow-md transition-shadow">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">Total Beds</span>
+            <span className="text-[11px] font-medium uppercase tracking-wider text-slate-400 dark:text-slate-500">Total Beds</span>
             <div className="grid h-8 w-8 place-items-center rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
               <Hospital className="h-4 w-4" />
             </div>
           </div>
-          <p className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">{metrics.total}</p>
+          <p className="mt-2 text-2xl font-semibold text-slate-800 dark:text-slate-100">{metrics.total}</p>
           <p className="mt-0.5 text-xs text-slate-400">{wards?.length || 0} active hospital wards</p>
         </div>
 
         {/* Available Beds */}
         <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs hover:shadow-md transition-shadow">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Available Beds</span>
+            <span className="text-[11px] font-medium uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Available Beds</span>
             <div className="grid h-8 w-8 place-items-center rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400">
               <CheckCircle2 className="h-4 w-4" />
             </div>
           </div>
-          <p className="mt-2 text-2xl font-bold text-emerald-600 dark:text-emerald-400">{metrics.available}</p>
+          <p className="mt-2 text-2xl font-semibold text-emerald-600 dark:text-emerald-400">{metrics.available}</p>
           <p className="mt-0.5 text-xs text-slate-400">Ready for patient admission</p>
         </div>
 
         {/* Occupied Beds */}
         <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs hover:shadow-md transition-shadow">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">Occupied Beds</span>
+            <span className="text-[11px] font-medium uppercase tracking-wider text-blue-600 dark:text-blue-400">Occupied Beds</span>
             <div className="grid h-8 w-8 place-items-center rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400">
               <BedIcon className="h-4 w-4" />
             </div>
           </div>
-          <p className="mt-2 text-2xl font-bold text-blue-600 dark:text-blue-400">{metrics.occupied}</p>
+          <p className="mt-2 text-2xl font-semibold text-slate-800 dark:text-slate-100">{metrics.occupied}</p>
           <p className="mt-0.5 text-xs text-slate-400">Currently admitted in IPD</p>
         </div>
 
         {/* Under Maintenance / Reserved */}
         <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs hover:shadow-md transition-shadow">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400">Maintenance & Hold</span>
+            <span className="text-[11px] font-medium uppercase tracking-wider text-rose-600 dark:text-rose-400">Maintenance & Hold</span>
             <div className="grid h-8 w-8 place-items-center rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400">
               <Wrench className="h-4 w-4" />
             </div>
           </div>
-          <p className="mt-2 text-2xl font-bold text-rose-600 dark:text-rose-400">
+          <p className="mt-2 text-2xl font-semibold text-rose-600 dark:text-rose-400">
             {metrics.maintenance + metrics.reserved}
           </p>
           <p className="mt-0.5 text-xs text-slate-400">
@@ -740,7 +740,7 @@ export default function Wards() {
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  <tr className="border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     <th className="px-5 py-3.5">Room / Bed No</th>
                     <th className="px-5 py-3.5">Department</th>
                     <th className="px-5 py-3.5">Room Type</th>
@@ -907,7 +907,7 @@ export default function Wards() {
                     <div className="flex items-start justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
                       <div>
                         <div className="flex items-center gap-2">
-                          <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                          <h3 className="text-base font-semibold text-slate-900 dark:text-white">
                             {w.code} — {w.name}
                           </h3>
                         </div>
@@ -959,7 +959,7 @@ export default function Wards() {
 
                     {/* Visual Bed Grid */}
                     <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800">
-                      <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2.5">
+                      <p className="text-[11px] font-medium uppercase tracking-wider text-slate-400 mb-2.5">
                         Bed Matrix ({wardBeds.length})
                       </p>
                       {wardBeds.length === 0 ? (
@@ -1235,7 +1235,7 @@ export default function Wards() {
           <div className="relative w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-800 p-6">
             <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800 mb-4">
               <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                <h3 className="text-base font-semibold text-slate-900 dark:text-white">
                   Update Status for Bed {statusChangeBed.bedNo}
                 </h3>
                 <p className="text-xs text-slate-400 mt-0.5">

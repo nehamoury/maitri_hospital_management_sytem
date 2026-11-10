@@ -105,7 +105,7 @@ export default function Roles() {
               return (
                 <div key={mod} className="rounded-xl border border-border/80 bg-muted/10 p-4">
                   <div className="mb-3 flex items-center justify-between">
-                    <p className="text-xs font-bold uppercase tracking-wider text-emerald-700">{groupLabel(mod)}</p>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700">{groupLabel(mod)}</p>
                     <span className="text-[10px] font-semibold text-slate-500">{count}/{perms.length}</span>
                   </div>
                   <div className="space-y-1">

@@ -28,6 +28,7 @@ const (
 	PageRoles             = "roles_permissions"
 	PageAuditLogs         = "audit_logs"
 	PagePatientPortal     = "patient_portal"
+	PageOnlineBooking     = "online_booking"
 )
 
 // Definition is immutable code-owned metadata for a toggleable module.
@@ -38,37 +39,42 @@ type Definition struct {
 	RoutePath   string
 	Category    string
 	Description string
+	// DisabledByDefault seeds the row as disabled. Used for features the
+	// hospital must explicitly launch (public online booking).
+	DisabledByDefault bool
 }
 
-// Definitions is the complete supported staff application registry. Detail
+// Definitions is the complete supported application registry, including the
+// public website. Detail
 // and create routes inherit their parent module (for example patient detail
 // and /patients/new both use PagePatients). Authentication, account profile,
 // Page Management itself, health and other essential system endpoints are
 // intentionally not toggleable, preventing administrative lockout.
 var Definitions = []Definition{
-	{PageDashboard, "Dashboard", "/admin", "Overview", "Hospital overview, activity and operational summary."},
-	{PagePatients, "Patients", "/admin/patients", "Clinical", "Patient registry, profiles, timeline and documents."},
-	{PageAppointments, "Appointments", "/admin/appointments", "Clinical", "Appointment booking, calendar and check-in workflow."},
-	{PageOPD, "OPD Encounters", "/admin/encounters", "Clinical", "OPD registration, queue and encounter workflow."},
-	{PageTokenBoard, "Token Board", "/admin/token-board", "Clinical", "Live OPD token display board."},
-	{PageConsultations, "Consultations", "/admin/encounters/:id/consultation", "Clinical", "Clinical and Ayurvedic consultation records."},
-	{PagePrescriptions, "Prescriptions", "/admin/encounters/:id/prescriptions", "Clinical", "Prescription creation, review and print."},
-	{PageReferrals, "Referrals", "/admin/referrals", "Clinical", "Inter-department referral workflow."},
-	{PageTreatmentPlans, "Treatment Plans", "/admin/treatment-plans", "Clinical", "Panchakarma and procedure treatment plans."},
-	{PageTreatmentSessions, "Therapist Sessions", "/admin/treatment-sessions", "Clinical", "Daily treatment session execution."},
-	{PageIPD, "IPD Admissions", "/admin/admissions", "Clinical", "Admissions, clinical chart and discharge workflow."},
-	{PageWards, "Wards & Beds", "/admin/wards", "Clinical", "Ward, room and bed availability management."},
-	{PageLaboratory, "Laboratory", "/admin/lab", "Clinical", "Investigation catalog, orders, samples and reports."},
-	{PagePharmacy, "Pharmacy", "/admin/pharmacy", "Operations", "Medicine catalog, inventory and dispensing."},
-	{PageDiet, "Diet & Kitchen", "/admin/diet", "Operations", "Diet plans, kitchen sheets and meal delivery."},
-	{PageBilling, "Billing", "/admin/billing", "Operations", "Invoices, payments and refunds."},
-	{PageReports, "Reports", "/admin/reports", "Operations", "Operational, clinical and financial reports."},
-	{PageDoctors, "Doctors", "/admin/doctors", "Administration", "Doctor profiles and clinical assignments."},
-	{PageDepartments, "Departments", "/admin/departments", "Administration", "Hospital department master data."},
-	{PageStaffUsers, "Staff Users", "/admin/users", "Administration", "Staff accounts and status management."},
-	{PageRoles, "Roles & Permissions", "/admin/roles", "Administration", "Role-based permission configuration."},
-	{PageAuditLogs, "Audit Logs", "/admin/audit", "Administration", "Immutable system activity history."},
-	{PagePatientPortal, "Patient Portal", "/portal", "Portal", "Patient-facing portal login and self-service features."},
+	{Key: PageDashboard, Name: "Dashboard", RoutePath: "/admin", Category: "Overview", Description: "Hospital overview, activity and operational summary."},
+	{Key: PagePatients, Name: "Patients", RoutePath: "/admin/patients", Category: "Clinical", Description: "Patient registry, profiles, timeline and documents."},
+	{Key: PageAppointments, Name: "Appointments", RoutePath: "/admin/appointments", Category: "Clinical", Description: "Appointment booking, calendar and check-in workflow."},
+	{Key: PageOPD, Name: "OPD Encounters", RoutePath: "/admin/encounters", Category: "Clinical", Description: "OPD registration, queue and encounter workflow."},
+	{Key: PageTokenBoard, Name: "Token Board", RoutePath: "/admin/token-board", Category: "Clinical", Description: "Live OPD token display board."},
+	{Key: PageConsultations, Name: "Consultations", RoutePath: "/admin/encounters/:id/consultation", Category: "Clinical", Description: "Clinical and Ayurvedic consultation records."},
+	{Key: PagePrescriptions, Name: "Prescriptions", RoutePath: "/admin/encounters/:id/prescriptions", Category: "Clinical", Description: "Prescription creation, review and print."},
+	{Key: PageReferrals, Name: "Referrals", RoutePath: "/admin/referrals", Category: "Clinical", Description: "Inter-department referral workflow."},
+	{Key: PageTreatmentPlans, Name: "Treatment Plans", RoutePath: "/admin/treatment-plans", Category: "Clinical", Description: "Panchakarma and procedure treatment plans."},
+	{Key: PageTreatmentSessions, Name: "Therapist Sessions", RoutePath: "/admin/treatment-sessions", Category: "Clinical", Description: "Daily treatment session execution."},
+	{Key: PageIPD, Name: "IPD Admissions", RoutePath: "/admin/admissions", Category: "Clinical", Description: "Admissions, clinical chart and discharge workflow."},
+	{Key: PageWards, Name: "Wards & Beds", RoutePath: "/admin/wards", Category: "Clinical", Description: "Ward, room and bed availability management."},
+	{Key: PageLaboratory, Name: "Laboratory", RoutePath: "/admin/lab", Category: "Clinical", Description: "Investigation catalog, orders, samples and reports."},
+	{Key: PagePharmacy, Name: "Pharmacy", RoutePath: "/admin/pharmacy", Category: "Operations", Description: "Medicine catalog, inventory and dispensing."},
+	{Key: PageDiet, Name: "Diet & Kitchen", RoutePath: "/admin/diet", Category: "Operations", Description: "Diet plans, kitchen sheets and meal delivery."},
+	{Key: PageBilling, Name: "Billing", RoutePath: "/admin/billing", Category: "Operations", Description: "Invoices, payments and refunds."},
+	{Key: PageReports, Name: "Reports", RoutePath: "/admin/reports", Category: "Operations", Description: "Operational, clinical and financial reports."},
+	{Key: PageDoctors, Name: "Doctors", RoutePath: "/admin/doctors", Category: "Administration", Description: "Doctor profiles and clinical assignments."},
+	{Key: PageDepartments, Name: "Departments", RoutePath: "/admin/departments", Category: "Administration", Description: "Hospital department master data."},
+	{Key: PageStaffUsers, Name: "Staff Users", RoutePath: "/admin/users", Category: "Administration", Description: "Staff accounts and status management."},
+	{Key: PageRoles, Name: "Roles & Permissions", RoutePath: "/admin/roles", Category: "Administration", Description: "Role-based permission configuration."},
+	{Key: PageAuditLogs, Name: "Audit Logs", RoutePath: "/admin/audit", Category: "Administration", Description: "Immutable system activity history."},
+	{Key: PagePatientPortal, Name: "Patient Portal", RoutePath: "/portal", Category: "Portal", Description: "Patient-facing portal login and self-service features."},
+	{Key: PageOnlineBooking, Name: "Online Appointment Booking", RoutePath: "/appointment", Category: "Public Website", Description: "Public website book-appointment page, call-to-action buttons and the unauthenticated booking API.", DisabledByDefault: true},
 }
 
 var definitionsByKey = func() map[string]Definition {

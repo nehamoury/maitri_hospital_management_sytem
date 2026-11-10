@@ -312,7 +312,7 @@ export default function Appointment() {
       <Section bg="ivory">
         <div className="max-w-6xl mx-auto">
           {/* Progress Indicator */}
-          <ol className="grid gap-3 grid-cols-2 md:grid-cols-5 mb-10">
+          <ol className="flex items-center gap-2 overflow-x-auto pb-3 mb-8 md:grid md:grid-cols-5 md:gap-3 scrollbar-none">
             {STEPS.map((s, i) => (
               <li key={s} className="flex items-center gap-2">
                 <span
@@ -333,7 +333,7 @@ export default function Appointment() {
           </ol>
 
           {/* Form Card Container */}
-          <div className="bg-card border border-border rounded-3xl p-8 md:p-12 shadow-[0_8px_40px_rgba(15,118,110,0.06)]">
+          <div className="bg-card border border-border rounded-3xl p-4 sm:p-8 md:p-12 shadow-[0_8px_40px_rgba(15,118,110,0.06)]">
             {error && (
               <div className="mb-6 rounded-2xl bg-red-50 border border-red-100 px-4 py-3 text-sm text-red-700 flex items-center gap-2">
                 <span>⚠️</span> {error}

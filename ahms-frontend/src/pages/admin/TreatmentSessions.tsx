@@ -87,7 +87,7 @@ export default function TreatmentSessions() {
   const skip = async (id: string, reason: string) => {
     if (!window.confirm('Skip this session?')) return
     try {
-      await api.post(`/treatment-sessions/${id}/skip`, { reason })
+      await api.post(`/treatment-sessions/${id}/no-show`, { reason })
       load()
     } catch (err) {
       setError(errorMessage(err, 'Failed to skip session'))
@@ -95,9 +95,9 @@ export default function TreatmentSessions() {
   }
 
   const allSessions = (plans ?? []).flatMap((p) => p.sessions.map((s) => ({ session: s, plan: p })))
-  const pending = allSessions.filter((x) => x.session.status === 'PENDING')
+  const pending = allSessions.filter((x) => x.session.status === 'SCHEDULED' || x.session.status === 'CONFIRMED')
   const inProgress = allSessions.filter((x) => x.session.status === 'IN_PROGRESS')
-  const completed = allSessions.filter((x) => x.session.status === 'COMPLETED' || x.session.status === 'SKIPPED')
+  const completed = allSessions.filter((x) => x.session.status === 'COMPLETED' || x.session.status === 'CANCELLED' || x.session.status === 'NO_SHOW')
 
   const Row = ({ item, showActions }: { item: { session: Session; plan: PlanSession }; showActions: boolean }) => (
     <tr className="hover:bg-slate-50">
@@ -110,14 +110,14 @@ export default function TreatmentSessions() {
       <td className="px-4 py-3 font-mono text-xs text-slate-500">#{item.session.session_number}</td>
       <td className="px-4 py-3 text-slate-600">{item.session.session_date}</td>
       <td className="px-4 py-3">
-        <Badge color={item.session.status === 'IN_PROGRESS' ? 'blue' : item.session.status === 'PENDING' ? 'slate' : 'green'}>
+        <Badge color={item.session.status === 'IN_PROGRESS' ? 'blue' : item.session.status === 'SCHEDULED' || item.session.status === 'CONFIRMED' ? 'slate' : item.session.status === 'COMPLETED' ? 'green' : 'red'}>
           {item.session.status}
         </Badge>
       </td>
       <td className="px-4 py-3 text-right">
         {showActions && (
           <div className="flex justify-end gap-2">
-            {item.session.status === 'PENDING' && (
+            {(item.session.status === 'SCHEDULED' || item.session.status === 'CONFIRMED') && (
               <>
                 <Button variant="secondary" onClick={() => openAction(item.session, item.plan, 'start')}>
                   Start
@@ -155,7 +155,7 @@ export default function TreatmentSessions() {
           {inProgress.length > 0 && (
             <Card>
               <div className="border-b border-slate-100 px-6 py-4">
-                <h2 className="text-sm font-bold text-slate-700" style={{ fontFamily: "'Poppins', sans-serif" }}>In Progress</h2>
+                <h2 className="text-sm font-semibold text-slate-700" style={{ fontFamily: "'Poppins', sans-serif" }}>In Progress</h2>
               </div>
               <Table headers={['Patient', 'Plan', 'Procedure', 'Session', 'Date', 'Status', '']}>
                 {inProgress.map((x) => (
@@ -168,7 +168,7 @@ export default function TreatmentSessions() {
           {pending.length > 0 && (
             <Card>
               <div className="border-b border-slate-100 px-6 py-4">
-                <h2 className="text-sm font-bold text-slate-700" style={{ fontFamily: "'Poppins', sans-serif" }}>Pending</h2>
+                <h2 className="text-sm font-semibold text-slate-700" style={{ fontFamily: "'Poppins', sans-serif" }}>Pending</h2>
               </div>
               <Table headers={['Patient', 'Plan', 'Procedure', 'Session', 'Date', 'Status', '']}>
                 {pending.map((x) => (
@@ -181,7 +181,7 @@ export default function TreatmentSessions() {
           {completed.length > 0 && (
             <Card>
               <div className="border-b border-slate-100 px-6 py-4">
-                <h2 className="text-sm font-bold text-slate-700" style={{ fontFamily: "'Poppins', sans-serif" }}>Completed</h2>
+                <h2 className="text-sm font-semibold text-slate-700" style={{ fontFamily: "'Poppins', sans-serif" }}>Completed</h2>
               </div>
               <Table headers={['Patient', 'Plan', 'Procedure', 'Session', 'Date', 'Status', 'Outcome']}>
                 {completed.map((x) => (
@@ -204,7 +204,7 @@ export default function TreatmentSessions() {
           <div className="w-full max-w-xl rounded-2xl bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between border-b border-slate-100 px-6 py-5">
               <div>
-                <h2 className="text-lg font-bold text-slate-800" style={{ fontFamily: "'Poppins', sans-serif" }}>
+                <h2 className="text-lg font-semibold text-slate-800" style={{ fontFamily: "'Poppins', sans-serif" }}>
                   {mode === 'start' ? 'Start Session' : 'Complete Session'}
                 </h2>
                 <p className="mt-1 text-sm text-slate-500">

@@ -63,6 +63,12 @@ func Connect(cfg *config.Config) (*gorm.DB, error) {
 // reference.
 func Migrate(db *gorm.DB) error {
 	log.Println("database: running migrations...")
+	// Preserve an immutable feature-level snapshot before the treatment
+	// lifecycle schema/status migration. Operators should still take the full
+	// pg_dump documented in docs/TREATMENT_SESSION_MIGRATION.md before rollout.
+	if err := backupLegacyTreatmentSessions(db); err != nil {
+		return fmt.Errorf("database: treatment session pre-migration backup failed: %w", err)
+	}
 	if err := db.AutoMigrate(
 		&models.Permission{},
 		&models.Role{},
@@ -97,8 +103,15 @@ func Migrate(db *gorm.DB) error {
 		&models.BillCounter{},
 		&models.Payment{},
 		&models.ProcedureType{},
+		&models.TreatmentRoom{},
+		&models.TreatmentHoliday{},
+		&models.TherapistAvailability{},
+		&models.TherapistTimeOff{},
+		&models.TherapistProcedureEligibility{},
 		&models.TreatmentPlan{},
 		&models.TreatmentSession{},
+		&models.TherapistReassignmentAudit{},
+		&models.TreatmentSessionRescheduleRequest{},
 		&models.TreatmentPlanCounter{},
 
 		// Investigation / Lab
@@ -137,6 +150,10 @@ func Migrate(db *gorm.DB) error {
 		return fmt.Errorf("database: migration failed: %w", err)
 	}
 
+	if err := migrateTreatmentSessionLifecycle(db); err != nil {
+		return fmt.Errorf("database: treatment session lifecycle migration failed: %w", err)
+	}
+
 	// Diet: migrate legacy meal statuses to the new lifecycle. Historical
 	// PREPARED rows mean "meal ready for serving" (the old flow had no
 	// separate PREPARING step), so they map one-time to READY — never to
@@ -153,6 +170,101 @@ func Migrate(db *gorm.DB) error {
 
 	log.Println("database: migrations complete")
 	return nil
+}
+
+const treatmentSessionLifecycleBackupTable = "treatment_sessions_lifecycle_v2_backup"
+
+// backupLegacyTreatmentSessions creates a one-time table snapshot only when
+// legacy PENDING/SKIPPED rows exist. It runs before AutoMigrate so the snapshot
+// contains the exact pre-change row shape and all clinical notes.
+func backupLegacyTreatmentSessions(db *gorm.DB) error {
+	if !db.Migrator().HasTable(&models.TreatmentSession{}) {
+		return nil
+	}
+	var legacyCount int64
+	if err := db.Table("treatment_sessions").
+		Where("status IN ?", []string{models.SessionPendingLegacy, models.SessionSkippedLegacy}).
+		Count(&legacyCount).Error; err != nil {
+		return err
+	}
+	if legacyCount == 0 {
+		return nil
+	}
+
+	return db.Transaction(func(tx *gorm.DB) error {
+		if !tx.Migrator().HasTable(treatmentSessionLifecycleBackupTable) {
+			if err := tx.Exec("CREATE TABLE " + treatmentSessionLifecycleBackupTable + " AS TABLE treatment_sessions").Error; err != nil {
+				return err
+			}
+		}
+		var sourceCount, backupCount int64
+		if err := tx.Table("treatment_sessions").Count(&sourceCount).Error; err != nil {
+			return err
+		}
+		if err := tx.Table(treatmentSessionLifecycleBackupTable).Count(&backupCount).Error; err != nil {
+			return err
+		}
+		if sourceCount != backupCount {
+			return fmt.Errorf("existing backup row count %d does not match source row count %d; refusing migration", backupCount, sourceCount)
+		}
+		log.Printf("database: backed up %d treatment sessions before lifecycle migration", backupCount)
+		return nil
+	})
+}
+
+// migrateTreatmentSessionLifecycle performs the accepted, reversible mapping:
+// PENDING -> SCHEDULED and SKIPPED -> CANCELLED. No row is inferred as a
+// NO_SHOW, and every other column (including notes/reasons) remains untouched.
+func migrateTreatmentSessionLifecycle(db *gorm.DB) error {
+	return db.Transaction(func(tx *gorm.DB) error {
+		var beforeTotal, beforeNotes int64
+		if err := tx.Model(&models.TreatmentSession{}).Count(&beforeTotal).Error; err != nil {
+			return err
+		}
+		if err := tx.Model(&models.TreatmentSession{}).
+			Where("COALESCE(notes, '') <> '' OR COALESCE(observations, '') <> ''").
+			Count(&beforeNotes).Error; err != nil {
+			return err
+		}
+
+		// Existing rows predate the idempotency key. Their row UUID makes a
+		// stable unique recovery-safe key without changing any visible data.
+		if err := tx.Exec(`UPDATE treatment_sessions
+			SET schedule_key = plan_id::text || ':legacy:' || id::text
+			WHERE schedule_key IS NULL OR schedule_key = ''`).Error; err != nil {
+			return err
+		}
+		if err := tx.Model(&models.TreatmentSession{}).
+			Where("status = ?", models.SessionPendingLegacy).
+			Update("status", models.SessionScheduled).Error; err != nil {
+			return err
+		}
+		if err := tx.Model(&models.TreatmentSession{}).
+			Where("status = ?", models.SessionSkippedLegacy).
+			Update("status", models.SessionCancelled).Error; err != nil {
+			return err
+		}
+
+		var afterTotal, afterNotes, legacyRemaining int64
+		if err := tx.Model(&models.TreatmentSession{}).Count(&afterTotal).Error; err != nil {
+			return err
+		}
+		if err := tx.Model(&models.TreatmentSession{}).
+			Where("COALESCE(notes, '') <> '' OR COALESCE(observations, '') <> ''").
+			Count(&afterNotes).Error; err != nil {
+			return err
+		}
+		if err := tx.Model(&models.TreatmentSession{}).
+			Where("status IN ?", []string{models.SessionPendingLegacy, models.SessionSkippedLegacy}).
+			Count(&legacyRemaining).Error; err != nil {
+			return err
+		}
+		if beforeTotal != afterTotal || beforeNotes != afterNotes || legacyRemaining != 0 {
+			return fmt.Errorf("verification failed (rows %d->%d, noted rows %d->%d, legacy remaining %d)", beforeTotal, afterTotal, beforeNotes, afterNotes, legacyRemaining)
+		}
+		log.Printf("database: treatment lifecycle verified (%d rows; %d rows with preserved notes)", afterTotal, afterNotes)
+		return nil
+	})
 }
 
 // backfillOpeningBatches creates an opening MedicineBatch for every existing
@@ -380,6 +492,8 @@ func SeedPermissions(db *gorm.DB) error {
 		{Name: models.PermTreatmentApprove, Description: "Approve treatment plans."},
 		{Name: models.PermTreatmentSession, Description: "Execute treatment sessions (therapist)."},
 		{Name: models.PermTreatmentComplete, Description: "Complete treatment plans with final assessment."},
+		{Name: models.PermTreatmentAssign, Description: "Assign therapists to plans and individual sessions."},
+		{Name: models.PermTreatmentReschedule, Description: "Reschedule treatment sessions while preserving history."},
 
 		// Investigation / Lab
 		{Name: models.PermLabView, Description: "View lab tests, orders and results."},
@@ -443,10 +557,12 @@ func SeedPermissions(db *gorm.DB) error {
 	// Treatment plan/session permissions per role (Panchakarma engine).
 	// Doctor & Panchakarma doctor own the plan lifecycle; therapists execute
 	// sessions; front desk / clinical staff get read-only access.
-	treatmentCreate := []string{
+	treatmentClinical := []string{
 		models.PermTreatmentCreate, models.PermTreatmentUpdate,
 		models.PermTreatmentApprove, models.PermTreatmentComplete,
-		models.PermTreatmentSession, // Allow admins/doctors to see and execute sessions
+	}
+	treatmentOperations := []string{
+		models.PermTreatmentSession, models.PermTreatmentAssign, models.PermTreatmentReschedule,
 	}
 	treatmentView := []string{models.PermTreatmentView}
 
@@ -478,7 +594,7 @@ func SeedPermissions(db *gorm.DB) error {
 			models.PermNoteCreate, models.PermDietCreate,
 			models.PermRecordView, models.PermRecordCreate, models.PermRecordUpdate, models.PermRecordDelete,
 			models.PermRecordView, models.PermRecordCreate, models.PermRecordUpdate, models.PermRecordDelete,
-		}, append(viewClinical, append(treatmentCreate, treatmentView...)...)...),
+		}, append(viewClinical, append(treatmentOperations, treatmentView...)...)...),
 		models.RoleHospitalAdmin: append([]string{
 			models.PermPatientView, models.PermPatientCreate, models.PermPatientEdit,
 			models.PermPatientUpdate, models.PermPatientDelete, models.PermPatientExport,
@@ -503,7 +619,7 @@ func SeedPermissions(db *gorm.DB) error {
 			models.PermAdmissionView, models.PermAdmissionCreate, models.PermAdmissionUpdate, models.PermAdmissionDischarge,
 			models.PermNoteCreate, models.PermDietCreate,
 			models.PermRecordView, models.PermRecordCreate, models.PermRecordUpdate,
-		}, append(viewClinical, append(treatmentCreate, treatmentView...)...)...),
+		}, append(viewClinical, append(treatmentOperations, treatmentView...)...)...),
 		models.RoleReceptionist: append([]string{
 			models.PermPatientView, models.PermPatientCreate, models.PermPatientUpdate,
 			models.PermAppointmentView, models.PermAppointmentCreate, models.PermAppointmentUpdate,
@@ -529,7 +645,8 @@ func SeedPermissions(db *gorm.DB) error {
 			models.PermDietOrder,
 			models.PermWardView, models.PermAdmissionView, models.PermAdmissionCreate, models.PermAdmissionUpdate,
 			models.PermNoteCreate, models.PermDietCreate,
-		}, append(viewClinical, append(treatmentCreate, treatmentView...)...)...),
+			models.PermRecordView, models.PermRecordCreate,
+		}, append(viewClinical, append(treatmentClinical, append(treatmentOperations, treatmentView...)...)...)...),
 		models.RolePanchakarmaDoctor: append([]string{
 			models.PermPatientView, models.PermPatientUpdate,
 			models.PermAppointmentView,
@@ -544,7 +661,8 @@ func SeedPermissions(db *gorm.DB) error {
 			models.PermDietOrder,
 			models.PermWardView, models.PermAdmissionView, models.PermAdmissionCreate, models.PermAdmissionUpdate,
 			models.PermNoteCreate, models.PermDietCreate,
-		}, append(viewClinical, append(treatmentCreate, treatmentView...)...)...),
+			models.PermRecordView, models.PermRecordCreate,
+		}, append(viewClinical, append(treatmentClinical, append(treatmentOperations, treatmentView...)...)...)...),
 		models.RoleNurse: append([]string{
 			models.PermPatientView,
 			models.PermDashboardView, models.PermDoctorView,

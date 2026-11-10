@@ -186,7 +186,7 @@ export function CreateOrderModal({ onClose, onCreated, initialTest }: Props) {
           <div className="flex items-center gap-2">
             <FlaskConical size={20} className="text-teal-600 dark:text-teal-400" />
             <div>
-              <h2 className="text-lg font-bold text-slate-900 dark:text-white">Book Patient Lab Investigation</h2>
+              <h2 className="text-lg font-semibold text-slate-900 dark:text-white">Book Patient Lab Investigation</h2>
               <p className="text-xs text-slate-500">Generate laboratory test requisition slip and queue order</p>
             </div>
           </div>
@@ -396,7 +396,7 @@ export function CreateOrderModal({ onClose, onCreated, initialTest }: Props) {
         <div className="px-6 py-4 border-t border-slate-100 dark:border-slate-800 flex justify-between items-center bg-slate-50/50 dark:bg-slate-900/40">
           <div>
             <span className="text-xs text-slate-500 font-semibold">{selectedTests.length} test(s)</span>
-            <div className="text-sm font-bold text-slate-900 dark:text-white">
+            <div className="text-sm font-semibold text-slate-900 dark:text-white">
               Total Amount: <span className="text-teal-700 dark:text-teal-400">₹{totalAmount}</span>
             </div>
           </div>

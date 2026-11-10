@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { api, errorMessage } from '../../lib/api'
 import { Can } from '../../lib/can'
 import { Card, CardHeader, Badge, Table, Spinner, PageHeader, Button, Select, Input, Field } from '../../components/ui'
-import { PlusCircle, HelpCircle } from 'lucide-react'
+import { PlusCircle, HelpCircle, ClipboardList } from 'lucide-react'
 
 interface Admission {
   id: string
@@ -134,12 +134,19 @@ export default function Admissions() {
         title="IPD Admissions"
         subtitle="Manage inpatient stays, allocate ward beds, and track admission logs."
         action={
-          <Can permission="admission.create">
-            <Button onClick={() => setShowForm((v) => !v)} className="flex items-center gap-1.5 shadow-sm">
-              <PlusCircle className="h-4.5 w-4.5" />
-              {showForm ? 'Cancel Admission' : 'Admit Patient'}
-            </Button>
-          </Can>
+          <div className="flex items-center gap-2">
+            <Link to="/admin/records/death">
+              <Button variant="secondary" className="flex items-center gap-1.5 text-xs">
+                <ClipboardList className="h-4 w-4 text-slate-500" /> Death Records
+              </Button>
+            </Link>
+            <Can permission="admission.create">
+              <Button onClick={() => setShowForm((v) => !v)} className="flex items-center gap-1.5 shadow-sm">
+                <PlusCircle className="h-4.5 w-4.5" />
+                {showForm ? 'Cancel Admission' : 'Admit Patient'}
+              </Button>
+            </Can>
+          </div>
         }
       />
       {error && (

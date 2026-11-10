@@ -288,8 +288,8 @@ func main() {
 
 			publicGroup := apiV1.Group("/public")
 			{
-				publicGroup.POST("/appointments", pageGuard.RequireAny(pagesettings.PageAppointments), apptHandler.PublicCreate)
-				publicGroup.GET("/slots", pageGuard.RequireAny(pagesettings.PageAppointments), apptHandler.Slots)
+				publicGroup.POST("/appointments", pageGuard.RequireAny(pagesettings.PageOnlineBooking), apptHandler.PublicCreate)
+				publicGroup.GET("/slots", pageGuard.RequireAny(pagesettings.PageOnlineBooking), apptHandler.Slots)
 			}
 
 			dashboardRepo := dashboard.NewRepository(db)

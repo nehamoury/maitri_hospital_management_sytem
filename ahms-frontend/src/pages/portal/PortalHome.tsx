@@ -161,7 +161,7 @@ export default function PortalHome() {
             <div className="absolute right-3 top-3 rounded-2xl bg-teal-50 p-3 text-teal-600 transition-colors group-hover:bg-teal-600 group-hover:text-white">
               <Calendar className="h-6 w-6" />
             </div>
-            <p className="text-3xl font-extrabold text-slate-800">{appts.length}</p>
+            <p className="text-3xl font-semibold text-slate-800">{appts.length}</p>
             <p className="mt-1 text-sm font-semibold text-slate-500">My Appointments</p>
             <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-teal-600 group-hover:underline">
               View & Book <ArrowRight className="h-3 w-3" />
@@ -174,7 +174,7 @@ export default function PortalHome() {
             <div className="absolute right-3 top-3 rounded-2xl bg-indigo-50 p-3 text-indigo-600 transition-colors group-hover:bg-indigo-600 group-hover:text-white">
               <FileText className="h-6 w-6" />
             </div>
-            <p className="text-3xl font-extrabold text-slate-800">{rx.length}</p>
+            <p className="text-3xl font-semibold text-slate-800">{rx.length}</p>
             <p className="mt-1 text-sm font-semibold text-slate-500">Prescriptions</p>
             <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 group-hover:underline">
               Check Treatment <ArrowRight className="h-3 w-3" />
@@ -187,7 +187,7 @@ export default function PortalHome() {
             <div className={`absolute right-3 top-3 rounded-2xl p-3 transition-colors ${dueTotal > 0 ? 'bg-rose-50 text-rose-600 group-hover:bg-rose-600 group-hover:text-white' : 'bg-emerald-50 text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white'}`}>
               <IndianRupee className="h-6 w-6" />
             </div>
-            <p className={`text-3xl font-extrabold ${dueTotal > 0 ? 'text-rose-600' : 'text-emerald-700'}`}>₹{dueTotal.toFixed(2)}</p>
+            <p className={`text-3xl font-semibold ${dueTotal > 0 ? 'text-rose-600' : 'text-emerald-700'}`}>₹{dueTotal.toFixed(2)}</p>
             <p className="mt-1 text-sm font-semibold text-slate-500">Outstanding Balance</p>
             <span className={`mt-4 inline-flex items-center gap-1 text-xs font-semibold ${dueTotal > 0 ? 'text-rose-600' : 'text-emerald-700'} group-hover:underline`}>
               Invoices & Payments <ArrowRight className="h-3 w-3" />
@@ -200,7 +200,7 @@ export default function PortalHome() {
             <div className="absolute right-3 top-3 rounded-2xl bg-amber-50 p-3 text-amber-600 transition-colors group-hover:bg-amber-600 group-hover:text-white">
               <Activity className="h-6 w-6" />
             </div>
-            <p className="text-3xl font-extrabold text-slate-800">1</p>
+            <p className="text-3xl font-semibold text-slate-800">1</p>
             <p className="mt-1 text-sm font-semibold text-slate-500">Active Plans</p>
             <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-amber-600 group-hover:underline">
               Track Progress <ArrowRight className="h-3 w-3" />

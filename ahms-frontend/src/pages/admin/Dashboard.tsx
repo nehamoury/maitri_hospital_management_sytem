@@ -68,6 +68,8 @@ interface Encounter {
   doctor_name?: string
   encounter_type: string
   visit_type?: string
+  visit_date?: string
+  referral_id?: string
   status: string
   token_number?: number
   created_at: string
@@ -83,6 +85,26 @@ interface Admission {
   status: string
   admission_date?: string
   created_at: string
+}
+
+interface WardOccupancyRow {
+  ward_id: string
+  ward_name: string
+  total_beds: number
+  available_beds: number
+  occupied_beds: number
+  reserved_beds?: number
+  maintenance_beds?: number
+}
+
+interface AppointmentItem {
+  id: string
+  appointment_date: string
+  token_number: number
+  status: string
+  patient_name?: string
+  doctor_name?: string
+  time_slot?: string
 }
 
 const ADMIN_ROLES = ['SUPER_ADMIN', 'HOSPITAL_ADMIN']
@@ -101,8 +123,11 @@ export default function Dashboard() {
   const [bills, setBills] = useState<Bill[]>([])
   const [encounters, setEncounters] = useState<Encounter[]>([])
   const [admissions, setAdmissions] = useState<Admission[]>([])
+  const [wardOccupancy, setWardOccupancy] = useState<WardOccupancyRow[]>([])
+  const [appointments, setAppointments] = useState<AppointmentItem[]>([])
   const [reportSummary, setReportSummary] = useState<any>(null)
   const [deptDistribution, setDeptDistribution] = useState<any[]>([])
+  const [footfallView, setFootfallView] = useState<'today' | '7days' | 'all'>('today')
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState('')
@@ -117,12 +142,14 @@ export default function Dashboard() {
       const fromStr = thirtyDaysAgo.toISOString().split('T')[0]
       const toStr = new Date().toISOString().split('T')[0]
 
-      const [dashRes, medsRes, billsRes, encRes, admRes, summaryRes, deptDistRes] = await Promise.allSettled([
+      const [dashRes, medsRes, billsRes, encRes, admRes, occRes, apptRes, summaryRes, deptDistRes] = await Promise.allSettled([
         api.get<{ data: DashboardData }>('/dashboard'),
         api.get<{ data: Medicine[] }>('/medicines'),
         api.get<{ data: Bill[] }>('/bills'),
         api.get<{ data: Encounter[] }>('/encounters'),
         api.get<{ data: Admission[] }>('/admissions'),
+        api.get<{ data: WardOccupancyRow[] }>('/wards/occupancy'),
+        api.get<{ data: AppointmentItem[] }>('/appointments'),
         reportsApi.getSummary({ from: fromStr, to: toStr }),
         reportsApi.getDepartmentDistribution({ from: fromStr, to: toStr }),
       ])
@@ -132,6 +159,8 @@ export default function Dashboard() {
       if (billsRes.status === 'fulfilled') setBills(billsRes.value.data.data || [])
       if (encRes.status === 'fulfilled') setEncounters(encRes.value.data.data || [])
       if (admRes.status === 'fulfilled') setAdmissions(admRes.value.data.data || [])
+      if (occRes.status === 'fulfilled') setWardOccupancy(occRes.value.data.data || [])
+      if (apptRes.status === 'fulfilled') setAppointments(apptRes.value.data.data || [])
       if (summaryRes.status === 'fulfilled') setReportSummary(summaryRes.value.data || null)
       if (deptDistRes.status === 'fulfilled' && deptDistRes.value.data?.rows) {
         setDeptDistribution(deptDistRes.value.data.rows)
@@ -148,24 +177,50 @@ export default function Dashboard() {
     loadAllData()
   }, [])
 
-  // Metrics Calculations (100% Real Database Derived)
-  const todaysAppointmentsCount = data?.todays_appointments_count ?? 0
-  const activeEncounters = encounters.filter(e => e.status !== 'CANCELLED')
-  const checkedInCount = encounters.filter(e => {
-    const isToday = new Date(e.created_at).toDateString() === new Date().toDateString()
-    return isToday && (e.status === 'IN_CONSULTATION' || e.status === 'COMPLETED')
-  }).length || encounters.filter(e => e.status === 'IN_CONSULTATION' || e.status === 'COMPLETED').length
-  const waitingCount = encounters.filter(e => {
-    const isToday = new Date(e.created_at).toDateString() === new Date().toDateString()
-    return isToday && (e.status === 'REGISTERED' || e.status === 'WAITING')
-  }).length || encounters.filter(e => e.status === 'REGISTERED' || e.status === 'WAITING').length
-  const inConsultCount = encounters.filter(e => e.status === 'IN_CONSULTATION').length
-  const completedCount = encounters.filter(e => e.status === 'COMPLETED').length
+  // Helper for comparing with today's local date
+  const todayStr = useMemo(() => {
+    const d = new Date()
+    const year = d.getFullYear()
+    const month = String(d.getMonth() + 1).padStart(2, '0')
+    const day = String(d.getDate()).padStart(2, '0')
+    return `${year}-${month}-${day}`
+  }, [])
 
-  // Bed & Ward Occupancy
-  const bedTotal = reportSummary?.bed_total ?? 22
-  const activeAdmissions = admissions.filter(a => a.status === 'ADMITTED')
-  const bedOccupied = reportSummary?.bed_occupied ?? activeAdmissions.length
+  const isTodayDate = (dateStr?: string) => {
+    if (!dateStr) return false
+    const d = new Date(dateStr)
+    return d.toDateString() === new Date().toDateString() || dateStr.startsWith(todayStr)
+  }
+
+  // Metrics Calculations (100% Real Database Derived - Strict Today Metrics)
+  const todaysAppointmentsCount = data?.todays_appointments_count ?? 
+    appointments.filter(a => isTodayDate(a.appointment_date) && a.status !== 'CANCELLED').length
+
+  const checkedInCount = encounters.filter(e => {
+    return isTodayDate(e.created_at || e.visit_date) && (e.status === 'IN_CONSULTATION' || e.status === 'COMPLETED')
+  }).length
+
+  const waitingCount = encounters.filter(e => {
+    return isTodayDate(e.created_at || e.visit_date) && (e.status === 'REGISTERED' || e.status === 'WAITING')
+  }).length
+
+  const pendingRequestsCount = appointments.filter(a => {
+    return isTodayDate(a.appointment_date) && a.status === 'SCHEDULED'
+  }).length
+
+  const inConsultCount = encounters.filter(e => isTodayDate(e.created_at || e.visit_date) && e.status === 'IN_CONSULTATION').length
+  const completedCount = encounters.filter(e => isTodayDate(e.created_at || e.visit_date) && e.status === 'COMPLETED').length
+
+  // Today Live Queue
+  const todayLiveQueue = encounters.filter(e => isTodayDate(e.created_at || e.visit_date) && e.status !== 'CANCELLED')
+
+  // Real Bed & Ward Occupancy from DB /wards/occupancy
+  const bedTotal = wardOccupancy.length > 0 
+    ? wardOccupancy.reduce((acc, w) => acc + w.total_beds, 0)
+    : (reportSummary?.bed_total ?? 22)
+  const bedOccupied = wardOccupancy.length > 0
+    ? wardOccupancy.reduce((acc, w) => acc + w.occupied_beds, 0)
+    : (reportSummary?.bed_occupied ?? admissions.filter(a => a.status === 'ADMITTED').length)
   const bedAvailable = Math.max(0, bedTotal - bedOccupied)
   const bedOccupancyPct = bedTotal > 0 ? Math.round((bedOccupied / bedTotal) * 100) : 0
 
@@ -174,19 +229,24 @@ export default function Dashboard() {
   const totalCollected = bills.reduce((sum, b) => sum + (b.paid_amount || 0), 0)
   const totalDue = bills.reduce((sum, b) => sum + (b.due_amount || (b.total_amount - (b.paid_amount || 0))), 0)
   const pendingBills = bills.filter(b => b.payment_status === 'UNPAID' || b.payment_status === 'PARTIAL')
-  const pendingRequestsCount = pendingBills.length
 
   // Stock Intelligence
   const lowStockMeds = medicines.filter(m => m.low_stock || m.stock_qty < 100)
   const criticalStockMeds = medicines.filter(m => m.stock_qty <= 20)
   const nearExpiryMeds = medicines.filter(m => m.near_expiry)
 
-  // 1. Daily Footfall Chart Data (Calculated dynamically from real encounters)
+  // 1. Daily Footfall Chart Data (Calculated strictly from real encounters for selected view)
   const footfallData = useMemo(() => {
     const hours = ['8AM', '9AM', '10AM', '11AM', '12PM', '1PM', '2PM', '3PM']
-    const today = new Date().toDateString()
-    const todaysEnc = encounters.filter(e => new Date(e.created_at).toDateString() === today)
-    const src = todaysEnc.length > 0 ? todaysEnc : encounters
+    const now = new Date()
+    const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000)
+
+    let src = encounters
+    if (footfallView === 'today') {
+      src = encounters.filter(e => isTodayDate(e.created_at || e.visit_date))
+    } else if (footfallView === '7days') {
+      src = encounters.filter(e => new Date(e.created_at || e.visit_date || '') >= sevenDaysAgo)
+    }
 
     return hours.map(h => {
       const hourNum = parseInt(h)
@@ -198,28 +258,44 @@ export default function Dashboard() {
         completed: inThisHour.filter(e => e.status === 'COMPLETED').length,
       }
     })
-  }, [encounters])
+  }, [encounters, footfallView, todayStr])
 
-  // 2. Appointments by Channel Donut Chart Data (Calculated dynamically from encounters)
+  // 2. Appointments by Channel Donut Chart Data (Calculated dynamically from real encounters)
   const channelData = useMemo(() => {
-    const walkin = encounters.filter(e => !e.visit_type || e.visit_type.toLowerCase().includes('walk')).length
-    const online = encounters.filter(e => e.visit_type && (e.visit_type.toLowerCase().includes('online') || e.visit_type.toLowerCase().includes('app'))).length
-    const phone = encounters.filter(e => e.visit_type && (e.visit_type.toLowerCase().includes('phone') || e.visit_type.toLowerCase().includes('referral'))).length
-    const total = walkin + online + phone
+    const now = new Date()
+    const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000)
+
+    let src = encounters
+    if (footfallView === 'today') {
+      src = encounters.filter(e => isTodayDate(e.created_at || e.visit_date))
+    } else if (footfallView === '7days') {
+      src = encounters.filter(e => new Date(e.created_at || e.visit_date || '') >= sevenDaysAgo)
+    }
+
+    const walkin = src.filter(e => !e.referral_id && (!e.visit_type || e.visit_type === 'NEW')).length
+    const followup = src.filter(e => e.visit_type === 'FOLLOW_UP').length
+    const referral = src.filter(e => Boolean(e.referral_id)).length
+    const total = walkin + followup + referral
 
     if (total > 0) {
-      return [
-        { name: 'Walk-in', value: walkin, percentage: Math.round((walkin / total) * 100), color: '#94a3b8' },
-        { name: 'Online', value: online, percentage: Math.round((online / total) * 100), color: '#25388c' },
-        { name: 'Phone/Referral', value: phone, percentage: Math.round((phone / total) * 100), color: '#0d9488' },
-      ]
+      return {
+        total,
+        items: [
+          { name: 'Walk-in (New)', value: walkin, percentage: Math.round((walkin / total) * 100), color: '#94a3b8' },
+          { name: 'Follow-up', value: followup, percentage: Math.round((followup / total) * 100), color: '#25388c' },
+          { name: 'Referral', value: referral, percentage: Math.round((referral / total) * 100), color: '#0d9488' },
+        ],
+      }
     }
-    return [
-      { name: 'Walk-in', value: 0, percentage: 0, color: '#94a3b8' },
-      { name: 'Online', value: 0, percentage: 0, color: '#25388c' },
-      { name: 'Phone', value: 0, percentage: 0, color: '#0d9488' },
-    ]
-  }, [encounters])
+    return {
+      total: 0,
+      items: [
+        { name: 'Walk-in (New)', value: 0, percentage: 0, color: '#94a3b8' },
+        { name: 'Follow-up', value: 0, percentage: 0, color: '#25388c' },
+        { name: 'Referral', value: 0, percentage: 0, color: '#0d9488' },
+      ],
+    }
+  }, [encounters, footfallView, todayStr])
 
   // 3. Bed Donut Chart Data
   const bedDonutData = useMemo(() => [
@@ -237,20 +313,14 @@ export default function Dashboard() {
           const totalActivity = (d.opd || 0) + (d.ipd || 0) + (d.procedures || 0)
           return {
             name: d.department_name.replace(/\(.*?\)/g, '').trim(),
-            value: totalActivity > 0 ? totalActivity : (i === 0 ? 3 : i === 1 ? 2 : 1),
+            value: totalActivity,
             color: palette[i % palette.length],
           }
         })
+        .filter(d => d.value > 0)
       if (valid.length > 0) return valid.slice(0, 6)
     }
-    return [
-      { name: 'Kayachikitsa', value: 28, color: '#0F766E' },
-      { name: 'Panchakarma', value: 24, color: '#14B8A6' },
-      { name: 'Kaumarbhritya', value: 18, color: '#6366F1' },
-      { name: 'Shalya Tantra', value: 14, color: '#F59E0B' },
-      { name: 'Shalakya Tantra', value: 10, color: '#EC4899' },
-      { name: 'Prasuti & Stri', value: 8, color: '#8B5CF6' },
-    ]
+    return []
   }, [deptDistribution])
 
   const statusBadgeClass = (s: string) => {
@@ -312,7 +382,7 @@ export default function Dashboard() {
       ────────────────────────────────────────────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-1">
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl md:text-[26px] font-bold text-[#1e2b60] dark:text-white tracking-tight">
+          <h1 className="text-xl md:text-2xl font-semibold text-slate-800 dark:text-slate-100 tracking-tight">
             {roleTitle}
           </h1>
 
@@ -330,7 +400,7 @@ export default function Dashboard() {
                   className={cn(
                     'px-2.5 py-1 rounded-lg transition-all cursor-pointer',
                     effectiveRole === r.role
-                      ? 'bg-white dark:bg-slate-900 text-[#1e2b60] dark:text-white shadow-xs font-bold'
+                      ? 'bg-white dark:bg-slate-900 text-slate-800 dark:text-white shadow-xs font-medium'
                       : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
                   )}
                 >
@@ -379,12 +449,18 @@ export default function Dashboard() {
           <div>
             <p className="text-sm font-medium text-slate-500 dark:text-slate-400">Today's Appointments</p>
             <div className="mt-2.5 flex items-baseline gap-2">
-              <span className="text-3xl font-extrabold text-[#111827] dark:text-white tracking-tight">
+              <span className="text-2xl font-semibold text-slate-800 dark:text-slate-100 tracking-tight">
                 {todaysAppointmentsCount}
               </span>
-              <span className="inline-flex items-center rounded-md bg-[#059669] px-2 py-0.5 text-xs font-bold text-white shadow-xs">
-                +18%
-              </span>
+              {todaysAppointmentsCount > 0 ? (
+                <span className="inline-flex items-center rounded-md bg-[#059669] px-2 py-0.5 text-xs font-bold text-white shadow-xs">
+                  {todaysAppointmentsCount} Booked
+                </span>
+              ) : (
+                <span className="inline-flex items-center rounded-md bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  0 Today
+                </span>
+              )}
             </div>
             <p className="mt-2.5 text-xs font-normal text-slate-400 dark:text-slate-500">scheduled for today</p>
           </div>
@@ -398,12 +474,18 @@ export default function Dashboard() {
           <div>
             <p className="text-sm font-medium text-slate-500 dark:text-slate-400">Patients Checked In</p>
             <div className="mt-2.5 flex items-baseline gap-2">
-              <span className="text-3xl font-extrabold text-[#111827] dark:text-white tracking-tight">
+              <span className="text-2xl font-semibold text-slate-800 dark:text-slate-100 tracking-tight">
                 {checkedInCount}
               </span>
-              <span className="inline-flex items-center rounded-md bg-[#059669] px-2 py-0.5 text-xs font-bold text-white shadow-xs">
-                +12%
-              </span>
+              {checkedInCount > 0 ? (
+                <span className="inline-flex items-center rounded-md bg-[#059669] px-2 py-0.5 text-xs font-bold text-white shadow-xs">
+                  Active
+                </span>
+              ) : (
+                <span className="inline-flex items-center rounded-md bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  0 Today
+                </span>
+              )}
             </div>
             <p className="mt-2.5 text-xs font-normal text-slate-400 dark:text-slate-500">so far today</p>
           </div>
@@ -417,12 +499,18 @@ export default function Dashboard() {
           <div>
             <p className="text-sm font-medium text-slate-500 dark:text-slate-400">Waiting in Queue</p>
             <div className="mt-2.5 flex items-baseline gap-2">
-              <span className="text-3xl font-extrabold text-[#111827] dark:text-white tracking-tight">
+              <span className="text-2xl font-semibold text-slate-800 dark:text-slate-100 tracking-tight">
                 {waitingCount}
               </span>
-              <span className="inline-flex items-center rounded-md bg-[#f59e0b] px-2 py-0.5 text-xs font-bold text-white shadow-xs">
-                Live
-              </span>
+              {waitingCount > 0 ? (
+                <span className="inline-flex items-center rounded-md bg-[#f59e0b] px-2 py-0.5 text-xs font-bold text-white shadow-xs animate-pulse">
+                  Live
+                </span>
+              ) : (
+                <span className="inline-flex items-center rounded-md bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  Queue Empty
+                </span>
+              )}
             </div>
             <p className="mt-2.5 text-xs font-normal text-slate-400 dark:text-slate-500">currently in queue</p>
           </div>
@@ -436,14 +524,20 @@ export default function Dashboard() {
           <div>
             <p className="text-sm font-medium text-slate-500 dark:text-slate-400">Pending Requests</p>
             <div className="mt-2.5 flex items-baseline gap-2">
-              <span className="text-3xl font-extrabold text-[#111827] dark:text-white tracking-tight">
+              <span className="text-2xl font-semibold text-slate-800 dark:text-slate-100 tracking-tight">
                 {pendingRequestsCount}
               </span>
-              <span className="inline-flex items-center rounded-md bg-[#ef4444] px-2 py-0.5 text-xs font-bold text-white shadow-xs">
-                -5%
-              </span>
+              {pendingRequestsCount > 0 ? (
+                <span className="inline-flex items-center rounded-md bg-[#ef4444] px-2 py-0.5 text-xs font-bold text-white shadow-xs">
+                  {pendingRequestsCount} Pending
+                </span>
+              ) : (
+                <span className="inline-flex items-center rounded-md bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  0 Pending
+                </span>
+              )}
             </div>
-            <p className="mt-2.5 text-xs font-normal text-slate-400 dark:text-slate-500">appointment requests</p>
+            <p className="mt-2.5 text-xs font-normal text-slate-400 dark:text-slate-500">scheduled for today</p>
           </div>
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#ef4444] text-white shadow-[0_8px_20px_rgba(239,68,68,0.38)]">
             <Clock className="h-5 w-5" />
@@ -457,8 +551,26 @@ export default function Dashboard() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Left: Daily Footfall Curve Chart */}
         <div className="lg:col-span-7 xl:col-span-8 rounded-2xl border border-slate-100 dark:border-slate-800/80 bg-white dark:bg-slate-900 p-6 shadow-[0_2px_12px_rgba(0,0,0,0.03)]">
-          <div className="flex items-center justify-between mb-6">
-            <h3 className="text-base font-bold text-[#1e2b60] dark:text-white">Daily Footfall</h3>
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+            <div className="flex items-center gap-3">
+              <h3 className="text-sm sm:text-base font-semibold text-slate-700 dark:text-slate-200">Daily Footfall</h3>
+              <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg text-[11px] font-semibold">
+                {(['today', '7days', 'all'] as const).map(v => (
+                  <button
+                    key={v}
+                    onClick={() => setFootfallView(v)}
+                    className={cn(
+                      'px-2.5 py-1 rounded-md transition-all cursor-pointer',
+                      footfallView === v
+                        ? 'bg-white dark:bg-slate-900 text-[#25388c] dark:text-white shadow-xs font-bold'
+                        : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+                    )}
+                  >
+                    {v === 'today' ? 'Today' : v === '7days' ? 'Last 7 Days' : 'All-Time'}
+                  </button>
+                ))}
+              </div>
+            </div>
             <div className="flex items-center gap-4 text-xs font-medium">
               <span className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
                 <span className="h-2.5 w-2.5 rounded-full bg-[#25388c]" />
@@ -484,7 +596,7 @@ export default function Dashboard() {
                   </linearGradient>
                 </defs>
                 <XAxis dataKey="time" stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={false} />
-                <YAxis stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={false} domain={[0, 20]} ticks={[0, 5, 10, 15, 20]} />
+                <YAxis stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={false} domain={[0, Math.max(5, ...footfallData.map(d => Math.max(d.checkedIn, d.completed)))]} allowDecimals={false} />
                 <Tooltip contentStyle={{ backgroundColor: '#1e293b', border: 'none', borderRadius: '12px', color: '#fff', fontSize: '12px' }} />
                 <Area type="monotone" dataKey="checkedIn" stroke="#25388c" strokeWidth={2.5} fillOpacity={1} fill="url(#checkedInGrad)" name="Checked In" />
                 <Area type="monotone" dataKey="completed" stroke="#0d9488" strokeWidth={2.5} fillOpacity={1} fill="url(#completedGrad)" name="Completed" />
@@ -496,7 +608,10 @@ export default function Dashboard() {
         {/* Right: Appointments by Channel Donut Chart */}
         <div className="lg:col-span-5 xl:col-span-4 rounded-2xl border border-slate-100 dark:border-slate-800/80 bg-white dark:bg-slate-900 p-6 shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex flex-col justify-between">
           <div className="flex items-center justify-between">
-            <h3 className="text-base font-bold text-[#1e2b60] dark:text-white">Appointments by Channel</h3>
+            <h3 className="text-sm sm:text-base font-semibold text-slate-700 dark:text-slate-200">Appointments by Channel</h3>
+            <span className="text-xs text-muted-foreground capitalize">
+              {footfallView === 'today' ? 'Today' : footfallView === '7days' ? 'Last 7 Days' : 'All-Time'}
+            </span>
           </div>
 
           <div className="relative my-auto flex items-center justify-center py-2">
@@ -504,13 +619,13 @@ export default function Dashboard() {
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie
-                    data={channelData}
+                    data={channelData.items}
                     innerRadius={68}
                     outerRadius={92}
                     paddingAngle={3}
                     dataKey="value"
                   >
-                    {channelData.map((entry, index) => (
+                    {channelData.items.map((entry, index) => (
                       <Cell key={`cell-${index}`} fill={entry.color} />
                     ))}
                   </Pie>
@@ -522,15 +637,15 @@ export default function Dashboard() {
             {/* Center Total in Donut */}
             <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
               <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Total</span>
-              <span className="text-3xl font-extrabold text-[#1e2b60] dark:text-white mt-0.5">
-                {todaysAppointmentsCount}
+              <span className="text-3xl font-semibold text-[#1e2b60] dark:text-white mt-0.5">
+                {channelData.total}
               </span>
             </div>
           </div>
 
           {/* Bottom Legend with percentages */}
           <div className="mt-4 flex items-center justify-center gap-6 border-t border-slate-100 dark:border-slate-800 pt-4 text-xs font-medium text-slate-600 dark:text-slate-300">
-            {channelData.map(c => (
+            {channelData.items.map(c => (
               <span key={c.name} className="flex items-center gap-1.5">
                 <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: c.color }} />
                 <span>{c.name}</span>
@@ -560,7 +675,7 @@ export default function Dashboard() {
           </div>
           <div className="min-w-0">
             <div className="text-[11px] font-semibold text-muted-foreground truncate">Appointments</div>
-            <div className="text-lg font-bold text-foreground">{todaysAppointmentsCount}</div>
+            <div className="text-lg font-semibold text-foreground">{todaysAppointmentsCount}</div>
           </div>
         </div>
 
@@ -570,7 +685,7 @@ export default function Dashboard() {
           </div>
           <div className="min-w-0">
             <div className="text-[11px] font-semibold text-muted-foreground truncate">Doctors on Duty</div>
-            <div className="text-lg font-bold text-foreground">{data?.active_doctors_count || 20}</div>
+            <div className="text-lg font-semibold text-foreground">{data?.active_doctors_count ?? 0}</div>
           </div>
         </div>
 
@@ -580,7 +695,7 @@ export default function Dashboard() {
           </div>
           <div className="min-w-0">
             <div className="text-[11px] font-semibold text-muted-foreground truncate">Departments</div>
-            <div className="text-lg font-bold text-foreground">{data?.department_count || 10}</div>
+            <div className="text-lg font-semibold text-foreground">{data?.department_count ?? 0}</div>
           </div>
         </div>
 
@@ -590,7 +705,7 @@ export default function Dashboard() {
           </div>
           <div className="min-w-0">
             <div className="text-[11px] font-semibold text-muted-foreground truncate">Panchakarma</div>
-            <div className="text-lg font-bold text-foreground">{reportSummary?.treatment_plans || 1} Plans</div>
+            <div className="text-lg font-semibold text-foreground">{reportSummary?.treatment_plans ?? 0} Plans</div>
           </div>
         </div>
 
@@ -600,7 +715,7 @@ export default function Dashboard() {
           </div>
           <div className="min-w-0">
             <div className="text-[11px] font-semibold text-muted-foreground truncate">Active IPD</div>
-            <div className="text-lg font-bold text-foreground">{reportSummary?.current_ipd || 9} Cases</div>
+            <div className="text-lg font-semibold text-foreground">{admissions.filter(a => a.status === 'ADMITTED').length || (reportSummary?.current_ipd ?? 0)} Cases</div>
           </div>
         </div>
 
@@ -610,7 +725,7 @@ export default function Dashboard() {
           </div>
           <div className="min-w-0">
             <div className="text-[11px] font-semibold text-muted-foreground truncate">Medicine Stock</div>
-            <div className="text-lg font-bold text-foreground">{medicines.length || 50} Types</div>
+            <div className="text-lg font-semibold text-foreground">{medicines.length} Types</div>
           </div>
         </div>
       </div>
@@ -624,7 +739,7 @@ export default function Dashboard() {
           <div className="flex items-center justify-between">
             <div>
               <div className="flex items-center gap-2">
-                <span className="font-bold text-foreground text-sm">Room & Bed Status</span>
+                <span className="font-semibold text-foreground text-sm">Room & Bed Status</span>
               </div>
               <p className="text-xs text-muted-foreground mt-0.5">Real-time IPD bed occupancy</p>
             </div>
@@ -675,7 +790,7 @@ export default function Dashboard() {
         <div className="rounded-2xl border border-slate-100 dark:border-slate-800/80 bg-white dark:bg-slate-900 p-6 shadow-xs flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <div>
-              <span className="font-bold text-foreground text-sm">Clinical Caseload</span>
+              <span className="font-semibold text-foreground text-sm">Clinical Caseload</span>
               <p className="text-xs text-muted-foreground mt-0.5">Distribution across Ayurvedic specialties</p>
             </div>
             <span className="rounded-full bg-teal-50 dark:bg-teal-950/40 px-2.5 py-1 text-xs font-bold text-teal-700 dark:text-teal-300">
@@ -683,48 +798,58 @@ export default function Dashboard() {
             </span>
           </div>
 
-          <div className="relative my-4 flex items-center justify-center">
-            <div className="h-52 w-52">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={deptDonutData}
-                    innerRadius={60}
-                    outerRadius={84}
-                    paddingAngle={3}
-                    dataKey="value"
-                  >
-                    {deptDonutData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={entry.color} />
-                    ))}
-                  </Pie>
-                  <Tooltip />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
+          {deptDonutData.length > 0 ? (
+            <>
+              <div className="relative my-4 flex items-center justify-center">
+                <div className="h-52 w-52">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={deptDonutData}
+                        innerRadius={60}
+                        outerRadius={84}
+                        paddingAngle={3}
+                        dataKey="value"
+                      >
+                        {deptDonutData.map((entry, index) => (
+                          <Cell key={`cell-${index}`} fill={entry.color} />
+                        ))}
+                      </Pie>
+                      <Tooltip />
+                    </PieChart>
+                  </ResponsiveContainer>
+                </div>
 
-            <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-              <span className="text-xl font-black text-foreground">{activeEncounters.length}</span>
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Cases</span>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2 border-t border-border/50 pt-3 text-[11px]">
-            {deptDonutData.slice(0, 4).map((d) => (
-              <div key={d.name} className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: d.color }} />
-                <span className="truncate text-muted-foreground">{d.name}</span>
-                <span className="ml-auto font-bold text-foreground">{d.value}</span>
+                <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                  <span className="text-xl font-black text-foreground">
+                    {deptDonutData.reduce((acc, d) => acc + d.value, 0)}
+                  </span>
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Cases</span>
+                </div>
               </div>
-            ))}
-          </div>
+
+              <div className="grid grid-cols-2 gap-2 border-t border-border/50 pt-3 text-[11px]">
+                {deptDonutData.slice(0, 4).map((d) => (
+                  <div key={d.name} className="flex items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: d.color }} />
+                    <span className="truncate text-muted-foreground">{d.name}</span>
+                    <span className="ml-auto font-bold text-foreground">{d.value}</span>
+                  </div>
+                ))}
+              </div>
+            </>
+          ) : (
+            <div className="my-auto py-12 text-center text-xs text-muted-foreground">
+              No clinical cases recorded in this period.
+            </div>
+          )}
         </div>
 
         {/* Card 3: Financial Summary & Dues */}
         <div className="rounded-2xl border border-slate-100 dark:border-slate-800/80 bg-white dark:bg-slate-900 p-6 shadow-xs flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between">
-              <span className="font-bold text-foreground text-sm">Financial Collections</span>
+              <span className="font-semibold text-foreground text-sm">Financial Collections</span>
               <span className="rounded-full bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-400">
                 FY 2026
               </span>
@@ -773,7 +898,7 @@ export default function Dashboard() {
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-2">
               <Package className="h-4 w-4 text-rose-500" />
-              <h3 className="font-bold text-foreground text-sm">Stock Intelligence</h3>
+              <h3 className="font-semibold text-foreground text-sm">Stock Intelligence</h3>
             </div>
             <Link to="/admin/pharmacy" className="text-xs font-semibold text-[#25388c] dark:text-teal-400 hover:underline">
               Inventory →
@@ -820,7 +945,7 @@ export default function Dashboard() {
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-2">
               <Bed className="h-4 w-4 text-amber-500" />
-              <h3 className="font-bold text-foreground text-sm">Ward Capacity Monitor</h3>
+              <h3 className="font-semibold text-foreground text-sm">Ward Capacity Monitor</h3>
             </div>
             <Link to="/admin/wards" className="text-xs font-semibold text-[#25388c] dark:text-teal-400 hover:underline">
               Wards →
@@ -828,22 +953,27 @@ export default function Dashboard() {
           </div>
 
           <div className="space-y-3.5">
-            {[
-              { name: 'General Medicine Ward', occupied: 6, total: 10, pct: 60, color: 'bg-emerald-500' },
-              { name: 'Panchakarma Special Ward', occupied: 3, total: 6, pct: 50, color: 'bg-teal-500' },
-              { name: 'Female & Kaumarbhritya Ward', occupied: 2, total: 4, pct: 50, color: 'bg-amber-500' },
-              { name: 'Casualty / Emergency Unit', occupied: 0, total: 2, pct: 0, color: 'bg-blue-500' },
-            ].map(w => (
-              <div key={w.name} className="space-y-1.5">
-                <div className="flex justify-between text-xs">
-                  <span className="font-semibold text-foreground">{w.name}</span>
-                  <span className="font-bold text-muted-foreground">{w.occupied}/{w.total} ({w.pct}%)</span>
-                </div>
-                <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                  <div className={cn('h-full rounded-full transition-all duration-500', w.color)} style={{ width: `${w.pct}%` }} />
-                </div>
+            {wardOccupancy.length > 0 ? (
+              wardOccupancy.map(w => {
+                const pct = w.total_beds > 0 ? Math.round((w.occupied_beds / w.total_beds) * 100) : 0
+                const color = pct >= 80 ? 'bg-rose-500' : pct >= 50 ? 'bg-amber-500' : 'bg-emerald-500'
+                return (
+                  <div key={w.ward_id} className="space-y-1.5">
+                    <div className="flex justify-between text-xs">
+                      <span className="font-semibold text-foreground">{w.ward_name}</span>
+                      <span className="font-bold text-muted-foreground">{w.occupied_beds}/{w.total_beds} ({pct}%)</span>
+                    </div>
+                    <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                      <div className={cn('h-full rounded-full transition-all duration-500', color)} style={{ width: `${pct}%` }} />
+                    </div>
+                  </div>
+                )
+              })
+            ) : (
+              <div className="py-6 text-center text-xs text-muted-foreground">
+                No ward data available
               </div>
-            ))}
+            )}
           </div>
 
           <div className="mt-4 flex items-center justify-between border-t border-border/50 pt-3 text-xs">
@@ -857,7 +987,7 @@ export default function Dashboard() {
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-2">
               <Phone className="h-4 w-4 text-rose-500" />
-              <h3 className="font-bold text-foreground text-sm">Emergency Directory</h3>
+              <h3 className="font-semibold text-foreground text-sm">Emergency Directory</h3>
             </div>
             <span className="inline-flex items-center gap-1 rounded-full bg-rose-500 px-2.5 py-0.5 text-[11px] font-bold text-white shadow-xs">
               ! SOS
@@ -905,7 +1035,7 @@ export default function Dashboard() {
         <div className="rounded-2xl border border-slate-100 dark:border-slate-800/80 bg-white dark:bg-slate-900 p-6 shadow-xs">
           <div className="flex items-center justify-between mb-4">
             <div>
-              <h3 className="font-bold text-foreground text-sm">Live OPD Queue</h3>
+              <h3 className="font-semibold text-foreground text-sm">Live OPD Queue</h3>
               <p className="text-xs text-muted-foreground">{waitingCount} Patients waiting · {inConsultCount} In-Clinic · {completedCount} Done</p>
             </div>
             <Link to="/admin/encounters" className="text-xs font-semibold text-[#25388c] dark:text-teal-400 hover:underline">
@@ -914,34 +1044,42 @@ export default function Dashboard() {
           </div>
 
           <div className="divide-y divide-border/50 overflow-hidden rounded-xl border border-border/60">
-            {activeEncounters.slice(0, 5).map((enc) => (
-              <div key={enc.id} className="flex items-center justify-between p-3 bg-card hover:bg-muted/30 transition-colors">
-                <div className="flex items-center gap-3">
-                  <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-teal-50 text-[#25388c] dark:bg-teal-950/50 font-bold text-xs">
-                    T-{enc.token_number || 1}
-                  </div>
-                  <div>
-                    <div className="text-xs font-bold text-foreground">{enc.patient_name}</div>
-                    <div className="text-[11px] text-muted-foreground">
-                      {enc.uhid || '2026000001'} · {enc.department_name || 'General OPD'}
+            {todayLiveQueue.length > 0 ? (
+              todayLiveQueue.slice(0, 5).map((enc) => (
+                <div key={enc.id} className="flex items-center justify-between p-3 bg-card hover:bg-muted/30 transition-colors">
+                  <div className="flex items-center gap-3">
+                    <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-teal-50 text-[#25388c] dark:bg-teal-950/50 font-bold text-xs">
+                      T-{enc.token_number || 1}
+                    </div>
+                    <div>
+                      <div className="text-xs font-bold text-foreground">{enc.patient_name}</div>
+                      <div className="text-[11px] text-muted-foreground">
+                        {enc.uhid || 'N/A'} · {enc.department_name || 'General OPD'}
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                <div className="flex items-center gap-2">
-                  <span className={cn('rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase', statusBadgeClass(enc.status))}>
-                    {enc.status.replace(/_/g, ' ')}
-                  </span>
-                  <Link
-                    to={`/admin/consultation?encounter_id=${enc.id}`}
-                    className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-                    title="Open Consultation"
-                  >
-                    <ArrowUpRight className="h-4 w-4" />
-                  </Link>
+                  <div className="flex items-center gap-2">
+                    <span className={cn('rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase', statusBadgeClass(enc.status))}>
+                      {enc.status.replace(/_/g, ' ')}
+                    </span>
+                    <Link
+                      to={`/admin/consultation?encounter_id=${enc.id}`}
+                      className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                      title="Open Consultation"
+                    >
+                      <ArrowUpRight className="h-4 w-4" />
+                    </Link>
+                  </div>
                 </div>
+              ))
+            ) : (
+              <div className="p-8 text-center bg-card">
+                <Users className="h-6 w-6 mx-auto mb-2 text-slate-300 dark:text-slate-600" />
+                <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">No patients in OPD queue today</p>
+                <p className="text-[11px] text-muted-foreground mt-0.5">Patients registered or checked in today will appear here in real time.</p>
               </div>
-            ))}
+            )}
           </div>
         </div>
 
@@ -949,7 +1087,7 @@ export default function Dashboard() {
         <div className="rounded-2xl border border-slate-100 dark:border-slate-800/80 bg-white dark:bg-slate-900 p-6 shadow-xs">
           <div className="flex items-center justify-between mb-4">
             <div>
-              <h3 className="font-bold text-foreground text-sm">Recent Patient Registrations</h3>
+              <h3 className="font-semibold text-foreground text-sm">Recent Patient Registrations</h3>
               <p className="text-xs text-muted-foreground">Quick print registration & OPD slip</p>
             </div>
             <Link to="/admin/patients" className="text-xs font-semibold text-[#25388c] dark:text-teal-400 hover:underline">
@@ -958,52 +1096,58 @@ export default function Dashboard() {
           </div>
 
           <div className="divide-y divide-border/50 overflow-hidden rounded-xl border border-border/60">
-            {(data?.recent_registrations || []).slice(0, 5).map((patient) => (
-              <div key={patient.id} className="flex items-center justify-between p-3 bg-card hover:bg-muted/30 transition-colors">
-                <div className="flex items-center gap-3">
-                  <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-slate-100 dark:bg-slate-800 text-foreground font-bold text-xs">
-                    {patient.full_name?.charAt(0) || 'P'}
-                  </div>
-                  <div>
-                    <div className="text-xs font-bold text-foreground">{patient.full_name}</div>
-                    <div className="text-[11px] text-muted-foreground">
-                      {patient.uhid} · {patient.mobile || 'No contact'}
+            {(data?.recent_registrations || []).length > 0 ? (
+              (data?.recent_registrations || []).slice(0, 5).map((patient) => (
+                <div key={patient.id} className="flex items-center justify-between p-3 bg-card hover:bg-muted/30 transition-colors">
+                  <div className="flex items-center gap-3">
+                    <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-slate-100 dark:bg-slate-800 text-foreground font-bold text-xs">
+                      {patient.full_name?.charAt(0) || 'P'}
+                    </div>
+                    <div>
+                      <div className="text-xs font-bold text-foreground">{patient.full_name}</div>
+                      <div className="text-[11px] text-muted-foreground">
+                        {patient.uhid} · {patient.mobile || 'No contact'}
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={async () => {
-                      try {
-                        const res = await api.get<{ data: any }>(`/patients/${patient.id}`)
-                        printPatientSlip(res.data.data ?? res.data)
-                      } catch {
-                        printPatientSlip({
-                          uhid: patient.uhid,
-                          full_name: patient.full_name,
-                          mobile: patient.mobile,
-                          created_at: patient.created_at,
-                        })
-                      }
-                    }}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 shadow-xs cursor-pointer"
-                    title="Print Official Registration & OPD Slip"
-                  >
-                    <Printer className="h-3.5 w-3.5 text-slate-500" />
-                    <span>Print Slip</span>
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={async () => {
+                        try {
+                          const res = await api.get<{ data: any }>(`/patients/${patient.id}`)
+                          printPatientSlip(res.data.data ?? res.data)
+                        } catch {
+                          printPatientSlip({
+                            uhid: patient.uhid,
+                            full_name: patient.full_name,
+                            mobile: patient.mobile,
+                            created_at: patient.created_at,
+                          })
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 shadow-xs cursor-pointer"
+                      title="Print Official Registration & OPD Slip"
+                    >
+                      <Printer className="h-3.5 w-3.5 text-slate-500" />
+                      <span>Print Slip</span>
+                    </button>
 
-                  <Link
-                    to={`/admin/patients/${patient.id}`}
-                    className="rounded-lg p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-                    title="View Profile"
-                  >
-                    <ArrowUpRight className="h-4 w-4" />
-                  </Link>
+                    <Link
+                      to={`/admin/patients/${patient.id}`}
+                      className="rounded-lg p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                      title="View Profile"
+                    >
+                      <ArrowUpRight className="h-4 w-4" />
+                    </Link>
+                  </div>
                 </div>
+              ))
+            ) : (
+              <div className="p-8 text-center bg-card">
+                <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">No patient registrations found</p>
               </div>
-            ))}
+            )}
           </div>
         </div>
       </div>

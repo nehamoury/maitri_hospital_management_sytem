@@ -140,7 +140,7 @@ export default function Research() {
             </div>
             
             {/* Main Heading */}
-            <h2 className="font-bold text-slate-900 mb-6 tracking-tight leading-tight" style={{ fontSize: 'clamp(2rem, 4vw, 3.5rem)', fontFamily: "'Poppins', sans-serif" }}>
+            <h2 className="font-bold text-slate-900 mb-6 tracking-tight leading-tight" style={{ fontSize: 'clamp(1.5rem, 2.5vw, 2.25rem)', fontFamily: "'Poppins', sans-serif" }}>
               Our Research <span className="text-teal-700">Focus</span>
             </h2>
             

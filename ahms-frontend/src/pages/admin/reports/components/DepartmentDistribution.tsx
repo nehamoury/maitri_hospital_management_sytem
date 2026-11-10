@@ -7,7 +7,16 @@ interface DepartmentDistributionProps {
 }
 
 export function DepartmentDistribution({ report }: DepartmentDistributionProps) {
-  if (!report || !report.rows || report.rows.length === 0) return null
+  if (!report || !report.rows || report.rows.length === 0) {
+    return (
+      <Card className="shadow-sm border-slate-200 mt-6 p-8 text-center">
+        <CardHeader title="Department Activity" />
+        <p className="text-sm text-muted-foreground mt-4">
+          No department activity recorded for the selected date range ({report?.from || 'start'} to {report?.to || 'end'}).
+        </p>
+      </Card>
+    )
+  }
 
   // Format data for recharts
   const data = report.rows.map((r) => ({

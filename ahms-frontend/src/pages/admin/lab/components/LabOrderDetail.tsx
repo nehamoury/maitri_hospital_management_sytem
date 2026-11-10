@@ -101,7 +101,7 @@ export function LabOrderDetail({ orderId, onBack, onWorkflowAction, canCollect, 
         <div className="bg-card rounded-2xl border border-border p-5">
           <div className="flex items-center gap-2 mb-4">
             <User size={16} className="text-teal-600" />
-            <h3 className="font-bold text-foreground">Patient Info</h3>
+            <h3 className="font-semibold text-slate-700 dark:text-slate-200">Patient Info</h3>
           </div>
           <div className="space-y-2 text-sm">
             <div className="flex justify-between"><span className="text-muted-foreground">Name</span><span className="font-semibold">{order.patient_name}</span></div>
@@ -118,7 +118,7 @@ export function LabOrderDetail({ orderId, onBack, onWorkflowAction, canCollect, 
         <div className="bg-card rounded-2xl border border-border p-5">
           <div className="flex items-center gap-2 mb-4">
             <TestTube size={16} className="text-teal-600" />
-            <h3 className="font-bold text-foreground">Sample Details</h3>
+            <h3 className="font-semibold text-slate-700 dark:text-slate-200">Sample Details</h3>
           </div>
           {order.sample ? (
             <div className="space-y-2 text-sm">
@@ -142,7 +142,7 @@ export function LabOrderDetail({ orderId, onBack, onWorkflowAction, canCollect, 
       <div className="bg-card rounded-2xl border border-border overflow-hidden">
         <div className="px-6 py-4 border-b border-border flex items-center gap-2">
           <ClipboardCheck size={16} className="text-teal-600" />
-          <h3 className="font-bold text-foreground">Test Results ({order.items.length})</h3>
+          <h3 className="font-semibold text-slate-700 dark:text-slate-200">Test Results ({order.items.length})</h3>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -196,7 +196,7 @@ export function LabOrderDetail({ orderId, onBack, onWorkflowAction, canCollect, 
       {/* Doctor Remarks */}
       {order.doctor_remarks && (
         <div className="bg-amber-50 border border-amber-200 rounded-2xl p-5">
-          <h3 className="font-bold text-amber-800 mb-2 flex items-center gap-2"><User size={14} /> Doctor's Remarks</h3>
+          <h3 className="font-semibold text-amber-800 mb-2 flex items-center gap-2"><User size={14} /> Doctor's Remarks</h3>
           <p className="text-sm text-amber-900">{order.doctor_remarks}</p>
           {order.reviewed_by && (
             <p className="mt-2 text-xs text-amber-700">— {order.reviewed_by}{order.reviewed_at ? `, ${new Date(order.reviewed_at).toLocaleString('en-IN')}` : ''}</p>

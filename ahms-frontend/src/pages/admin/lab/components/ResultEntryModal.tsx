@@ -61,7 +61,7 @@ export function ResultEntryModal({ orderId, items, onClose, onDone }: Props) {
         <div className="flex items-center justify-between px-6 py-5 border-b border-border">
           <div className="flex items-center gap-2">
             <ClipboardList size={18} className="text-teal-600" />
-            <h2 className="font-bold text-foreground">Enter Test Results</h2>
+            <h2 className="text-lg font-semibold text-foreground">Enter Test Results</h2>
           </div>
           <button onClick={onClose} className="text-muted-foreground hover:text-foreground"><X size={18} /></button>
         </div>
@@ -73,7 +73,7 @@ export function ResultEntryModal({ orderId, items, onClose, onDone }: Props) {
               <div key={r.item_id} className="bg-muted/20 rounded-xl p-4 border border-border">
                 <div className="flex items-center justify-between mb-4">
                   <div>
-                    <h3 className="font-bold text-foreground">{item.test_name}</h3>
+                    <h3 className="text-base font-semibold text-foreground">{item.test_name}</h3>
                     <p className="text-xs text-muted-foreground font-mono">[{item.test_code}] · {item.sample_type}</p>
                     {item.reference_range_snapshot && (
                       <p className="text-xs text-muted-foreground mt-0.5">Ref: {item.reference_range_snapshot}</p>

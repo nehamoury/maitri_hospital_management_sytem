@@ -1,77 +1,229 @@
 package treatments
 
 import (
+	"fmt"
+	"sort"
+	"strings"
 	"time"
 
 	"github.com/ahms/backend/internal/models"
 	"github.com/google/uuid"
 )
 
-// Service contains the treatment engine business logic.
 type Service interface {
-	CreatePlan(req CreatePlanRequest, doctorUserID uuid.UUID) (*models.TreatmentPlan, error)
-	UpdatePlan(id uuid.UUID, req UpdatePlanRequest) (*models.TreatmentPlan, error)
+	CreatePlan(req CreatePlanRequest, actorUserID uuid.UUID) (*models.TreatmentPlan, error)
+	UpdatePlan(id uuid.UUID, req UpdatePlanRequest, actorUserID uuid.UUID) (*models.TreatmentPlan, error)
 	GetPlan(id uuid.UUID) (*models.TreatmentPlan, error)
 	ListPlans(filter ListFilter) ([]models.TreatmentPlan, error)
-	ApprovePlan(id uuid.UUID, approverUserID uuid.UUID) (*models.TreatmentPlan, error)
-	CancelPlan(id uuid.UUID, userID uuid.UUID) (*models.TreatmentPlan, error)
+	ApprovePlan(id, approverUserID uuid.UUID) (*models.TreatmentPlan, error)
+	CancelPlan(id, actorUserID uuid.UUID, reason string) (*models.TreatmentPlan, error)
 	CompletePlan(id uuid.UUID, req CompletePlanRequest, userID uuid.UUID) (*models.TreatmentPlan, error)
-	StartSession(id uuid.UUID, req StartSessionRequest, therapistUserID uuid.UUID) (*models.TreatmentSession, error)
-	CompleteSession(id uuid.UUID, req CompleteSessionRequest, therapistUserID uuid.UUID) (*models.TreatmentSession, error)
-	SkipSession(id uuid.UUID, req SkipSessionRequest, userID uuid.UUID) (*models.TreatmentSession, error)
+
+	StartSession(id uuid.UUID, req StartSessionRequest, actorUserID uuid.UUID) (*models.TreatmentSession, error)
+	CompleteSession(id uuid.UUID, req CompleteSessionRequest, actorUserID uuid.UUID) (*models.TreatmentSession, error)
+	NoShowSession(id uuid.UUID, req ReasonRequest, actorUserID uuid.UUID) (*models.TreatmentSession, error)
+	CancelSession(id uuid.UUID, req ReasonRequest, actorUserID uuid.UUID) (*models.TreatmentSession, error)
+	AddSessionNote(id uuid.UUID, req AddSessionNoteRequest, actorUserID uuid.UUID) (*models.TreatmentSession, error)
+	RescheduleSession(id uuid.UUID, req RescheduleSessionRequest, actorUserID uuid.UUID) (*models.TreatmentSession, error)
+	RequestReschedule(id uuid.UUID, req RequestRescheduleRequest, actorUserID uuid.UUID) (*models.TreatmentSessionRescheduleRequest, error)
+	ReviewRescheduleRequest(requestID uuid.UUID, status, reviewNotes string, actorUserID uuid.UUID) error
+
 	TodaySessions(therapistUserID uuid.UUID) ([]models.TreatmentPlan, error)
+	TherapistDashboard(actorUserID uuid.UUID, requestedTherapist *uuid.UUID, privileged bool) (*SessionDashboardResponse, error)
 	ListProcedureTypes() ([]models.ProcedureType, error)
-	ListTherapists() ([]models.User, error)
+	ListTherapists(procedureTypeID *uuid.UUID) ([]TherapistResponse, error)
+	ListRooms() ([]models.TreatmentRoom, error)
+	ListHolidays(start, end time.Time) ([]models.TreatmentHoliday, error)
 
-	// ReassignTherapist changes the plan's default therapist and bulk-updates
-	// all PENDING sessions that have NOT been individually overridden.
-	ReassignTherapist(planID uuid.UUID, req ReassignTherapistRequest) (*models.TreatmentPlan, error)
-
-	// ReassignSessionTherapist overrides the therapist on a single PENDING
-	// session. Sets the therapist_overridden flag so plan-level reassignments
-	// preserve this override.
-	ReassignSessionTherapist(sessionID uuid.UUID, req ReassignSessionTherapistRequest) (*models.TreatmentSession, error)
+	PreviewReassignTherapist(planID, candidateID uuid.UUID) (*ReassignmentPreviewResponse, error)
+	ReassignTherapist(planID uuid.UUID, req ReassignTherapistRequest, actorUserID uuid.UUID) (*models.TreatmentPlan, error)
+	ReassignSessionTherapist(sessionID uuid.UUID, req ReassignSessionTherapistRequest, actorUserID uuid.UUID) (*models.TreatmentSession, error)
 }
 
 type service struct {
 	repo Repository
 }
 
-// NewService builds a Service.
-func NewService(repo Repository) Service {
-	return &service{repo: repo}
-}
+func NewService(repo Repository) Service { return &service{repo: repo} }
 
-func parseUUID(s string) (uuid.UUID, error) {
-	return uuid.Parse(s)
-}
-
-// buildSessionSchedule generates one session per step from the start date
-// using the frequency. End date is derived from the last session.
-func buildSessionSchedule(startDate time.Time, count int, frequency string, therapistID *uuid.UUID) ([]models.TreatmentSession, time.Time) {
-	step := 1
-	switch frequency {
-	case models.FrequencyAlternateDay:
-		step = 2
-	case models.FrequencyWeekly:
-		step = 7
+func (s *service) isPrivileged(actorUserID uuid.UUID) bool {
+	role, err := s.repo.GetUserRoleName(actorUserID)
+	if err != nil {
+		return false
 	}
-	sessions := make([]models.TreatmentSession, 0, count)
+	switch role {
+	case models.RoleSuperAdmin, models.RoleHospitalAdmin, models.RolePanchakarmaDoctor, models.RoleDoctor, models.RoleNurse:
+		return true
+	}
+	return false
+}
+
+func (s *service) canExecuteSession(session *models.TreatmentSession, actorUserID uuid.UUID) bool {
+	if session.TherapistUserID == nil {
+		return s.isPrivileged(actorUserID)
+	}
+	if *session.TherapistUserID == actorUserID {
+		return true
+	}
+	return s.isPrivileged(actorUserID)
+}
+
+func parseUUID(s string) (uuid.UUID, error) { return uuid.Parse(s) }
+
+func parseTimeHHMM(v string) (int, int, error) {
+	if len(v) != 5 || v[2] != ':' {
+		return 0, 0, fmt.Errorf("invalid time %q", v)
+	}
+	hh := (int(v[0]-'0')*10 + int(v[1]-'0'))
+	mm := (int(v[3]-'0')*10 + int(v[4]-'0'))
+	if hh < 0 || hh > 23 || mm < 0 || mm > 59 {
+		return 0, 0, fmt.Errorf("invalid time %q", v)
+	}
+	return hh, mm, nil
+}
+
+func addMinutes(t time.Time, minutes int) time.Time {
+	return t.Add(time.Duration(minutes) * time.Minute)
+}
+
+func hhmm(t time.Time) string { return t.Format("15:04") }
+
+func (s *service) buildSessions(req CreatePlanRequest, planID uuid.UUID, startDate time.Time, therapistID *uuid.UUID, roomID *uuid.UUID, duration int) ([]models.TreatmentSession, time.Time, error) {
+	var sessions []models.TreatmentSession
 	var last time.Time
-	for i := 0; i < count; i++ {
-		date := startDate.AddDate(0, 0, i*step)
-		sessions = append(sessions, models.TreatmentSession{
-			SessionNumber:   i + 1,
-			SessionDate:     date,
-			Status:          models.SessionPending,
-			TherapistUserID: therapistID,
+	switch req.Frequency {
+	case models.FrequencyDaily, models.FrequencyAlternateDay, models.FrequencyWeekly:
+		step := 1
+		if req.Frequency == models.FrequencyAlternateDay {
+			step = 2
+		}
+		if req.Frequency == models.FrequencyWeekly {
+			step = 7
+		}
+		dates, err := s.buildDateScheduleWithRepo(startDate, req.PlannedSessions, step)
+		if err != nil {
+			return nil, time.Time{}, err
+		}
+		hh, mm, err := parseTimeHHMM(req.StartTime)
+		if err != nil {
+			return nil, time.Time{}, err
+		}
+		for i, date := range dates {
+			start := time.Date(date.Year(), date.Month(), date.Day(), hh, mm, 0, 0, date.Location())
+			end := addMinutes(start, duration)
+			sessions = append(sessions, models.TreatmentSession{
+				SessionNumber: i + 1, SessionDate: date, ScheduledStartTime: hhmm(start), ScheduledEndTime: hhmm(end),
+				TherapistUserID: therapistID, RoomID: roomID, Status: models.SessionScheduled, Duration: duration,
+				ScheduleKey: fmt.Sprintf("%s:initial:%d", planID, i+1),
+			})
+			last = date
+		}
+	case models.FrequencyCustom:
+		if len(req.CustomSessions) != req.PlannedSessions {
+			return nil, time.Time{}, fmt.Errorf("%w: custom schedule must contain %d sessions", ErrInsufficientSchedule, req.PlannedSessions)
+		}
+		type slot struct {
+			date      time.Time
+			start     string
+			end       string
+			therapist *uuid.UUID
+			room      *uuid.UUID
+		}
+		slots := make([]slot, 0, len(req.CustomSessions))
+		seen := map[string]bool{}
+		for i, c := range req.CustomSessions {
+			d, err := time.Parse("2006-01-02", c.Date)
+			if err != nil {
+				return nil, time.Time{}, fmt.Errorf("custom session %d: invalid date", i+1)
+			}
+			hh, mm, err := parseTimeHHMM(c.StartTime)
+			if err != nil {
+				return nil, time.Time{}, fmt.Errorf("custom session %d: invalid time", i+1)
+			}
+			start := time.Date(d.Year(), d.Month(), d.Day(), hh, mm, 0, 0, d.Location())
+			end := addMinutes(start, duration)
+			key := d.Format("2006-01-02") + " " + hhmm(start)
+			if seen[key] {
+				return nil, time.Time{}, fmt.Errorf("%w: duplicate custom session slot", ErrSchedulingConflict)
+			}
+			seen[key] = true
+			holidays, err := s.repo.ListHolidays(d, d)
+			if err != nil {
+				return nil, time.Time{}, err
+			}
+			if len(holidays) > 0 {
+				return nil, time.Time{}, fmt.Errorf("%w: %s is a hospital holiday", ErrSchedulingConflict, d.Format("2006-01-02"))
+			}
+			var therapistPtr *uuid.UUID
+			if c.TherapistUserID != "" {
+				id, err := parseUUID(c.TherapistUserID)
+				if err != nil {
+					return nil, time.Time{}, err
+				}
+				therapistPtr = &id
+			} else {
+				therapistPtr = therapistID
+			}
+			var roomPtr *uuid.UUID
+			if c.RoomID != "" {
+				id, err := parseUUID(c.RoomID)
+				if err != nil {
+					return nil, time.Time{}, err
+				}
+				roomPtr = &id
+			} else {
+				roomPtr = roomID
+			}
+			slots = append(slots, slot{date: d, start: hhmm(start), end: hhmm(end), therapist: therapistPtr, room: roomPtr})
+		}
+		sort.Slice(slots, func(i, j int) bool {
+			if !slots[i].date.Equal(slots[j].date) {
+				return slots[i].date.Before(slots[j].date)
+			}
+			return slots[i].start < slots[j].start
 		})
-		last = date
+		for i, sl := range slots {
+			sessions = append(sessions, models.TreatmentSession{
+				SessionNumber: i + 1, SessionDate: sl.date, ScheduledStartTime: sl.start, ScheduledEndTime: sl.end,
+				TherapistUserID: sl.therapist, RoomID: sl.room, Status: models.SessionScheduled, Duration: duration,
+				ScheduleKey: fmt.Sprintf("%s:initial:%d", planID, i+1),
+			})
+			last = sl.date
+		}
+	default:
+		return nil, time.Time{}, fmt.Errorf("%w: unsupported frequency", ErrInsufficientSchedule)
 	}
-	return sessions, last
+	if len(sessions) == 0 {
+		return nil, time.Time{}, ErrInsufficientSchedule
+	}
+	if last.IsZero() {
+		last = startDate
+	}
+	return sessions, last, nil
 }
 
-func (s *service) CreatePlan(req CreatePlanRequest, doctorUserID uuid.UUID) (*models.TreatmentPlan, error) {
+func (s *service) buildDateScheduleWithRepo(startDate time.Time, count, step int) ([]time.Time, error) {
+	dates := make([]time.Time, 0, count)
+	cursor := startDate
+	guard := 0
+	for len(dates) < count {
+		if guard > 366*3 {
+			return nil, fmt.Errorf("%w: could not find enough non-holiday dates", ErrInsufficientSchedule)
+		}
+		guard++
+		holidays, err := s.repo.ListHolidays(cursor, cursor)
+		if err != nil {
+			return nil, err
+		}
+		if len(holidays) == 0 {
+			dates = append(dates, cursor)
+		}
+		cursor = cursor.AddDate(0, 0, step)
+	}
+	return dates, nil
+}
+
+func (s *service) CreatePlan(req CreatePlanRequest, actorUserID uuid.UUID) (*models.TreatmentPlan, error) {
 	patientID, err := parseUUID(req.PatientID)
 	if err != nil {
 		return nil, err
@@ -84,6 +236,15 @@ func (s *service) CreatePlan(req CreatePlanRequest, doctorUserID uuid.UUID) (*mo
 	if err != nil {
 		return nil, err
 	}
+	if _, _, err := parseTimeHHMM(req.StartTime); err != nil {
+		return nil, err
+	}
+	if req.SessionDuration <= 0 {
+		return nil, fmt.Errorf("%w: session duration is required", ErrInsufficientSchedule)
+	}
+	if req.PlannedSessions <= 0 {
+		return nil, fmt.Errorf("%w: planned sessions are required", ErrInsufficientSchedule)
+	}
 
 	patientOK, err := s.repo.PatientExists(patientID)
 	if err != nil {
@@ -92,73 +253,80 @@ func (s *service) CreatePlan(req CreatePlanRequest, doctorUserID uuid.UUID) (*mo
 	if !patientOK {
 		return nil, ErrNotFound
 	}
-	procOK, err := s.repo.ProcedureTypeExists(procedureTypeID)
+	procedure, err := s.repo.FindProcedureType(procedureTypeID)
 	if err != nil {
 		return nil, err
 	}
-	if !procOK {
-		return nil, ErrNotFound
-	}
-	var doctor *models.Doctor
-	if req.DoctorID != "" {
-		docID, err := parseUUID(req.DoctorID)
-		if err != nil {
-			return nil, err
-		}
-		doctor, err = s.repo.FindDoctorByID(docID)
-		if err != nil {
-			return nil, err
-		}
-	} else {
-		doctor, err = s.repo.FindDoctorByUserID(doctorUserID)
-		if err != nil {
-			return nil, err
-		}
+	doctor, err := s.repo.FindDoctorByUserID(actorUserID)
+	if err != nil {
+		return nil, err
 	}
 
 	var therapistID *uuid.UUID
 	if req.AssignedTherapistUserID != "" {
-		tID, err := parseUUID(req.AssignedTherapistUserID)
+		tid, err := parseUUID(req.AssignedTherapistUserID)
 		if err != nil {
 			return nil, err
 		}
-		ok, err := s.repo.TherapistExists(tID)
+		ok, err := s.repo.TherapistExists(tid)
 		if err != nil {
 			return nil, err
 		}
 		if !ok {
 			return nil, ErrNotFound
 		}
-		therapistID = &tID
+		eligible, reason, err := s.repo.TherapistEligibility(tid, procedureTypeID)
+		if err != nil {
+			return nil, err
+		}
+		if !eligible {
+			return nil, fmt.Errorf("%w: %s", ErrIneligibleTherapist, reason)
+		}
+		therapistID = &tid
+	}
+	var roomID *uuid.UUID
+	if req.DefaultRoomID != "" {
+		rid, err := parseUUID(req.DefaultRoomID)
+		if err != nil {
+			return nil, err
+		}
+		ok, err := s.repo.RoomExists(rid)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return nil, ErrNotFound
+		}
+		roomID = &rid
+	}
+	if procedure.RequiresRoom && roomID == nil {
+		return nil, fmt.Errorf("%w: this therapy requires a treatment room", ErrInsufficientSchedule)
 	}
 
-	freq := req.Frequency
-	if freq == "" {
-		freq = models.FrequencyDaily
+	var endDate *time.Time
+	if req.EndDate != "" {
+		d, err := time.Parse("2006-01-02", req.EndDate)
+		if err != nil {
+			return nil, err
+		}
+		endDate = &d
 	}
 
-	sessions, endDate := buildSessionSchedule(startDate, req.PlannedSessions, freq, therapistID)
+	planID := uuid.New()
+	sessions, derivedEnd, err := s.buildSessions(req, planID, startDate, therapistID, roomID, req.SessionDuration)
+	if err != nil {
+		return nil, err
+	}
+	if endDate == nil {
+		endDate = &derivedEnd
+	}
 
-	year := time.Now().Year()
-	no, err := s.repo.NextPlanNumber(year)
+	no, err := s.repo.NextPlanNumber(time.Now().Year())
 	if err != nil {
 		return nil, err
 	}
 
-	plan := &models.TreatmentPlan{
-		PlanNo:                no,
-		PatientID:             patientID,
-		ProcedureTypeID:       procedureTypeID,
-		DoctorID:              doctor.ID,
-		Indication:            req.Indication,
-		PlannedSessions:       req.PlannedSessions,
-		Frequency:             freq,
-		StartDate:             startDate,
-		EndDate:               &endDate,
-		AssignedTherapistUserID: therapistID,
-		Status:                models.TreatmentPlanned,
-		Notes:                 req.Notes,
-	}
+	var encounterID *uuid.UUID
 	if req.EncounterID != "" {
 		eid, err := parseUUID(req.EncounterID)
 		if err != nil {
@@ -171,16 +339,37 @@ func (s *service) CreatePlan(req CreatePlanRequest, doctorUserID uuid.UUID) (*mo
 		if !exists {
 			return nil, ErrNotFound
 		}
-		plan.EncounterID = &eid
+		encounterID = &eid
 	}
 
+	plan := &models.TreatmentPlan{
+		BaseModel:               models.BaseModel{ID: planID},
+		PlanNo:                  no,
+		PatientID:               patientID,
+		EncounterID:             encounterID,
+		ProcedureTypeID:         procedureTypeID,
+		DoctorID:                doctor.ID,
+		Indication:              req.Indication,
+		DoctorInstructions:      req.DoctorInstructions,
+		Contraindications:       req.Contraindications,
+		PlannedSessions:         req.PlannedSessions,
+		SessionDuration:         req.SessionDuration,
+		Frequency:               req.Frequency,
+		StartTime:               req.StartTime,
+		StartDate:               startDate,
+		EndDate:                 endDate,
+		AssignedTherapistUserID: therapistID,
+		DefaultRoomID:           roomID,
+		Status:                  models.TreatmentPlanned,
+		Notes:                   req.Notes,
+	}
 	if err := s.repo.CreatePlanWithSessions(plan, sessions); err != nil {
 		return nil, err
 	}
 	return s.repo.FindPlanByID(plan.ID)
 }
 
-func (s *service) UpdatePlan(id uuid.UUID, req UpdatePlanRequest) (*models.TreatmentPlan, error) {
+func (s *service) UpdatePlan(id uuid.UUID, req UpdatePlanRequest, actorUserID uuid.UUID) (*models.TreatmentPlan, error) {
 	plan, err := s.repo.FindPlanByID(id)
 	if err != nil {
 		return nil, err
@@ -188,60 +377,21 @@ func (s *service) UpdatePlan(id uuid.UUID, req UpdatePlanRequest) (*models.Treat
 	if plan.Status != models.TreatmentPlanned {
 		return nil, ErrInvalidState
 	}
-
-	if req.ProcedureTypeID != "" {
-		ptID, err := parseUUID(req.ProcedureTypeID)
-		if err != nil {
-			return nil, err
-		}
-		ok, err := s.repo.ProcedureTypeExists(ptID)
-		if err != nil {
-			return nil, err
-		}
-		if !ok {
-			return nil, ErrNotFound
-		}
-		plan.ProcedureTypeID = ptID
+	if strings.TrimSpace(req.ChangeReason) == "" {
+		return nil, fmt.Errorf("%w: change reason is required", ErrInvalidState)
 	}
-	if req.Indication != "" {
-		plan.Indication = req.Indication
+	if req.Indication != nil {
+		plan.Indication = *req.Indication
 	}
-	if req.Frequency != "" {
-		plan.Frequency = req.Frequency
+	if req.DoctorInstructions != nil {
+		plan.DoctorInstructions = *req.DoctorInstructions
 	}
-	if req.StartDate != "" {
-		d, err := time.Parse("2006-01-02", req.StartDate)
-		if err != nil {
-			return nil, err
-		}
-		plan.StartDate = d
+	if req.Contraindications != nil {
+		plan.Contraindications = *req.Contraindications
 	}
-	if req.Notes != "" {
-		plan.Notes = req.Notes
+	if req.Notes != nil {
+		plan.Notes = *req.Notes
 	}
-	if req.AssignedTherapistUserID != "" {
-		tID, err := parseUUID(req.AssignedTherapistUserID)
-		if err != nil {
-			return nil, err
-		}
-		ok, err := s.repo.TherapistExists(tID)
-		if err != nil {
-			return nil, err
-		}
-		if !ok {
-			return nil, ErrNotFound
-		}
-		plan.AssignedTherapistUserID = &tID
-	}
-	if req.PlannedSessions != nil && *req.PlannedSessions > 0 && *req.PlannedSessions <= 60 {
-		plan.PlannedSessions = *req.PlannedSessions
-	}
-
-	// Rebuild the session schedule from the (possibly edited) fields.
-	sessions, endDate := buildSessionSchedule(plan.StartDate, plan.PlannedSessions, plan.Frequency, plan.AssignedTherapistUserID)
-	plan.Sessions = sessions
-	plan.EndDate = &endDate
-
 	if err := s.repo.UpdatePlan(plan); err != nil {
 		return nil, err
 	}
@@ -256,7 +406,7 @@ func (s *service) ListPlans(filter ListFilter) ([]models.TreatmentPlan, error) {
 	return s.repo.ListPlans(filter)
 }
 
-func (s *service) ApprovePlan(id uuid.UUID, approverUserID uuid.UUID) (*models.TreatmentPlan, error) {
+func (s *service) ApprovePlan(id, approverUserID uuid.UUID) (*models.TreatmentPlan, error) {
 	plan, err := s.repo.FindPlanByID(id)
 	if err != nil {
 		return nil, err
@@ -274,19 +424,14 @@ func (s *service) ApprovePlan(id uuid.UUID, approverUserID uuid.UUID) (*models.T
 	return s.repo.FindPlanByID(plan.ID)
 }
 
-func (s *service) CancelPlan(id uuid.UUID, userID uuid.UUID) (*models.TreatmentPlan, error) {
-	plan, err := s.repo.FindPlanByID(id)
-	if err != nil {
+func (s *service) CancelPlan(id, actorUserID uuid.UUID, reason string) (*models.TreatmentPlan, error) {
+	if strings.TrimSpace(reason) == "" {
+		reason = "Cancelled by authorized staff"
+	}
+	if err := s.repo.CancelPlanTx(id, actorUserID, reason); err != nil {
 		return nil, err
 	}
-	if plan.Status == models.TreatmentCompleted || plan.Status == models.TreatmentCancelled {
-		return nil, ErrInvalidState
-	}
-	plan.Status = models.TreatmentCancelled
-	if err := s.repo.UpdatePlan(plan); err != nil {
-		return nil, err
-	}
-	return s.repo.FindPlanByID(plan.ID)
+	return s.repo.FindPlanByID(id)
 }
 
 func (s *service) CompletePlan(id uuid.UUID, req CompletePlanRequest, userID uuid.UUID) (*models.TreatmentPlan, error) {
@@ -315,54 +460,38 @@ func (s *service) CompletePlan(id uuid.UUID, req CompletePlanRequest, userID uui
 	return s.repo.FindPlanByID(plan.ID)
 }
 
-func (s *service) StartSession(id uuid.UUID, req StartSessionRequest, therapistUserID uuid.UUID) (*models.TreatmentSession, error) {
+func (s *service) StartSession(id uuid.UUID, req StartSessionRequest, actorUserID uuid.UUID) (*models.TreatmentSession, error) {
 	session, err := s.repo.FindSessionByID(id)
 	if err != nil {
 		return nil, err
 	}
-	if session.Status != models.SessionPending {
-		return nil, ErrInvalidState
+	if !s.canExecuteSession(session, actorUserID) {
+		return nil, ErrUnauthorizedSession
 	}
-	// Only the assigned therapist (or a Panchakarma doctor) may execute.
-	if session.TherapistUserID != nil && *session.TherapistUserID != therapistUserID {
+	if session.Status != models.SessionScheduled && session.Status != models.SessionConfirmed {
 		return nil, ErrInvalidState
 	}
 	now := time.Now()
 	session.Status = models.SessionInProgress
 	session.BeforeCondition = req.BeforeCondition
-	if req.Duration > 0 {
-		session.Duration = req.Duration
-	}
 	session.Notes = req.Notes
 	session.StartedAt = &now
-
-	if err := s.repo.UpdateSession(session); err != nil {
+	session.StatusUpdatedByUserID = &actorUserID
+	if err := s.repo.SaveSessionTransition(session, []string{models.SessionScheduled, models.SessionConfirmed}, models.TreatmentApproved, models.TreatmentInProgress); err != nil {
 		return nil, err
-	}
-
-	// Move the plan into IN_PROGRESS on the first session start.
-	plan, err := s.repo.FindPlanByID(session.PlanID)
-	if err != nil {
-		return nil, err
-	}
-	if plan.Status == models.TreatmentApproved {
-		plan.Status = models.TreatmentInProgress
-		if err := s.repo.UpdatePlan(plan); err != nil {
-			return nil, err
-		}
 	}
 	return s.repo.FindSessionByID(session.ID)
 }
 
-func (s *service) CompleteSession(id uuid.UUID, req CompleteSessionRequest, therapistUserID uuid.UUID) (*models.TreatmentSession, error) {
+func (s *service) CompleteSession(id uuid.UUID, req CompleteSessionRequest, actorUserID uuid.UUID) (*models.TreatmentSession, error) {
 	session, err := s.repo.FindSessionByID(id)
 	if err != nil {
 		return nil, err
 	}
-	if session.Status != models.SessionInProgress {
-		return nil, ErrInvalidState
+	if !s.canExecuteSession(session, actorUserID) {
+		return nil, ErrUnauthorizedSession
 	}
-	if session.TherapistUserID != nil && *session.TherapistUserID != therapistUserID {
+	if session.Status != models.SessionInProgress {
 		return nil, ErrInvalidState
 	}
 	now := time.Now()
@@ -380,92 +509,418 @@ func (s *service) CompleteSession(id uuid.UUID, req CompleteSessionRequest, ther
 		session.Notes = req.Notes
 	}
 	session.CompletedAt = &now
-	if err := s.repo.UpdateSession(session); err != nil {
+	session.StatusUpdatedByUserID = &actorUserID
+	if err := s.repo.SaveSessionTransition(session, []string{models.SessionInProgress}, "", ""); err != nil {
 		return nil, err
 	}
 	return s.repo.FindSessionByID(session.ID)
 }
 
-func (s *service) SkipSession(id uuid.UUID, req SkipSessionRequest, userID uuid.UUID) (*models.TreatmentSession, error) {
+func (s *service) NoShowSession(id uuid.UUID, req ReasonRequest, actorUserID uuid.UUID) (*models.TreatmentSession, error) {
 	session, err := s.repo.FindSessionByID(id)
 	if err != nil {
 		return nil, err
 	}
-	if session.Status != models.SessionPending {
+	if !s.canExecuteSession(session, actorUserID) && !s.isPrivileged(actorUserID) {
+		return nil, ErrUnauthorizedSession
+	}
+	if session.Status != models.SessionScheduled && session.Status != models.SessionConfirmed {
 		return nil, ErrInvalidState
 	}
-	now := time.Now()
-	session.Status = models.SessionSkipped
-	session.Observations = req.Reason
-	session.CompletedAt = &now
-	if err := s.repo.UpdateSession(session); err != nil {
+	session.Status = models.SessionNoShow
+	session.StatusReason = req.Reason
+	session.StatusUpdatedByUserID = &actorUserID
+	if err := s.repo.SaveSessionTransition(session, []string{models.SessionScheduled, models.SessionConfirmed}, "", ""); err != nil {
 		return nil, err
 	}
 	return s.repo.FindSessionByID(session.ID)
+}
+
+func (s *service) CancelSession(id uuid.UUID, req ReasonRequest, actorUserID uuid.UUID) (*models.TreatmentSession, error) {
+	session, err := s.repo.FindSessionByID(id)
+	if err != nil {
+		return nil, err
+	}
+	if !s.canExecuteSession(session, actorUserID) && !s.isPrivileged(actorUserID) {
+		return nil, ErrUnauthorizedSession
+	}
+	if session.Status != models.SessionScheduled && session.Status != models.SessionConfirmed && session.Status != models.SessionInProgress {
+		return nil, ErrInvalidState
+	}
+	session.Status = models.SessionCancelled
+	session.StatusReason = req.Reason
+	session.StatusUpdatedByUserID = &actorUserID
+	if err := s.repo.SaveSessionTransition(session, []string{models.SessionScheduled, models.SessionConfirmed, models.SessionInProgress}, "", ""); err != nil {
+		return nil, err
+	}
+	return s.repo.FindSessionByID(session.ID)
+}
+
+func (s *service) AddSessionNote(id uuid.UUID, req AddSessionNoteRequest, actorUserID uuid.UUID) (*models.TreatmentSession, error) {
+	session, err := s.repo.FindSessionByID(id)
+	if err != nil {
+		return nil, err
+	}
+	if !s.canExecuteSession(session, actorUserID) && !s.isPrivileged(actorUserID) {
+		return nil, ErrUnauthorizedSession
+	}
+	return s.repo.AppendSessionNote(id, req.Notes)
+}
+
+func (s *service) RescheduleSession(id uuid.UUID, req RescheduleSessionRequest, actorUserID uuid.UUID) (*models.TreatmentSession, error) {
+	session, err := s.repo.FindSessionByID(id)
+	if err != nil {
+		return nil, err
+	}
+	if !s.canExecuteSession(session, actorUserID) && !s.isPrivileged(actorUserID) {
+		return nil, ErrUnauthorizedSession
+	}
+	date, err := time.Parse("2006-01-02", req.Date)
+	if err != nil {
+		return nil, err
+	}
+	if _, _, err := parseTimeHHMM(req.StartTime); err != nil {
+		return nil, err
+	}
+	duration := session.Duration
+	if duration <= 0 && session.Plan.SessionDuration > 0 {
+		duration = session.Plan.SessionDuration
+	}
+	if duration <= 0 {
+		duration = 30
+	}
+	hh, mm, _ := parseTimeHHMM(req.StartTime)
+	startTime := time.Date(date.Year(), date.Month(), date.Day(), hh, mm, 0, 0, date.Location())
+	endTime := addMinutes(startTime, duration)
+
+	therapistID := session.TherapistUserID
+	if req.TherapistUserID != "" {
+		tid, err := parseUUID(req.TherapistUserID)
+		if err != nil {
+			return nil, err
+		}
+		ok, err := s.repo.TherapistExists(tid)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return nil, ErrNotFound
+		}
+		eligible, reason, err := s.repo.TherapistEligibility(tid, session.Plan.ProcedureTypeID)
+		if err != nil {
+			return nil, err
+		}
+		if !eligible {
+			return nil, fmt.Errorf("%w: %s", ErrIneligibleTherapist, reason)
+		}
+		therapistID = &tid
+	}
+	var roomID *uuid.UUID
+	if req.RoomID != "" {
+		rid, err := parseUUID(req.RoomID)
+		if err != nil {
+			return nil, err
+		}
+		ok, err := s.repo.RoomExists(rid)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return nil, ErrNotFound
+		}
+		roomID = &rid
+	} else {
+		roomID = session.RoomID
+	}
+
+	replacement := &models.TreatmentSession{
+		SessionDate:         date,
+		ScheduledStartTime:  hhmm(startTime),
+		ScheduledEndTime:    hhmm(endTime),
+		TherapistUserID:     therapistID,
+		RoomID:              roomID,
+		Status:              models.SessionScheduled,
+		Duration:            duration,
+		TherapistOverridden: session.TherapistOverridden,
+	}
+	var requestID *uuid.UUID
+	if req.RequestID != "" {
+		rid, err := parseUUID(req.RequestID)
+		if err != nil {
+			return nil, err
+		}
+		requestID = &rid
+	}
+	if err := s.repo.RescheduleSessionTx(id, replacement, actorUserID, req.Reason, requestID); err != nil {
+		return nil, err
+	}
+	return s.repo.FindSessionByID(replacement.ID)
+}
+
+func (s *service) RequestReschedule(id uuid.UUID, req RequestRescheduleRequest, actorUserID uuid.UUID) (*models.TreatmentSessionRescheduleRequest, error) {
+	session, err := s.repo.FindSessionByID(id)
+	if err != nil {
+		return nil, err
+	}
+	if !s.canExecuteSession(session, actorUserID) {
+		return nil, ErrUnauthorizedSession
+	}
+	if session.Status != models.SessionScheduled && session.Status != models.SessionConfirmed {
+		return nil, ErrInvalidState
+	}
+	var preferred *time.Time
+	if req.PreferredDate != "" {
+		d, err := time.Parse("2006-01-02", req.PreferredDate)
+		if err != nil {
+			return nil, err
+		}
+		preferred = &d
+	}
+	request := &models.TreatmentSessionRescheduleRequest{
+		SessionID:          id,
+		RequestedByUserID:  actorUserID,
+		Reason:             req.Reason,
+		PreferredDate:      preferred,
+		PreferredStartTime: req.PreferredStartTime,
+		Status:             models.RescheduleRequestPending,
+	}
+	if err := s.repo.CreateRescheduleRequest(request); err != nil {
+		return nil, err
+	}
+	return request, nil
+}
+
+func (s *service) ReviewRescheduleRequest(requestID uuid.UUID, status, reviewNotes string, actorUserID uuid.UUID) error {
+	if !s.isPrivileged(actorUserID) {
+		return ErrUnauthorizedSession
+	}
+	if status != models.RescheduleRequestApproved && status != models.RescheduleRequestRejected {
+		return ErrInvalidState
+	}
+	now := time.Now()
+	return s.repo.UpdateRescheduleRequest(requestID, status, reviewNotes, actorUserID, now)
 }
 
 func (s *service) TodaySessions(therapistUserID uuid.UUID) ([]models.TreatmentPlan, error) {
 	return s.repo.TodaySessions(therapistUserID)
 }
 
+func (s *service) TherapistDashboard(actorUserID uuid.UUID, requestedTherapist *uuid.UUID, privileged bool) (*SessionDashboardResponse, error) {
+	var filter *uuid.UUID
+	if privileged && requestedTherapist != nil {
+		filter = requestedTherapist
+	} else if !privileged {
+		filter = &actorUserID
+	}
+	sessions, requested, err := s.repo.ListDashboardSessions(filter)
+	if err != nil {
+		return nil, err
+	}
+	resp := &SessionDashboardResponse{
+		Today:     []DashboardSessionResponse{},
+		Upcoming:  []DashboardSessionResponse{},
+		Completed: []DashboardSessionResponse{},
+		Cancelled: []DashboardSessionResponse{},
+		Missed:    []DashboardSessionResponse{},
+	}
+	today := time.Now().Format("2006-01-02")
+	nowHHMM := time.Now().Format("15:04")
+	for i := range sessions {
+		sess := &sessions[i]
+		item := toDashboardSession(sess, requested[sess.ID])
+		switch sess.Status {
+		case models.SessionCompleted:
+			resp.Completed = append(resp.Completed, item)
+		case models.SessionCancelled:
+			resp.Cancelled = append(resp.Cancelled, item)
+		case models.SessionNoShow:
+			resp.Missed = append(resp.Missed, item)
+		case models.SessionRescheduled:
+		default:
+			day := sess.SessionDate.Format("2006-01-02")
+			overdue := day < today || (day == today && sess.ScheduledStartTime != "" && sess.ScheduledStartTime < nowHHMM)
+			if overdue {
+				resp.Missed = append(resp.Missed, item)
+			} else if day == today {
+				resp.Today = append(resp.Today, item)
+			} else {
+				resp.Upcoming = append(resp.Upcoming, item)
+			}
+		}
+	}
+	return resp, nil
+}
+
 func (s *service) ListProcedureTypes() ([]models.ProcedureType, error) {
 	return s.repo.ListProcedureTypes()
 }
 
-func (s *service) ListTherapists() ([]models.User, error) {
-	return s.repo.ListTherapists()
+func (s *service) ListTherapists(procedureTypeID *uuid.UUID) ([]TherapistResponse, error) {
+	users, err := s.repo.ListTherapists()
+	if err != nil {
+		return nil, err
+	}
+	resp := make([]TherapistResponse, 0, len(users))
+	for i := range users {
+		u := &users[i]
+		item := TherapistResponse{ID: u.ID.String(), FullName: u.FullName, Qualification: u.Qualification, Designation: u.Designation, Eligible: true}
+		if procedureTypeID != nil {
+			ok, reason, err := s.repo.TherapistEligibility(u.ID, *procedureTypeID)
+			if err != nil {
+				return nil, err
+			}
+			item.Eligible = ok
+			item.Reason = reason
+		}
+		resp = append(resp, item)
+	}
+	return resp, nil
 }
 
-func (s *service) ReassignTherapist(planID uuid.UUID, req ReassignTherapistRequest) (*models.TreatmentPlan, error) {
+func (s *service) ListRooms() ([]models.TreatmentRoom, error) { return s.repo.ListRooms() }
+
+func (s *service) ListHolidays(start, end time.Time) ([]models.TreatmentHoliday, error) {
+	return s.repo.ListHolidays(start, end)
+}
+
+func (s *service) PreviewReassignTherapist(planID, candidateID uuid.UUID) (*ReassignmentPreviewResponse, error) {
 	plan, err := s.repo.FindPlanByID(planID)
 	if err != nil {
 		return nil, err
 	}
-	// Allow reassignment on PLANNED, APPROVED, or IN_PROGRESS plans.
-	if plan.Status == models.TreatmentCompleted || plan.Status == models.TreatmentCancelled {
-		return nil, ErrInvalidState
-	}
-	tID, err := parseUUID(req.TherapistUserID)
+	ok, reason, err := s.repo.TherapistEligibility(candidateID, plan.ProcedureTypeID)
 	if err != nil {
 		return nil, err
 	}
-	ok, err := s.repo.TherapistExists(tID)
+	var currentID *uuid.UUID
+	if plan.AssignedTherapistUserID != nil {
+		currentID = plan.AssignedTherapistUserID
+	}
+	var currentName string
+	if plan.AssignedTherapistUser != nil {
+		currentName = plan.AssignedTherapistUser.FullName
+	}
+	eligibleIDs := []uuid.UUID{}
+	for i := range plan.Sessions {
+		sess := &plan.Sessions[i]
+		if sess.Status == models.SessionScheduled && !sess.TherapistOverridden && optionalUUIDEqual(sess.TherapistUserID, currentID) && isFutureScheduled(sess, time.Now()) {
+			eligibleIDs = append(eligibleIDs, sess.ID)
+		}
+	}
+	schedule := make([]ReassignmentSlotPreview, 0, len(eligibleIDs))
+	availableCount := 0
+	for _, sid := range eligibleIDs {
+		sess, err := s.repo.FindSessionByID(sid)
+		if err != nil {
+			return nil, err
+		}
+		candidate := *sess
+		candidate.TherapistUserID = &candidateID
+		err = s.repo.CheckSessionAvailability(&candidate, &sess.ID)
+		slot := ReassignmentSlotPreview{SessionID: sess.ID.String(), Date: sess.SessionDate.Format("2006-01-02"), StartTime: sess.ScheduledStartTime, EndTime: sess.ScheduledEndTime, Available: err == nil}
+		if err != nil {
+			slot.Reason = err.Error()
+		} else {
+			availableCount++
+		}
+		schedule = append(schedule, slot)
+	}
+	currentIDString := ""
+	if currentID != nil {
+		currentIDString = currentID.String()
+	}
+	return &ReassignmentPreviewResponse{
+		PatientName:             plan.Patient.FullName,
+		PlanID:                  plan.ID.String(),
+		PlanNo:                  plan.PlanNo,
+		Treatment:               plan.ProcedureType.Name,
+		CurrentTherapistID:      currentIDString,
+		CurrentTherapistName:    currentName,
+		EligiblePendingSessions: len(eligibleIDs),
+		CandidateEligible:       ok,
+		CandidateReason:         reason,
+		AvailableSessions:       availableCount,
+		Schedule:                schedule,
+	}, nil
+}
+
+func (s *service) ReassignTherapist(planID uuid.UUID, req ReassignTherapistRequest, actorUserID uuid.UUID) (*models.TreatmentPlan, error) {
+	plan, err := s.repo.FindPlanByID(planID)
+	if err != nil {
+		return nil, err
+	}
+	if plan.Status == models.TreatmentCompleted || plan.Status == models.TreatmentCancelled {
+		return nil, ErrInvalidState
+	}
+	candidateID, err := parseUUID(req.TherapistUserID)
+	if err != nil {
+		return nil, err
+	}
+	ok, reason, err := s.repo.TherapistEligibility(candidateID, plan.ProcedureTypeID)
 	if err != nil {
 		return nil, err
 	}
 	if !ok {
-		return nil, ErrNotFound
+		return nil, fmt.Errorf("%w: %s", ErrIneligibleTherapist, reason)
 	}
-	// Single transaction: update plan + eligible PENDING sessions.
-	if err := s.repo.ReassignPlanTherapistTx(plan, &tID); err != nil {
+	var currentID *uuid.UUID
+	if plan.AssignedTherapistUserID != nil {
+		currentID = plan.AssignedTherapistUserID
+	}
+	eligibleIDs := []uuid.UUID{}
+	for i := range plan.Sessions {
+		sess := &plan.Sessions[i]
+		if sess.Status == models.SessionScheduled && !sess.TherapistOverridden && optionalUUIDEqual(sess.TherapistUserID, currentID) && isFutureScheduled(sess, time.Now()) {
+			eligibleIDs = append(eligibleIDs, sess.ID)
+		}
+	}
+	for _, sid := range eligibleIDs {
+		sess, err := s.repo.FindSessionByID(sid)
+		if err != nil {
+			return nil, err
+		}
+		candidate := *sess
+		candidate.TherapistUserID = &candidateID
+		if err := s.repo.CheckSessionAvailability(&candidate, &sess.ID); err != nil {
+			return nil, err
+		}
+	}
+	_, err = s.repo.ReassignPlanTherapistTx(planID, currentID, &candidateID, actorUserID, req.Reason, eligibleIDs)
+	if err != nil {
 		return nil, err
 	}
-	return s.repo.FindPlanByID(plan.ID)
+	return s.repo.FindPlanByID(planID)
 }
 
-func (s *service) ReassignSessionTherapist(sessionID uuid.UUID, req ReassignSessionTherapistRequest) (*models.TreatmentSession, error) {
+func (s *service) ReassignSessionTherapist(sessionID uuid.UUID, req ReassignSessionTherapistRequest, actorUserID uuid.UUID) (*models.TreatmentSession, error) {
 	session, err := s.repo.FindSessionByID(sessionID)
 	if err != nil {
 		return nil, err
 	}
-	if session.Status != models.SessionPending {
+	if session.Status != models.SessionScheduled && session.Status != models.SessionConfirmed {
 		return nil, ErrInvalidState
 	}
-	tID, err := parseUUID(req.TherapistUserID)
+	if !isFutureScheduled(session, time.Now()) {
+		return nil, ErrInvalidState
+	}
+	candidateID, err := parseUUID(req.TherapistUserID)
 	if err != nil {
 		return nil, err
 	}
-	ok, err := s.repo.TherapistExists(tID)
+	ok, reason, err := s.repo.TherapistEligibility(candidateID, session.Plan.ProcedureTypeID)
 	if err != nil {
 		return nil, err
 	}
 	if !ok {
-		return nil, ErrNotFound
+		return nil, fmt.Errorf("%w: %s", ErrIneligibleTherapist, reason)
 	}
-	session.TherapistUserID = &tID
-	session.TherapistOverridden = true
-	if err := s.repo.UpdateSession(session); err != nil {
+	candidate := *session
+	candidate.TherapistUserID = &candidateID
+	if err := s.repo.CheckSessionAvailability(&candidate, &session.ID); err != nil {
 		return nil, err
 	}
-	return s.repo.FindSessionByID(session.ID)
+	if err := s.repo.ReassignSessionTherapistTx(sessionID, candidateID, actorUserID, req.Reason); err != nil {
+		return nil, err
+	}
+	return s.repo.FindSessionByID(sessionID)
 }

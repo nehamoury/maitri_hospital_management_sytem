@@ -375,7 +375,7 @@ export function TestMasterList({ onBookTest }: Props) {
         {/* ─── Cliniva Test Catalog Table (Exact Match to Reference Image) ─── */}
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200/80 dark:border-slate-800 text-slate-600 dark:text-slate-400 text-xs font-bold uppercase tracking-wider">
+            <thead className="bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200/80 dark:border-slate-800 text-slate-600 dark:text-slate-400 text-xs font-semibold uppercase tracking-wider">
               <tr>
                 <th className="py-3.5 px-4 w-10 text-center">
                   <button onClick={toggleSelectAll} className="cursor-pointer text-slate-400 hover:text-slate-700">
@@ -569,7 +569,7 @@ export function TestMasterList({ onBookTest }: Props) {
                 <span className="font-mono text-xs font-bold bg-teal-50 text-teal-700 dark:bg-teal-950/50 dark:text-teal-300 px-2 py-0.5 rounded">
                   {viewingTest.code}
                 </span>
-                <h3 className="text-lg font-bold text-slate-900 dark:text-white mt-1">{viewingTest.name}</h3>
+                <h3 className="text-lg font-semibold text-slate-900 dark:text-white mt-1">{viewingTest.name}</h3>
               </div>
               <button onClick={() => setViewingTest(null)} className="p-1 text-slate-400 hover:text-slate-600">
                 <X className="h-5 w-5" />
@@ -599,7 +599,7 @@ export function TestMasterList({ onBookTest }: Props) {
 
             {/* Reference Ranges */}
             <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 bg-slate-50/50 dark:bg-slate-900/50 space-y-2">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">Biological Reference Ranges</h4>
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500">Biological Reference Ranges</h4>
               <div className="space-y-1.5 text-xs">
                 <div className="flex justify-between">
                   <span className="text-slate-500">Male Reference:</span>
@@ -644,7 +644,7 @@ export function TestMasterList({ onBookTest }: Props) {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
           <div className="w-full max-w-2xl rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 shadow-2xl p-6 overflow-y-auto max-h-[90vh]">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3 mb-4">
-              <h3 className="text-lg font-bold text-slate-900 dark:text-white">
+              <h3 className="text-lg font-semibold text-slate-900 dark:text-white">
                 {editingTest ? `Edit Test: ${editingTest.name}` : 'Add New Laboratory Test to Catalog'}
               </h3>
               <button onClick={() => setShowTestModal(false)} className="p-1 text-slate-400 hover:text-slate-600">
@@ -821,7 +821,7 @@ export function TestMasterList({ onBookTest }: Props) {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
           <div className="w-full max-w-md rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 shadow-2xl p-6">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3 mb-4">
-              <h3 className="text-base font-bold text-slate-900 dark:text-white">Add Lab Category</h3>
+              <h3 className="text-base font-semibold text-slate-900 dark:text-white">Add Lab Category</h3>
               <button onClick={() => setShowCatModal(false)} className="p-1 text-slate-400 hover:text-slate-600">
                 <X className="h-5 w-5" />
               </button>

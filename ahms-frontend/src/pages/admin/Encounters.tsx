@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { api, errorMessage, openDocPrint } from '../../lib/api'
 import { Can } from '../../lib/can'
 import { Card, CardHeader, Badge, Table, EmptyState, Spinner, PageHeader, Button, Select, Input, Field } from '../../components/ui'
-import { Stethoscope, UserCheck, Printer, FileText } from 'lucide-react'
+import { Stethoscope, Printer, FileText } from 'lucide-react'
 
 interface Encounter {
   id: string
@@ -417,31 +417,33 @@ export default function Encounters() {
                     <td className="px-4 py-3">
                       <Badge color={statusColor(e.status)}>{e.status}</Badge>
                     </td>
-                    <td className="px-4 py-3">
-                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <td className="px-4 py-3 text-right">
+                      <div className="flex items-center justify-end gap-1.5 text-xs">
                         <Link
                           to={`/admin/encounters/${e.id}/consultation`}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded bg-slate-100 text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 font-medium transition-colors"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300 hover:bg-teal-100 dark:hover:bg-teal-900/60 font-medium transition-all border border-teal-200/50 shadow-2xs group"
+                          title="Doctor Consultation"
                         >
-                          <UserCheck className="w-3.5 h-3.5" />
-                          Consultation
+                          <Stethoscope className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 group-hover:scale-110 transition-transform" />
+                          <span className="hidden xl:inline">Consultation</span>
                         </Link>
                         <Link
                           to={`/admin/encounters/${e.id}/prescriptions`}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded bg-slate-100 text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 font-medium transition-colors"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 font-medium transition-all border border-indigo-200/50 shadow-2xs group"
+                          title="Prescription (Rx)"
                         >
-                          <FileText className="w-3.5 h-3.5" />
-                          Rx
+                          <FileText className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 group-hover:scale-110 transition-transform" />
+                          <span className="hidden xl:inline">Rx</span>
                         </Link>
                         <Can permission="encounter.view">
                           <button
                             type="button"
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-medium transition-colors"
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 font-medium transition-all border border-slate-200/60 shadow-2xs cursor-pointer group"
                             onClick={() => openDocPrint(`/encounters/${e.id}/opd-slip`).catch(() => {})}
                             title="Print OPD Intimation Slip"
                           >
-                            <Printer className="w-3.5 h-3.5" />
-                            Print Slip
+                            <Printer className="w-3.5 h-3.5 text-slate-600 dark:text-slate-400 group-hover:scale-110 transition-transform" />
+                            <span className="hidden xl:inline">Print Slip</span>
                           </button>
                         </Can>
                       </div>

@@ -10,7 +10,7 @@ interface PKSession {
   time_slot: string
   therapy_name: string
   duration: string
-  status: 'COMPLETED' | 'SCHEDULED' | 'CANCELLED'
+  status: 'COMPLETED' | 'SCHEDULED' | 'CONFIRMED' | 'IN_PROGRESS' | 'CANCELLED' | 'NO_SHOW' | 'RESCHEDULED'
   therapist_name: string
   patient_feedback?: string
   therapist_notes?: string

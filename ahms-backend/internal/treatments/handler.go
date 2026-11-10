@@ -4,25 +4,22 @@ import (
 	"errors"
 	"net/http"
 
+	"time"
+
 	"github.com/ahms/backend/internal/audit"
+	"github.com/ahms/backend/internal/models"
 	"github.com/ahms/backend/internal/printdocs"
 	"github.com/ahms/backend/internal/utils"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 )
 
-// Handler wires HTTP requests to the treatment Service.
 type Handler struct {
 	service Service
 	audit   *audit.Recorder
 }
 
-// NewHandler builds a Handler.
-func NewHandler(service Service) *Handler {
-	return &Handler{service: service}
-}
-
-// SetAuditRecorder attaches the audit recorder used to log data changes.
+func NewHandler(service Service) *Handler             { return &Handler{service: service} }
 func (h *Handler) SetAuditRecorder(r *audit.Recorder) { h.audit = r }
 
 func currentUserID(c *gin.Context) (uuid.UUID, bool) {
@@ -37,18 +34,25 @@ func currentUserID(c *gin.Context) (uuid.UUID, bool) {
 	return id, true
 }
 
-// Create godoc
-// @Summary      Create a treatment plan
-// @Description  Doctor orders a course of a procedure (Panchakarma today, other categories later). Sessions are auto-scheduled from start date and frequency. A PKR number is auto-generated.
-// @Tags         treatment
-// @Accept       json
-// @Produce      json
-// @Security     BearerAuth
-// @Param        request body CreatePlanRequest true "Plan"
-// @Success      201 {object} utils.APIResponse{data=PlanResponse}
-// @Failure      400 {object} utils.APIResponse
-// @Failure      404 {object} utils.APIResponse
-// @Router       /treatment-plans [post]
+func failErr(c *gin.Context, err error) {
+	switch {
+	case errors.Is(err, ErrNotFound):
+		utils.Fail(c, http.StatusNotFound, "record not found")
+	case errors.Is(err, ErrInvalidState):
+		utils.Fail(c, http.StatusConflict, err.Error())
+	case errors.Is(err, ErrSchedulingConflict):
+		utils.Fail(c, http.StatusConflict, err.Error())
+	case errors.Is(err, ErrIneligibleTherapist):
+		utils.Fail(c, http.StatusUnprocessableEntity, err.Error())
+	case errors.Is(err, ErrInsufficientSchedule):
+		utils.Fail(c, http.StatusBadRequest, err.Error())
+	case errors.Is(err, ErrUnauthorizedSession):
+		utils.Fail(c, http.StatusForbidden, err.Error())
+	default:
+		utils.Fail(c, http.StatusBadRequest, err.Error())
+	}
+}
+
 func (h *Handler) Create(c *gin.Context) {
 	var req CreatePlanRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -60,17 +64,9 @@ func (h *Handler) Create(c *gin.Context) {
 		utils.Fail(c, http.StatusUnauthorized, "invalid user identity")
 		return
 	}
-
 	plan, err := h.service.CreatePlan(req, userID)
 	if err != nil {
-		switch {
-		case errors.Is(err, ErrNotFound):
-			utils.Fail(c, http.StatusNotFound, "patient, procedure type or therapist not found")
-		case errors.Is(err, ErrInvalidState):
-			utils.Fail(c, http.StatusConflict, err.Error())
-		default:
-			utils.Fail(c, http.StatusBadRequest, err.Error())
-		}
+		failErr(c, err)
 		return
 	}
 	utils.Success(c, http.StatusCreated, "treatment plan created", toResponse(plan))
@@ -79,23 +75,8 @@ func (h *Handler) Create(c *gin.Context) {
 	}
 }
 
-// List godoc
-// @Summary      List treatment plans
-// @Description  Filterable by status, patient, or patient search term.
-// @Tags         treatment
-// @Produce      json
-// @Security     BearerAuth
-// @Param        status query string false "Filter by plan status"
-// @Param        patient_id query string false "Filter by patient id"
-// @Param        search query string false "Search by patient name or UHID"
-// @Success      200 {object} utils.APIResponse{data=[]PlanListItem}
-// @Router       /treatment-plans [get]
 func (h *Handler) List(c *gin.Context) {
-	plans, err := h.service.ListPlans(ListFilter{
-		Status:    c.Query("status"),
-		PatientID: c.Query("patient_id"),
-		Search:    c.Query("search"),
-	})
+	plans, err := h.service.ListPlans(ListFilter{Status: c.Query("status"), PatientID: c.Query("patient_id"), Search: c.Query("search")})
 	if err != nil {
 		utils.Fail(c, http.StatusInternalServerError, "failed to list plans")
 		return
@@ -107,15 +88,6 @@ func (h *Handler) List(c *gin.Context) {
 	utils.Success(c, http.StatusOK, "treatment plans fetched", resp)
 }
 
-// Get godoc
-// @Summary      Get a treatment plan with its sessions
-// @Tags         treatment
-// @Produce      json
-// @Security     BearerAuth
-// @Param        id path string true "Plan ID"
-// @Success      200 {object} utils.APIResponse{data=PlanResponse}
-// @Failure      404 {object} utils.APIResponse
-// @Router       /treatment-plans/{id} [get]
 func (h *Handler) Get(c *gin.Context) {
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
@@ -124,17 +96,12 @@ func (h *Handler) Get(c *gin.Context) {
 	}
 	plan, err := h.service.GetPlan(id)
 	if err != nil {
-		if errors.Is(err, ErrNotFound) {
-			utils.Fail(c, http.StatusNotFound, "plan not found")
-			return
-		}
-		utils.Fail(c, http.StatusInternalServerError, "failed to fetch plan")
+		failErr(c, err)
 		return
 	}
 	utils.Success(c, http.StatusOK, "plan fetched", toResponse(plan))
 }
 
-// Print renders a treatment plan with its session schedule as printable HTML.
 func (h *Handler) Print(c *gin.Context) {
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
@@ -143,11 +110,7 @@ func (h *Handler) Print(c *gin.Context) {
 	}
 	plan, err := h.service.GetPlan(id)
 	if err != nil {
-		if errors.Is(err, ErrNotFound) {
-			utils.Fail(c, http.StatusNotFound, "plan not found")
-			return
-		}
-		utils.Fail(c, http.StatusInternalServerError, "failed to fetch plan")
+		failErr(c, err)
 		return
 	}
 	c.Header("Content-Type", "text/html; charset=utf-8")
@@ -155,19 +118,6 @@ func (h *Handler) Print(c *gin.Context) {
 	c.String(http.StatusOK, printdocs.RenderTreatmentPlan(plan))
 }
 
-// Update godoc
-// @Summary      Update a plan (before approval)
-// @Description  Editable only while the plan is in PLANNED status.
-// @Tags         treatment
-// @Accept       json
-// @Produce      json
-// @Security     BearerAuth
-// @Param        id path string true "Plan ID"
-// @Param        request body UpdatePlanRequest true "Fields to update"
-// @Success      200 {object} utils.APIResponse{data=PlanResponse}
-// @Failure      404 {object} utils.APIResponse
-// @Failure      409 {object} utils.APIResponse
-// @Router       /treatment-plans/{id} [patch]
 func (h *Handler) Update(c *gin.Context) {
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
@@ -179,16 +129,14 @@ func (h *Handler) Update(c *gin.Context) {
 		utils.Fail(c, http.StatusBadRequest, "invalid request payload: "+err.Error())
 		return
 	}
-	plan, err := h.service.UpdatePlan(id, req)
+	userID, ok := currentUserID(c)
+	if !ok {
+		utils.Fail(c, http.StatusUnauthorized, "invalid user identity")
+		return
+	}
+	plan, err := h.service.UpdatePlan(id, req, userID)
 	if err != nil {
-		switch {
-		case errors.Is(err, ErrNotFound):
-			utils.Fail(c, http.StatusNotFound, "plan not found")
-		case errors.Is(err, ErrInvalidState):
-			utils.Fail(c, http.StatusConflict, "plan can only be edited before approval")
-		default:
-			utils.Fail(c, http.StatusBadRequest, err.Error())
-		}
+		failErr(c, err)
 		return
 	}
 	utils.Success(c, http.StatusOK, "plan updated", toResponse(plan))
@@ -197,17 +145,6 @@ func (h *Handler) Update(c *gin.Context) {
 	}
 }
 
-// Approve godoc
-// @Summary      Approve a treatment plan
-// @Description  Panchakarma doctor (or any approver) confirms the plan for execution.
-// @Tags         treatment
-// @Produce      json
-// @Security     BearerAuth
-// @Param        id path string true "Plan ID"
-// @Success      200 {object} utils.APIResponse{data=PlanResponse}
-// @Failure      404 {object} utils.APIResponse
-// @Failure      409 {object} utils.APIResponse
-// @Router       /treatment-plans/{id}/approve [post]
 func (h *Handler) Approve(c *gin.Context) {
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
@@ -221,11 +158,7 @@ func (h *Handler) Approve(c *gin.Context) {
 	}
 	plan, err := h.service.ApprovePlan(id, userID)
 	if err != nil {
-		if errors.Is(err, ErrNotFound) {
-			utils.Fail(c, http.StatusNotFound, "plan not found")
-			return
-		}
-		utils.Fail(c, http.StatusConflict, "only PLANNED plans can be approved")
+		failErr(c, err)
 		return
 	}
 	utils.Success(c, http.StatusOK, "plan approved", toResponse(plan))
@@ -234,16 +167,6 @@ func (h *Handler) Approve(c *gin.Context) {
 	}
 }
 
-// Cancel godoc
-// @Summary      Cancel a treatment plan
-// @Tags         treatment
-// @Produce      json
-// @Security     BearerAuth
-// @Param        id path string true "Plan ID"
-// @Success      200 {object} utils.APIResponse{data=PlanResponse}
-// @Failure      404 {object} utils.APIResponse
-// @Failure      409 {object} utils.APIResponse
-// @Router       /treatment-plans/{id}/cancel [post]
 func (h *Handler) Cancel(c *gin.Context) {
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
@@ -255,13 +178,13 @@ func (h *Handler) Cancel(c *gin.Context) {
 		utils.Fail(c, http.StatusUnauthorized, "invalid user identity")
 		return
 	}
-	plan, err := h.service.CancelPlan(id, userID)
+	var body struct {
+		Reason string `json:"reason"`
+	}
+	_ = c.ShouldBindJSON(&body)
+	plan, err := h.service.CancelPlan(id, userID, body.Reason)
 	if err != nil {
-		if errors.Is(err, ErrNotFound) {
-			utils.Fail(c, http.StatusNotFound, "plan not found")
-			return
-		}
-		utils.Fail(c, http.StatusConflict, "completed or cancelled plans cannot be cancelled")
+		failErr(c, err)
 		return
 	}
 	utils.Success(c, http.StatusOK, "plan cancelled", toResponse(plan))
@@ -270,19 +193,6 @@ func (h *Handler) Cancel(c *gin.Context) {
 	}
 }
 
-// Complete godoc
-// @Summary      Complete a treatment plan with final assessment
-// @Description  All sessions must be completed/skipped before completion.
-// @Tags         treatment
-// @Accept       json
-// @Produce      json
-// @Security     BearerAuth
-// @Param        id path string true "Plan ID"
-// @Param        request body CompletePlanRequest true "Final assessment"
-// @Success      200 {object} utils.APIResponse{data=PlanResponse}
-// @Failure      404 {object} utils.APIResponse
-// @Failure      409 {object} utils.APIResponse
-// @Router       /treatment-plans/{id}/complete [post]
 func (h *Handler) Complete(c *gin.Context) {
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
@@ -301,14 +211,7 @@ func (h *Handler) Complete(c *gin.Context) {
 	}
 	plan, err := h.service.CompletePlan(id, req, userID)
 	if err != nil {
-		switch {
-		case errors.Is(err, ErrNotFound):
-			utils.Fail(c, http.StatusNotFound, "plan not found")
-		case errors.Is(err, ErrInvalidState):
-			utils.Fail(c, http.StatusConflict, "all sessions must be completed before completing the plan")
-		default:
-			utils.Fail(c, http.StatusBadRequest, err.Error())
-		}
+		failErr(c, err)
 		return
 	}
 	utils.Success(c, http.StatusOK, "plan completed", toResponse(plan))
@@ -317,13 +220,6 @@ func (h *Handler) Complete(c *gin.Context) {
 	}
 }
 
-// ProcedureTypes godoc
-// @Summary      List active procedure types
-// @Tags         treatment
-// @Produce      json
-// @Security     BearerAuth
-// @Success      200 {object} utils.APIResponse{data=[]ProcedureTypeResponse}
-// @Router       /procedure-types [get]
 func (h *Handler) ProcedureTypes(c *gin.Context) {
 	types, err := h.service.ListProcedureTypes()
 	if err != nil {
@@ -334,43 +230,67 @@ func (h *Handler) ProcedureTypes(c *gin.Context) {
 	for i := range types {
 		t := &types[i]
 		resp = append(resp, ProcedureTypeResponse{
-			ID:          t.ID.String(),
-			Name:        t.Name,
-			Category:    t.Category,
-			Description: t.Description,
-			IsActive:    t.IsActive,
+			ID: t.ID.String(), Name: t.Name, Category: t.Category, Description: t.Description,
+			DefaultDurationMinutes: t.DefaultDurationMins, RequiresRoom: t.RequiresRoom,
+			RequiredQualification: t.RequiredQualification, IsActive: t.IsActive,
 		})
 	}
 	utils.Success(c, http.StatusOK, "procedure types fetched", resp)
 }
 
-// Therapists godoc
-// @Summary      List therapists assignable to plans
-// @Tags         treatment
-// @Produce      json
-// @Security     BearerAuth
-// @Success      200 {object} utils.APIResponse{data=[]TherapistResponse}
-// @Router       /therapists [get]
 func (h *Handler) Therapists(c *gin.Context) {
-	users, err := h.service.ListTherapists()
+	var procedureID *uuid.UUID
+	if v := c.Query("procedure_type_id"); v != "" {
+		id, err := uuid.Parse(v)
+		if err != nil {
+			utils.Fail(c, http.StatusBadRequest, "invalid procedure type id")
+			return
+		}
+		procedureID = &id
+	}
+	users, err := h.service.ListTherapists(procedureID)
 	if err != nil {
 		utils.Fail(c, http.StatusInternalServerError, "failed to list therapists")
 		return
 	}
-	resp := make([]TherapistResponse, 0, len(users))
-	for i := range users {
-		resp = append(resp, TherapistResponse{ID: users[i].ID.String(), FullName: users[i].FullName})
-	}
-	utils.Success(c, http.StatusOK, "therapists fetched", resp)
+	utils.Success(c, http.StatusOK, "therapists fetched", users)
 }
 
-// TodaySessions godoc
-// @Summary      Today's sessions for the logged-in therapist
-// @Tags         treatment
-// @Produce      json
-// @Security     BearerAuth
-// @Success      200 {object} utils.APIResponse{data=[]PlanListItem}
-// @Router       /treatment-sessions/today [get]
+func (h *Handler) Rooms(c *gin.Context) {
+	rooms, err := h.service.ListRooms()
+	if err != nil {
+		utils.Fail(c, http.StatusInternalServerError, "failed to list rooms")
+		return
+	}
+	resp := make([]RoomResponse, 0, len(rooms))
+	for i := range rooms {
+		r := &rooms[i]
+		resp = append(resp, RoomResponse{ID: r.ID.String(), Code: r.Code, Name: r.Name, Location: r.Location})
+	}
+	utils.Success(c, http.StatusOK, "rooms fetched", resp)
+}
+
+func (h *Handler) Holidays(c *gin.Context) {
+	start := time.Now()
+	end := start.AddDate(0, 1, 0)
+	if v := c.Query("start"); v != "" {
+		if d, err := time.Parse("2006-01-02", v); err == nil {
+			start = d
+		}
+	}
+	if v := c.Query("end"); v != "" {
+		if d, err := time.Parse("2006-01-02", v); err == nil {
+			end = d
+		}
+	}
+	holidays, err := h.service.ListHolidays(start, end)
+	if err != nil {
+		utils.Fail(c, http.StatusInternalServerError, "failed to list holidays")
+		return
+	}
+	utils.Success(c, http.StatusOK, "holidays fetched", holidays)
+}
+
 func (h *Handler) TodaySessions(c *gin.Context) {
 	userID, ok := currentUserID(c)
 	if !ok {
@@ -389,19 +309,36 @@ func (h *Handler) TodaySessions(c *gin.Context) {
 	utils.Success(c, http.StatusOK, "today's sessions fetched", resp)
 }
 
-// StartSession godoc
-// @Summary      Start a session
-// @Description  Begins a pending session; moves the plan to IN_PROGRESS.
-// @Tags         treatment
-// @Accept       json
-// @Produce      json
-// @Security     BearerAuth
-// @Param        id path string true "Session ID"
-// @Param        request body StartSessionRequest true "Pre-session condition"
-// @Success      200 {object} utils.APIResponse{data=SessionResponse}
-// @Failure      404 {object} utils.APIResponse
-// @Failure      409 {object} utils.APIResponse
-// @Router       /treatment-sessions/{id}/start [post]
+func (h *Handler) TherapistDashboard(c *gin.Context) {
+	userID, ok := currentUserID(c)
+	if !ok {
+		utils.Fail(c, http.StatusUnauthorized, "invalid user identity")
+		return
+	}
+	privileged := h.isPrivilegedRole(c)
+	var requested *uuid.UUID
+	if v := c.Query("therapist_user_id"); v != "" {
+		id, err := uuid.Parse(v)
+		if err != nil {
+			utils.Fail(c, http.StatusBadRequest, "invalid therapist id")
+			return
+		}
+		requested = &id
+	}
+	resp, err := h.service.TherapistDashboard(userID, requested, privileged)
+	if err != nil {
+		failErr(c, err)
+		return
+	}
+	utils.Success(c, http.StatusOK, "therapist dashboard fetched", resp)
+}
+
+func (h *Handler) isPrivilegedRole(c *gin.Context) bool {
+	role, _ := c.Get("role_name")
+	r := role.(string)
+	return r == models.RoleSuperAdmin || r == models.RoleHospitalAdmin || r == models.RolePanchakarmaDoctor || r == models.RoleDoctor || r == models.RoleNurse
+}
+
 func (h *Handler) StartSession(c *gin.Context) {
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
@@ -420,11 +357,7 @@ func (h *Handler) StartSession(c *gin.Context) {
 	}
 	session, err := h.service.StartSession(id, req, userID)
 	if err != nil {
-		if errors.Is(err, ErrNotFound) {
-			utils.Fail(c, http.StatusNotFound, "session not found")
-			return
-		}
-		utils.Fail(c, http.StatusConflict, "session cannot be started in its current state")
+		failErr(c, err)
 		return
 	}
 	utils.Success(c, http.StatusOK, "session started", toSessionResponse(session))
@@ -433,19 +366,6 @@ func (h *Handler) StartSession(c *gin.Context) {
 	}
 }
 
-// CompleteSession godoc
-// @Summary      Complete a session
-// @Description  Records the post-session condition, complications and observations.
-// @Tags         treatment
-// @Accept       json
-// @Produce      json
-// @Security     BearerAuth
-// @Param        id path string true "Session ID"
-// @Param        request body CompleteSessionRequest true "Post-session findings"
-// @Success      200 {object} utils.APIResponse{data=SessionResponse}
-// @Failure      404 {object} utils.APIResponse
-// @Failure      409 {object} utils.APIResponse
-// @Router       /treatment-sessions/{id}/complete [post]
 func (h *Handler) CompleteSession(c *gin.Context) {
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
@@ -464,11 +384,7 @@ func (h *Handler) CompleteSession(c *gin.Context) {
 	}
 	session, err := h.service.CompleteSession(id, req, userID)
 	if err != nil {
-		if errors.Is(err, ErrNotFound) {
-			utils.Fail(c, http.StatusNotFound, "session not found")
-			return
-		}
-		utils.Fail(c, http.StatusConflict, "only IN_PROGRESS sessions can be completed")
+		failErr(c, err)
 		return
 	}
 	utils.Success(c, http.StatusOK, "session completed", toSessionResponse(session))
@@ -477,25 +393,13 @@ func (h *Handler) CompleteSession(c *gin.Context) {
 	}
 }
 
-// SkipSession godoc
-// @Summary      Skip a pending session
-// @Tags         treatment
-// @Accept       json
-// @Produce      json
-// @Security     BearerAuth
-// @Param        id path string true "Session ID"
-// @Param        request body SkipSessionRequest true "Reason"
-// @Success      200 {object} utils.APIResponse{data=SessionResponse}
-// @Failure      404 {object} utils.APIResponse
-// @Failure      409 {object} utils.APIResponse
-// @Router       /treatment-sessions/{id}/skip [post]
-func (h *Handler) SkipSession(c *gin.Context) {
+func (h *Handler) NoShow(c *gin.Context) {
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
 		utils.Fail(c, http.StatusBadRequest, "invalid session id")
 		return
 	}
-	var req SkipSessionRequest
+	var req ReasonRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		utils.Fail(c, http.StatusBadRequest, "invalid request payload: "+err.Error())
 		return
@@ -505,34 +409,164 @@ func (h *Handler) SkipSession(c *gin.Context) {
 		utils.Fail(c, http.StatusUnauthorized, "invalid user identity")
 		return
 	}
-	session, err := h.service.SkipSession(id, req, userID)
+	session, err := h.service.NoShowSession(id, req, userID)
 	if err != nil {
-		if errors.Is(err, ErrNotFound) {
-			utils.Fail(c, http.StatusNotFound, "session not found")
-			return
-		}
-		utils.Fail(c, http.StatusConflict, "only PENDING sessions can be skipped")
+		failErr(c, err)
 		return
 	}
-	utils.Success(c, http.StatusOK, "session skipped", toSessionResponse(session))
+	utils.Success(c, http.StatusOK, "patient marked absent", toSessionResponse(session))
 	if h.audit != nil {
-		_ = h.audit.Log(c, "treatment.session_skip", "treatment_session", id.String())
+		_ = h.audit.Log(c, "treatment.session_no_show", "treatment_session", id.String())
 	}
 }
 
-// ReassignTherapist godoc
-// @Summary      Reassign plan-level therapist
-// @Description  Changes the plan's default therapist and updates all PENDING sessions that have not been individually overridden.
-// @Tags         treatment
-// @Accept       json
-// @Produce      json
-// @Security     BearerAuth
-// @Param        id path string true "Plan ID"
-// @Param        request body ReassignTherapistRequest true "New therapist"
-// @Success      200 {object} utils.APIResponse{data=PlanResponse}
-// @Failure      404 {object} utils.APIResponse
-// @Failure      409 {object} utils.APIResponse
-// @Router       /treatment-plans/{id}/reassign-therapist [post]
+func (h *Handler) CancelSession(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		utils.Fail(c, http.StatusBadRequest, "invalid session id")
+		return
+	}
+	var req ReasonRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.Fail(c, http.StatusBadRequest, "invalid request payload: "+err.Error())
+		return
+	}
+	userID, ok := currentUserID(c)
+	if !ok {
+		utils.Fail(c, http.StatusUnauthorized, "invalid user identity")
+		return
+	}
+	session, err := h.service.CancelSession(id, req, userID)
+	if err != nil {
+		failErr(c, err)
+		return
+	}
+	utils.Success(c, http.StatusOK, "session cancelled", toSessionResponse(session))
+	if h.audit != nil {
+		_ = h.audit.Log(c, "treatment.session_cancel", "treatment_session", id.String())
+	}
+}
+
+func (h *Handler) AddNote(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		utils.Fail(c, http.StatusBadRequest, "invalid session id")
+		return
+	}
+	var req AddSessionNoteRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.Fail(c, http.StatusBadRequest, "invalid request payload: "+err.Error())
+		return
+	}
+	userID, ok := currentUserID(c)
+	if !ok {
+		utils.Fail(c, http.StatusUnauthorized, "invalid user identity")
+		return
+	}
+	session, err := h.service.AddSessionNote(id, req, userID)
+	if err != nil {
+		failErr(c, err)
+		return
+	}
+	utils.Success(c, http.StatusOK, "note added", toSessionResponse(session))
+}
+
+func (h *Handler) Reschedule(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		utils.Fail(c, http.StatusBadRequest, "invalid session id")
+		return
+	}
+	var req RescheduleSessionRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.Fail(c, http.StatusBadRequest, "invalid request payload: "+err.Error())
+		return
+	}
+	userID, ok := currentUserID(c)
+	if !ok {
+		utils.Fail(c, http.StatusUnauthorized, "invalid user identity")
+		return
+	}
+	session, err := h.service.RescheduleSession(id, req, userID)
+	if err != nil {
+		failErr(c, err)
+		return
+	}
+	utils.Success(c, http.StatusOK, "session rescheduled", toSessionResponse(session))
+	if h.audit != nil {
+		_ = h.audit.Log(c, "treatment.session_reschedule", "treatment_session", id.String())
+	}
+}
+
+func (h *Handler) RequestReschedule(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		utils.Fail(c, http.StatusBadRequest, "invalid session id")
+		return
+	}
+	var req RequestRescheduleRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.Fail(c, http.StatusBadRequest, "invalid request payload: "+err.Error())
+		return
+	}
+	userID, ok := currentUserID(c)
+	if !ok {
+		utils.Fail(c, http.StatusUnauthorized, "invalid user identity")
+		return
+	}
+	request, err := h.service.RequestReschedule(id, req, userID)
+	if err != nil {
+		failErr(c, err)
+		return
+	}
+	utils.Success(c, http.StatusCreated, "reschedule requested", request)
+}
+
+func (h *Handler) ReviewReschedule(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		utils.Fail(c, http.StatusBadRequest, "invalid request id")
+		return
+	}
+	var body struct {
+		Status      string `json:"status" binding:"required"`
+		ReviewNotes string `json:"review_notes"`
+	}
+	if err := c.ShouldBindJSON(&body); err != nil {
+		utils.Fail(c, http.StatusBadRequest, "invalid request payload: "+err.Error())
+		return
+	}
+	userID, ok := currentUserID(c)
+	if !ok {
+		utils.Fail(c, http.StatusUnauthorized, "invalid user identity")
+		return
+	}
+	if err := h.service.ReviewRescheduleRequest(id, body.Status, body.ReviewNotes, userID); err != nil {
+		failErr(c, err)
+		return
+	}
+	utils.Success(c, http.StatusOK, "reschedule request reviewed", nil)
+}
+
+func (h *Handler) ReassignTherapistPreview(c *gin.Context) {
+	planID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		utils.Fail(c, http.StatusBadRequest, "invalid plan id")
+		return
+	}
+	candidateID, err := uuid.Parse(c.Query("therapist_user_id"))
+	if err != nil {
+		utils.Fail(c, http.StatusBadRequest, "invalid therapist id")
+		return
+	}
+	resp, err := h.service.PreviewReassignTherapist(planID, candidateID)
+	if err != nil {
+		failErr(c, err)
+		return
+	}
+	utils.Success(c, http.StatusOK, "reassignment preview", resp)
+}
+
 func (h *Handler) ReassignTherapist(c *gin.Context) {
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
@@ -544,16 +578,14 @@ func (h *Handler) ReassignTherapist(c *gin.Context) {
 		utils.Fail(c, http.StatusBadRequest, "invalid request payload: "+err.Error())
 		return
 	}
-	plan, err := h.service.ReassignTherapist(id, req)
+	userID, ok := currentUserID(c)
+	if !ok {
+		utils.Fail(c, http.StatusUnauthorized, "invalid user identity")
+		return
+	}
+	plan, err := h.service.ReassignTherapist(id, req, userID)
 	if err != nil {
-		switch {
-		case errors.Is(err, ErrNotFound):
-			utils.Fail(c, http.StatusNotFound, "plan or therapist not found")
-		case errors.Is(err, ErrInvalidState):
-			utils.Fail(c, http.StatusConflict, "completed or cancelled plans cannot be reassigned")
-		default:
-			utils.Fail(c, http.StatusBadRequest, err.Error())
-		}
+		failErr(c, err)
 		return
 	}
 	utils.Success(c, http.StatusOK, "therapist reassigned", toResponse(plan))
@@ -562,19 +594,6 @@ func (h *Handler) ReassignTherapist(c *gin.Context) {
 	}
 }
 
-// ReassignSessionTherapist godoc
-// @Summary      Override therapist on a single session
-// @Description  Changes the therapist on one PENDING session and marks it as overridden so plan-level reassignments preserve this choice.
-// @Tags         treatment
-// @Accept       json
-// @Produce      json
-// @Security     BearerAuth
-// @Param        id path string true "Session ID"
-// @Param        request body ReassignSessionTherapistRequest true "New therapist"
-// @Success      200 {object} utils.APIResponse{data=SessionResponse}
-// @Failure      404 {object} utils.APIResponse
-// @Failure      409 {object} utils.APIResponse
-// @Router       /treatment-sessions/{id}/therapist [patch]
 func (h *Handler) ReassignSessionTherapist(c *gin.Context) {
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
@@ -586,16 +605,14 @@ func (h *Handler) ReassignSessionTherapist(c *gin.Context) {
 		utils.Fail(c, http.StatusBadRequest, "invalid request payload: "+err.Error())
 		return
 	}
-	session, err := h.service.ReassignSessionTherapist(id, req)
+	userID, ok := currentUserID(c)
+	if !ok {
+		utils.Fail(c, http.StatusUnauthorized, "invalid user identity")
+		return
+	}
+	session, err := h.service.ReassignSessionTherapist(id, req, userID)
 	if err != nil {
-		switch {
-		case errors.Is(err, ErrNotFound):
-			utils.Fail(c, http.StatusNotFound, "session or therapist not found")
-		case errors.Is(err, ErrInvalidState):
-			utils.Fail(c, http.StatusConflict, "only PENDING sessions can have their therapist changed")
-		default:
-			utils.Fail(c, http.StatusBadRequest, err.Error())
-		}
+		failErr(c, err)
 		return
 	}
 	utils.Success(c, http.StatusOK, "session therapist updated", toSessionResponse(session))

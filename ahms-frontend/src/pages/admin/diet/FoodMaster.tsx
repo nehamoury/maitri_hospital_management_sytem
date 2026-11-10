@@ -164,7 +164,7 @@ export default function FoodMaster() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4">
         <div>
-          <h2 className="flex items-center gap-2 text-lg font-bold text-foreground">
+          <h2 className="flex items-center gap-2 text-lg font-semibold text-foreground">
             <Salad size={18} className="text-emerald-600" /> Food Groups & Items
           </h2>
           <p className="text-xs text-muted-foreground">

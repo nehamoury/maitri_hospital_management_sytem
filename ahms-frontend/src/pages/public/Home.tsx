@@ -12,6 +12,7 @@ import { AutoScrollCarousel } from '../../design-system/Carousel'
 import { LinkButton } from '../../design-system/Buttons'
 import { blogs, testimonials } from '../../lib/site-data'
 import { fetchDoctors, fetchDepartments, fetchTreatments, type PublicTreatment } from '../../lib/public-site'
+import { useOnlineBookingEnabled } from '../../lib/pageVisibility'
 import herbsImg from '../../assets/herbs.jpg'
 import blogHerbs from '../../assets/blog_herbs.jpg'
 import panchakarmaImg from '../../assets/panchakarma.jpg'
@@ -42,6 +43,7 @@ export default function Home() {
   const [departments, setDepartments] = useState<Department[] | null>(null)
   const [doctors, setDoctors] = useState<Doctor[] | null>(null)
   const [treatments, setTreatments] = useState<PublicTreatment[]>([])
+  const onlineBookingEnabled = useOnlineBookingEnabled()
 
   useEffect(() => {
     let active = true
@@ -213,9 +215,11 @@ export default function Home() {
               or over video.
             </p>
             <div className="mt-9 flex flex-wrap gap-4">
-              <LinkButton to="/appointment" variant="gold" size="lg" className="rounded-full">
-                Book now
-              </LinkButton>
+              {onlineBookingEnabled && (
+                <LinkButton to="/appointment" variant="gold" size="lg" className="rounded-full">
+                  Book now
+                </LinkButton>
+              )}
               <LinkButton to="/contact" variant="glass" size="lg" className="rounded-full">
                 Talk to us
               </LinkButton>

@@ -298,7 +298,7 @@ export default function Consultation() {
     return ''
   }, [form.vitals.height, form.vitals.weight])
 
-  const submit = async (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent, proceedToRx: boolean = false) => {
     e.preventDefault()
     setLoading(true)
     setError('')
@@ -318,9 +318,9 @@ export default function Consultation() {
       }
       const res = await api.post<{ data: Consultation }>(`/encounters/${id}/consultation`, payload)
       setExisting(res.data.data)
-      toast.success('Consultation saved & Patient Profile vitals auto-updated!')
-      if (encounter?.patient_id) {
-        navigate(`/admin/patients/${encounter.patient_id}`)
+      toast.success('Consultation saved & vitals updated!')
+      if (proceedToRx) {
+        navigate(`/admin/encounters/${id}/prescriptions`)
       }
     } catch (err) {
       setError(errorMessage(err, 'Failed to save consultation'))
@@ -332,27 +332,55 @@ export default function Consultation() {
   return (
     <div className="max-w-4xl">
       <PageHeader
-        title="Consultation"
-        subtitle={encounter ? `${encounter.patient_name} (${encounter.uhid})` : `Encounter ${id?.slice(0, 8)}`}
+        title="Doctor Consultation & Clinical Encounter"
+        subtitle={encounter ? `${encounter.patient_name} (${encounter.uhid}) • ${encounter.department_name} • Dr. ${encounter.doctor_name}` : `Encounter ${id?.slice(0, 8)}`}
         action={
           <div className="flex flex-wrap gap-2">
             <Link to={`/admin/encounters/${id}/prescriptions`}>
-              <Button variant="secondary">Prescriptions</Button>
+              <Button variant="secondary" className="bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border-indigo-200">
+                <FileText className="mr-1.5 h-4 w-4" /> Prescription (Rx)
+              </Button>
             </Link>
             {encounter && (
               <Can permission="consultation.print">
                 <Button variant="secondary" onClick={printConsultation}>Print Consultation</Button>
-                <Button variant="secondary" onClick={printCaseHistory}>Print Case History</Button>
+                <Button variant="secondary" onClick={printCaseHistory}>Case Sheet</Button>
               </Can>
             )}
             <Can permission="referral.create">
-              <Link to="/admin/referrals">
-                <Button variant="secondary">Refer Patient</Button>
+              <Link to={`/admin/referrals?tab=create&patient_id=${encounter?.patient_id || ''}&encounter_id=${id}`}>
+                <Button variant="secondary">
+                  <ArrowLeftRight className="mr-1.5 h-4 w-4 text-amber-600" /> Refer
+                </Button>
               </Link>
             </Can>
           </div>
         }
       />
+
+      {/* Clinical Workflow Stepper Bar */}
+      <div className="mb-5 flex flex-wrap items-center gap-2 bg-slate-100 dark:bg-slate-800/60 p-2 rounded-2xl text-xs font-semibold border border-slate-200/80 dark:border-slate-800">
+        <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 text-teal-700 dark:text-teal-300 shadow-2xs">
+          <Stethoscope className="w-3.5 h-3.5 text-teal-600" />
+          <span>1. Consultation & Vitals (Current)</span>
+        </div>
+        <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+        <Link
+          to={`/admin/encounters/${id}/prescriptions`}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-slate-600 dark:text-slate-400 hover:text-indigo-600 hover:bg-white/80 dark:hover:bg-slate-800 transition-all"
+        >
+          <FileText className="w-3.5 h-3.5 text-indigo-600" />
+          <span>2. Prescriptions (Rx)</span>
+        </Link>
+        <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+        <Link
+          to={`/admin/referrals?tab=create&patient_id=${encounter?.patient_id || ''}&encounter_id=${id}`}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-slate-600 dark:text-slate-400 hover:text-amber-600 hover:bg-white/80 dark:hover:bg-slate-800 transition-all"
+        >
+          <ArrowLeftRight className="w-3.5 h-3.5 text-amber-600" />
+          <span>3. Department Referral</span>
+        </Link>
+      </div>
       {error && <div className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
 
       {!loaded ? (
@@ -683,21 +711,24 @@ export default function Consultation() {
           </Accordion>
 
           {/* Save */}
-          <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white p-4">
-            <div className="text-sm text-slate-500">
-              {existing ? 'Last saved: ' + new Date(existing.created_at).toLocaleString() : 'New consultation'}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white dark:bg-slate-900 p-4 shadow-xs">
+            <div className="text-xs text-slate-500">
+              {existing ? 'Last saved: ' + new Date(existing.created_at).toLocaleString() : 'New active consultation'}
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Can permission="referral.create">
-                <Link to="/admin/referrals">
+                <Link to={`/admin/referrals?tab=create&patient_id=${encounter?.patient_id || ''}&encounter_id=${id}`}>
                   <Button type="button" variant="secondary">
-                    <ArrowLeftRight className="mr-1 h-4 w-4" /> Refer
+                    <ArrowLeftRight className="mr-1 h-4 w-4 text-amber-600" /> Refer Patient
                   </Button>
                 </Link>
               </Can>
               <Can permission={existing ? 'consultation.update' : 'consultation.create'}>
-                <Button type="submit" disabled={loading}>
+                <Button type="button" variant="secondary" onClick={(e) => submit(e, false)} disabled={loading}>
                   {loading ? 'Saving...' : existing ? 'Update Consultation' : 'Save Consultation'}
+                </Button>
+                <Button type="button" onClick={(e) => submit(e, true)} disabled={loading} className="bg-indigo-700 hover:bg-indigo-800 text-white shadow-xs">
+                  <FileText className="mr-1.5 h-4 w-4" /> Save & Write Prescription (Rx) →
                 </Button>
               </Can>
             </div>

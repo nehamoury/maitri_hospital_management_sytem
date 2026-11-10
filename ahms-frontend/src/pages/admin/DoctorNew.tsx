@@ -109,7 +109,7 @@ export default function DoctorNew() {
             <span>/</span>
             <span className="text-foreground font-semibold">Add Doctor</span>
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2.5">
+          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-800 dark:text-slate-100 flex items-center gap-2.5">
             <UserPlus className="h-6 w-6 text-primary" />
             Register New Practitioner
           </h1>
@@ -133,7 +133,7 @@ export default function DoctorNew() {
       <form onSubmit={handleSubmit} className="space-y-6">
         {/* Section 1: Personal & Account Credentials */}
         <Card className="p-6">
-          <h2 className="text-base font-bold text-foreground mb-4 pb-2 border-b border-border flex items-center gap-2">
+          <h2 className="text-base font-semibold text-slate-700 dark:text-slate-200 mb-4 pb-2 border-b border-border flex items-center gap-2">
             <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/10 text-primary text-xs font-bold">1</span>
             Personal & Login Credentials
           </h2>
@@ -181,7 +181,7 @@ export default function DoctorNew() {
 
         {/* Section 2: Clinical Specialization & Council Registration */}
         <Card className="p-6">
-          <h2 className="text-base font-bold text-foreground mb-4 pb-2 border-b border-border flex items-center gap-2">
+          <h2 className="text-base font-semibold text-slate-700 dark:text-slate-200 mb-4 pb-2 border-b border-border flex items-center gap-2">
             <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/10 text-primary text-xs font-bold">2</span>
             Clinical Specialization & Council Registration
           </h2>
@@ -258,7 +258,7 @@ export default function DoctorNew() {
 
         {/* Section 3: Profile Photo & Account Status */}
         <Card className="p-6">
-          <h2 className="text-base font-bold text-foreground mb-4 pb-2 border-b border-border flex items-center gap-2">
+          <h2 className="text-base font-semibold text-slate-700 dark:text-slate-200 mb-4 pb-2 border-b border-border flex items-center gap-2">
             <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/10 text-primary text-xs font-bold">3</span>
             Doctor Profile Photo & Status
           </h2>

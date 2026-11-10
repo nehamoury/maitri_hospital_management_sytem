@@ -67,8 +67,8 @@ export function PanchakarmaSection() {
             ))}
           </div>
 
-          <Link 
-            to="/appointment" 
+          <Link
+            to="/panchakarma"
             className="inline-flex items-center justify-center rounded-full bg-teal-700 hover:bg-teal-650 px-8 py-4 text-sm font-semibold text-white shadow-lg shadow-teal-700/20 hover:-translate-y-1 hover:shadow-xl transition-all duration-300"
           >
             Explore Panchakarma

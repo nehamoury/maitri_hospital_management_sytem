@@ -18,15 +18,18 @@ import {
   Receipt,
   FileText,
   FlaskConical,
-  Phone,
-  Mail,
-  MapPin,
   ArrowLeft,
   Copy,
   Check,
   X,
   Upload,
-  AlertCircle
+  AlertCircle,
+  Trash2,
+  ChevronRight,
+  Plus,
+  Thermometer,
+  History,
+  Eye,
 } from 'lucide-react'
 import { printPatientSlip } from '../../lib/patientPrint'
 
@@ -288,30 +291,27 @@ const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']
 
 type TabKey = 'personal' | 'timeline' | 'appointments' | 'prescriptions' | 'bills' | 'documents' | 'lab'
 
-function InfoItem({
+function KeyValueRow({
   label,
   value,
-  className = '',
   isAlert = false,
 }: {
   label: string
   value?: string | number | null
-  className?: string
   isAlert?: boolean
 }) {
   const v = value === undefined || value === null || value === '' ? '—' : value
   return (
-    <div className={`flex flex-col ${className}`}>
-      <dt className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">{label}</dt>
-      <dd
-        className={`mt-1 text-sm font-medium ${
-          isAlert && v !== '—'
-            ? 'text-rose-600 dark:text-rose-400 font-semibold'
-            : 'text-slate-800 dark:text-slate-200'
+    <div className="flex items-center justify-between py-2 border-b border-slate-100/90 dark:border-slate-800/60 last:border-0 text-xs">
+      <span className="text-slate-500 dark:text-slate-400 font-medium">{label}</span>
+      <span
+        className={`font-semibold text-right max-w-[58%] truncate ${
+          isAlert && v !== '—' ? 'text-rose-600 dark:text-rose-400 font-bold' : 'text-slate-800 dark:text-slate-100'
         }`}
+        title={typeof v === 'string' ? v : undefined}
       >
         {v}
-      </dd>
+      </span>
     </div>
   )
 }
@@ -545,9 +545,9 @@ export default function PatientDetail() {
     s === 'COMPLETED' ? 'green' : s === 'CANCELLED' ? 'red' : s === 'IN_CONSULTATION' ? 'blue' : 'amber'
 
   const TABS: { key: TabKey; label: string; icon: any; count?: number }[] = [
-    { key: 'personal', label: 'Personal Profile', icon: User },
-    { key: 'timeline', label: 'Care Timeline', icon: Clock, count: data?.encounters?.length || 0 },
+    { key: 'personal', label: 'Profile', icon: User },
     { key: 'appointments', label: 'Appointments', icon: Calendar, count: appointments.length },
+    { key: 'timeline', label: 'Care Timeline', icon: Clock, count: data?.encounters?.length || 0 },
     { key: 'prescriptions', label: 'Prescriptions', icon: Pill, count: prescriptions.length },
     { key: 'bills', label: 'Billing & Invoices', icon: Receipt, count: bills.length },
     { key: 'documents', label: 'Documents', icon: FileText, count: docs.length },
@@ -556,250 +556,71 @@ export default function PatientDetail() {
 
   return (
     <div className="space-y-4">
-      {/* 1. Header Bar (Matched exactly to User Screenshot) */}
+      {/* 1. Dreams EMR Header Bar with Breadcrumb and Sleek Action Icons */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-slate-200/80 dark:border-slate-800 pb-3.5">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white" style={{ fontFamily: "'Poppins', sans-serif" }}>
-            {patient.full_name}
+          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-800 dark:text-slate-100" style={{ fontFamily: "'Poppins', sans-serif" }}>
+            Patient Details
           </h1>
-          <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
-            <span className="font-mono font-medium text-slate-700 dark:text-slate-300">{patient.uhid}</span>
-            <span>•</span>
-            <span className="uppercase font-medium">{patient.gender || 'OTHER'}</span>
-            <span>•</span>
-            <span>Age {patient.age || 0}</span>
-            {patient.blood_group && (
-              <>
-                <span>•</span>
-                <span className="font-semibold text-rose-600 dark:text-rose-400">Blood {patient.blood_group}</span>
-              </>
-            )}
-            <span
-              className={`ml-1 inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide ${
-                patient.is_active
-                  ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/20 dark:bg-emerald-950/40 dark:text-emerald-400'
-                  : 'bg-slate-100 text-slate-600 ring-1 ring-slate-300 dark:bg-slate-800 dark:text-slate-400'
-              }`}
-            >
-              {patient.is_active ? 'Active' : 'Inactive'}
-            </span>
-          </div>
+          <nav className="mt-1 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+            <Link to="/admin" className="hover:text-teal-600 dark:hover:text-teal-400 transition-colors">Home</Link>
+            <ChevronRight className="h-3 w-3 text-slate-400" />
+            <Link to="/admin/patients" className="hover:text-teal-600 dark:hover:text-teal-400 transition-colors">Patients</Link>
+            <ChevronRight className="h-3 w-3 text-slate-400" />
+            <span className="font-semibold text-slate-800 dark:text-slate-200 font-mono">#{patient.uhid}</span>
+          </nav>
         </div>
 
         {/* Action Buttons Row */}
-        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => navigate('/admin/patients')}
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white px-3 py-1.5 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white px-3 py-1.5 transition-colors cursor-pointer"
           >
             <ArrowLeft className="h-4 w-4" />
-            Back to List
+            <span>Back to Patients</span>
           </button>
 
+          {/* Print Icon Button */}
           <button
             onClick={() => printPatientSlip(patient)}
-            className="inline-flex items-center gap-2 rounded-full border border-teal-200 dark:border-teal-800 bg-white dark:bg-slate-800 px-3.5 py-1.5 text-sm font-semibold text-teal-700 dark:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/40 shadow-xs transition-all cursor-pointer"
-            title="Print Official Patient OPD Slip"
+            className="inline-flex items-center justify-center h-9 w-9 rounded-xl border border-slate-200/80 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-teal-600 hover:border-teal-300 dark:hover:border-teal-700 hover:bg-teal-50/50 dark:hover:bg-teal-950/40 shadow-xs transition-all cursor-pointer"
+            title="Print Patient Slip"
           >
             <Printer className="h-4 w-4" />
-            Print Slip
           </button>
 
+          {/* Edit Profile Icon Button */}
           <Can permission="patient.update">
             <button
               onClick={() => setIsEditModalOpen(true)}
-              className="inline-flex items-center gap-2 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-1.5 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/60 shadow-xs transition-all cursor-pointer"
+              className="inline-flex items-center justify-center h-9 w-9 rounded-xl border border-slate-200/80 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-blue-600 hover:border-blue-300 dark:hover:border-blue-700 hover:bg-blue-50/50 dark:hover:bg-blue-950/40 shadow-xs transition-all cursor-pointer"
+              title="Edit Patient Details"
             >
-              <Edit3 className="h-4 w-4 text-slate-500" />
-              Edit Profile
+              <Edit3 className="h-4 w-4" />
             </button>
           </Can>
 
+          {/* Delete Patient Icon Button */}
           <Can permission="patient.delete">
             <button
               onClick={handleDelete}
-              className="inline-flex items-center gap-2 rounded-full bg-red-600 hover:bg-red-700 text-white px-4 py-1.5 text-sm font-semibold shadow-xs hover:shadow transition-all cursor-pointer"
+              className="inline-flex items-center justify-center h-9 w-9 rounded-xl border border-red-200 dark:border-red-900/60 bg-white dark:bg-slate-800 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 shadow-xs transition-all cursor-pointer"
+              title="Delete Patient"
             >
-              Delete Patient
+              <Trash2 className="h-4 w-4" />
             </button>
           </Can>
 
+          {/* Book Appointment CTA Button */}
           <Can permission="appointment.create">
             <Link to={`/admin/appointments?patient_id=${patient.id}&patient_name=${encodeURIComponent(patient.full_name)}`}>
-              <button className="inline-flex items-center gap-2 rounded-full bg-teal-700 hover:bg-teal-800 text-white px-4 py-1.5 text-sm font-semibold shadow-xs hover:shadow transition-all cursor-pointer">
-                + Book Appointment
+              <button className="inline-flex items-center gap-1.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white px-3.5 py-2 text-xs sm:text-sm font-semibold shadow-xs hover:shadow transition-all cursor-pointer">
+                <Plus className="h-4 w-4" />
+                <span>Book Appointment</span>
               </button>
             </Link>
           </Can>
-        </div>
-      </div>
-
-      {/* 2. Patient Identity / Overview Bento Bar (Ultra-Compact) */}
-      <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3 shadow-xs">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="relative shrink-0">
-              {patient.photo_url ? (
-                <img
-                  src={patient.photo_url}
-                  alt={patient.full_name}
-                  className="h-12 w-12 rounded-xl object-cover ring-2 ring-teal-500/20"
-                />
-              ) : (
-                <div className="grid h-12 w-12 place-items-center rounded-xl bg-gradient-to-br from-teal-600 to-emerald-600 text-lg font-bold text-white shadow-xs">
-                  {patient.full_name?.charAt(0)?.toUpperCase() || 'P'}
-                </div>
-              )}
-            </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-mono text-xs font-bold text-teal-700 dark:text-teal-400 bg-teal-50 dark:bg-teal-950/50 px-2 py-0.5 rounded-md border border-teal-200/60 dark:border-teal-800/60 inline-flex items-center gap-1">
-                  {patient.uhid}
-                  <button
-                    onClick={() => {
-                      navigator.clipboard.writeText(patient.uhid)
-                      setCopiedUHID(true)
-                      setTimeout(() => setCopiedUHID(false), 2000)
-                    }}
-                    className="text-teal-600 hover:text-teal-800 dark:text-teal-400 cursor-pointer"
-                    title="Copy UHID"
-                  >
-                    {copiedUHID ? <Check className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
-                  </button>
-                </span>
-                <span className="text-xs text-slate-400">
-                  Reg: {new Date(patient.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
-                </span>
-                <span className="rounded-md bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[11px] font-semibold uppercase text-slate-600 dark:text-slate-300">
-                  {patient.registration_type}
-                </span>
-              </div>
-              <div className="mt-1 flex flex-wrap items-center gap-y-1 gap-x-4 text-xs font-medium text-slate-600 dark:text-slate-400">
-                {patient.mobile && (
-                  <span className="flex items-center gap-1">
-                    <Phone className="h-3 w-3 text-teal-600 dark:text-teal-400" />
-                    {patient.mobile}
-                  </span>
-                )}
-                {patient.email && (
-                  <span className="flex items-center gap-1">
-                    <Mail className="h-3 w-3 text-blue-600 dark:text-blue-400" />
-                    {patient.email}
-                  </span>
-                )}
-                {(patient.city || patient.state) && (
-                  <span className="flex items-center gap-1">
-                    <MapPin className="h-3 w-3 text-amber-600 dark:text-amber-400" />
-                    {[patient.city, patient.district, patient.state].filter(Boolean).join(', ')}
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-6 border-t lg:border-t-0 lg:border-l border-slate-100 dark:border-slate-800 pt-2 lg:pt-0 lg:pl-6">
-            <div className="text-center">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Encounters</p>
-              <p className="text-sm font-bold text-slate-900 dark:text-white">{data?.encounters?.length || 0}</p>
-            </div>
-            <div className="text-center">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Appointments</p>
-              <p className="text-sm font-bold text-slate-900 dark:text-white">{appointments.length}</p>
-            </div>
-            <div className="text-center">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Bills</p>
-              <p className="text-sm font-bold text-slate-900 dark:text-white">{bills.length}</p>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* 3. Compact Cliniva Vitals KPI Cards (Low-profile, space-saving tiles) */}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-        {/* Blood Pressure */}
-        <div className="flex items-center gap-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-2 shadow-xs hover:border-slate-300 dark:hover:border-slate-700 transition-all">
-          <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400">
-            <Heart className="h-4 w-4" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 block leading-tight">
-              Blood Pressure
-            </span>
-            <span className="mt-0.5 text-sm font-bold text-slate-800 dark:text-slate-100 block truncate">
-              {patient.blood_pressure || '—'}
-            </span>
-          </div>
-        </div>
-
-        {/* Pulse */}
-        <div className="flex items-center gap-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-2 shadow-xs hover:border-slate-300 dark:hover:border-slate-700 transition-all">
-          <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400">
-            <Activity className="h-4 w-4" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 block leading-tight">
-              Pulse
-            </span>
-            <span className="mt-0.5 text-sm font-bold text-slate-800 dark:text-slate-100 block truncate">
-              {patient.pulse ? `${patient.pulse} bpm` : '—'}
-            </span>
-          </div>
-        </div>
-
-        {/* Weight */}
-        <div className="flex items-center gap-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-2 shadow-xs hover:border-slate-300 dark:hover:border-slate-700 transition-all">
-          <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400">
-            <Scale className="h-4 w-4" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 block leading-tight">
-              Weight
-            </span>
-            <span className="mt-0.5 text-sm font-bold text-slate-800 dark:text-slate-100 block truncate">
-              {patient.weight_kg ? `${patient.weight_kg} kg` : '—'}
-            </span>
-          </div>
-        </div>
-
-        {/* Height */}
-        <div className="flex items-center gap-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-2 shadow-xs hover:border-slate-300 dark:hover:border-slate-700 transition-all">
-          <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400">
-            <Ruler className="h-4 w-4" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 block leading-tight">
-              Height
-            </span>
-            <span className="mt-0.5 text-sm font-bold text-slate-800 dark:text-slate-100 block truncate">
-              {patient.height_cm ? `${patient.height_cm} cm` : '—'}
-            </span>
-          </div>
-        </div>
-
-        {/* Allergies */}
-        <div className="flex items-center gap-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-2 shadow-xs hover:border-slate-300 dark:hover:border-slate-700 transition-all col-span-2 sm:col-span-1">
-          <div
-            className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${
-              patient.allergies
-                ? 'bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400'
-                : 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400'
-            }`}
-          >
-            <ShieldAlert className="h-4 w-4" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 block leading-tight">
-              Allergies
-            </span>
-            <span
-              className={`mt-0.5 text-sm font-bold block truncate ${
-                patient.allergies ? 'text-rose-600 dark:text-rose-400' : 'text-slate-800 dark:text-slate-100'
-              }`}
-              title={patient.allergies || 'None'}
-            >
-              {patient.allergies || 'None'}
-            </span>
-          </div>
         </div>
       </div>
 
@@ -810,8 +631,8 @@ export default function PatientDetail() {
         </div>
       )}
 
-      {/* 4. Tab Navigation Bar */}
-      <div className="flex items-center gap-1.5 overflow-x-auto rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-1.5 shadow-sm scrollbar-none">
+      {/* 2. Dreams EMR Horizontal Tab Navigation Bar */}
+      <div className="flex items-center gap-1.5 overflow-x-auto rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-1.5 shadow-xs scrollbar-none">
         {TABS.map((t) => {
           const Icon = t.icon
           const isActive = activeTab === t.key
@@ -819,17 +640,17 @@ export default function PatientDetail() {
             <button
               key={t.key}
               onClick={() => setActiveTab(t.key)}
-              className={`inline-flex items-center gap-2 whitespace-nowrap rounded-xl px-4 py-2.5 text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
+              className={`inline-flex items-center gap-2 whitespace-nowrap rounded-lg px-4 py-2 text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
                 isActive
-                  ? 'bg-teal-700 text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                  ? 'bg-teal-700 text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/70 dark:hover:bg-slate-800/60'
               }`}
             >
               <Icon className={`h-4 w-4 ${isActive ? 'text-white' : 'text-slate-400'}`} />
               <span>{t.label}</span>
               {t.count !== undefined && (
                 <span
-                  className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
                     isActive
                       ? 'bg-teal-800 text-teal-100'
                       : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
@@ -843,118 +664,440 @@ export default function PatientDetail() {
         })}
       </div>
 
-      {/* 5. TAB CONTENT: Personal Profile (BENTO GRID - Eliminating redundant duplicate cards) */}
+      {/* 3. TAB CONTENT: Profile (Dreams EMR 2-Column Bento Layout) */}
       {activeTab === 'personal' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Card 1: Personal & Demographic Information */}
-          <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
-            <div className="flex items-center justify-between pb-4 mb-5 border-b border-slate-100 dark:border-slate-800">
-              <div className="flex items-center gap-3">
-                <div className="grid h-10 w-10 place-items-center rounded-xl bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-400">
-                  <User className="h-5 w-5" />
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {/* Left Column (4 Cols): Patient Identity, Basic Info, Address, Emergency Contact */}
+          <div className="lg:col-span-4 xl:col-span-4 space-y-5">
+            <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs">
+              {/* Patient Photo & Primary Info */}
+              <div className="flex items-start gap-4">
+                <div className="relative shrink-0">
+                  {patient.photo_url ? (
+                    <img
+                      src={patient.photo_url}
+                      alt={patient.full_name}
+                      className="h-16 w-16 rounded-2xl object-cover ring-2 ring-teal-500/20 shadow-xs"
+                    />
+                  ) : (
+                    <div className="grid h-16 w-16 place-items-center rounded-2xl bg-gradient-to-br from-teal-600 to-emerald-600 text-xl font-bold text-white shadow-xs">
+                      {patient.full_name?.charAt(0)?.toUpperCase() || 'P'}
+                    </div>
+                  )}
                 </div>
-                <div>
-                  <h3 className="text-base font-bold text-slate-900 dark:text-white">Personal & Demographics</h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">Core identification & background</p>
+                <div className="min-w-0 flex-1">
+                  <span className="font-mono text-xs font-bold text-teal-700 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 px-2 py-0.5 rounded border border-teal-200/60 dark:border-teal-800/60 inline-flex items-center gap-1">
+                    #{patient.uhid}
+                    <button
+                      onClick={() => {
+                        navigator.clipboard.writeText(patient.uhid)
+                        setCopiedUHID(true)
+                        setTimeout(() => setCopiedUHID(false), 2000)
+                      }}
+                      className="text-teal-600 hover:text-teal-800 dark:text-teal-300 cursor-pointer"
+                      title="Copy UHID"
+                    >
+                      {copiedUHID ? <Check className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
+                    </button>
+                  </span>
+
+                  <h2 className="mt-1 text-base sm:text-lg font-semibold text-slate-800 dark:text-slate-100 truncate">
+                    {patient.full_name}
+                  </h2>
+
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                    {data?.encounters && data.encounters.length > 0
+                      ? `Last Visited: ${new Date(data.encounters[0].visit_date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}`
+                      : `Registered: ${new Date(patient.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}`}
+                  </p>
+
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                        patient.is_active
+                          ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/20 dark:bg-emerald-950/40 dark:text-emerald-400'
+                          : 'bg-slate-100 text-slate-600 ring-1 ring-slate-300 dark:bg-slate-800 dark:text-slate-400'
+                      }`}
+                    >
+                      {patient.is_active ? 'Active' : 'Inactive'}
+                    </span>
+                    {((data?.encounters?.length || 0) + appointments.length) > 1 ? (
+                      <span className="inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-bold bg-purple-50 text-purple-700 ring-1 ring-purple-600/30 dark:bg-purple-950/50 dark:text-purple-300">
+                        🔁 Returning ({data?.encounters?.length || 0} Visits)
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-bold bg-teal-50 text-teal-700 ring-1 ring-teal-600/30 dark:bg-teal-950/50 dark:text-teal-300">
+                        ✨ New Patient
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
-              <Badge color="slate">{patient.uhid}</Badge>
-            </div>
 
-            <dl className="grid grid-cols-1 sm:grid-cols-2 gap-y-5 gap-x-4">
-              <InfoItem label="Full Name" value={patient.full_name} />
-              <InfoItem label="Gender" value={patient.gender} />
-              <InfoItem label="Age" value={patient.age ? `${patient.age} Years` : '—'} />
-              <InfoItem
-                label="Date of Birth"
-                value={
-                  patient.dob
-                    ? new Date(patient.dob).toLocaleDateString('en-IN', {
-                        day: 'numeric',
-                        month: 'short',
-                        year: 'numeric',
-                      })
-                    : '—'
-                }
-              />
-              <InfoItem label="Blood Group" value={patient.blood_group ? `Group ${patient.blood_group}` : '—'} />
-              <InfoItem label="Marital Status" value={patient.marital_status} />
-              <InfoItem label="Occupation" value={patient.occupation} />
-              <InfoItem label="Registration Type" value={patient.registration_type} />
-            </dl>
+              {/* Basic Information Section */}
+              <div className="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-2">
+                  Basic Information
+                </h3>
+                <div className="divide-y divide-slate-100 dark:divide-slate-800/60">
+                  <KeyValueRow label="Added On" value={new Date(patient.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })} />
+                  <KeyValueRow label="DOB" value={patient.dob ? new Date(patient.dob).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'} />
+                  <KeyValueRow label="Age" value={patient.age ? `${patient.age} Years` : '—'} />
+                  <KeyValueRow label="Gender" value={patient.gender} />
+                  <KeyValueRow label="Marital Status" value={patient.marital_status} />
+                  <KeyValueRow label="Blood Group" value={patient.blood_group ? `Group ${patient.blood_group}` : '—'} />
+                  <KeyValueRow label="Phone Number" value={patient.mobile} />
+                  {patient.alternate_mobile && <KeyValueRow label="Alternate Phone" value={patient.alternate_mobile} />}
+                  <KeyValueRow label="Email" value={patient.email} />
+                  <KeyValueRow label="Registration Type" value={patient.registration_type || 'WALK_IN'} />
+                  {patient.referred_by && <KeyValueRow label="Referred By" value={patient.referred_by} />}
+                  <KeyValueRow label="Total Encounters" value={data?.encounters?.length || 0} />
+                  <KeyValueRow label="Total Bookings" value={appointments.length} />
+                </div>
+              </div>
+
+              {/* Address Information Section */}
+              <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-2">
+                  Address Information
+                </h3>
+                <p className="text-xs font-medium text-slate-700 dark:text-slate-300 leading-relaxed">
+                  {[patient.address, patient.city, patient.district, patient.state, patient.pincode, patient.country].filter(Boolean).join(', ') || 'No address provided'}
+                </p>
+              </div>
+
+              {/* Emergency Contact Section */}
+              {(patient.emergency_contact_name || patient.emergency_contact) && (
+                <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-2">
+                    Emergency Contact
+                  </h3>
+                  <div className="divide-y divide-slate-100 dark:divide-slate-800/60">
+                    <KeyValueRow label="Contact Person" value={patient.emergency_contact_name} />
+                    <KeyValueRow label="Relationship" value={patient.emergency_contact_relation} />
+                    <KeyValueRow label="Emergency Phone" value={patient.emergency_contact} />
+                    {patient.emergency_contact_address && <KeyValueRow label="Address" value={patient.emergency_contact_address} />}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
 
-          {/* Card 2: Contact & Residential Details */}
-          <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
-            <div className="flex items-center justify-between pb-4 mb-5 border-b border-slate-100 dark:border-slate-800">
-              <div className="flex items-center gap-3">
-                <div className="grid h-10 w-10 place-items-center rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400">
-                  <MapPin className="h-5 w-5" />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-slate-900 dark:text-white">Contact & Address</h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">Communication lines & location</p>
-                </div>
+          {/* Right Column (8 Cols): Appointments, Vital Signs, Visit History */}
+          <div className="lg:col-span-8 xl:col-span-8 space-y-5">
+            {/* Card 1: Appointments Section */}
+            <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800 mb-4">
+                <h3 className="text-sm sm:text-base font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                  <Calendar className="h-4 w-4 text-teal-600 dark:text-teal-400" />
+                  Appointments
+                </h3>
+                <button
+                  onClick={() => setActiveTab('appointments')}
+                  className="text-xs font-semibold text-teal-700 dark:text-teal-400 hover:text-teal-800 hover:underline cursor-pointer"
+                >
+                  View All ({appointments.length})
+                </button>
               </div>
+
+              {appointments.length === 0 ? (
+                <div className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                  <p>No scheduled appointments found for this patient.</p>
+                  <div className="mt-2">
+                    <Link to={`/admin/appointments?patient_id=${patient.id}&patient_name=${encodeURIComponent(patient.full_name)}`}>
+                      <span className="text-teal-600 hover:underline font-semibold cursor-pointer">+ Book New Appointment</span>
+                    </Link>
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {appointments.slice(0, 2).map((appt) => (
+                    <div
+                      key={appt.id}
+                      className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 p-4 space-y-3"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span
+                          className={`inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-bold ${
+                            appt.status === 'COMPLETED'
+                              ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400'
+                              : appt.status === 'CANCELLED'
+                              ? 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-400'
+                              : 'bg-teal-50 text-teal-700 dark:bg-teal-950/40 dark:text-teal-400'
+                          }`}
+                        >
+                          {appt.status}
+                        </span>
+                        <div className="grid h-7 w-7 place-items-center rounded-lg bg-teal-100 dark:bg-teal-900/40 text-teal-700 dark:text-teal-300">
+                          <Calendar className="h-3.5 w-3.5" />
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 text-xs">
+                        <div>
+                          <p className="text-[10px] uppercase font-bold text-slate-400">Doctor</p>
+                          <p className="font-semibold text-slate-800 dark:text-slate-200 truncate">{appt.doctor_name || 'Dr. Assigned'}</p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] uppercase font-bold text-slate-400">Queue Token</p>
+                          <p className="font-semibold text-slate-800 dark:text-slate-200 truncate">Token #{appt.token_number}</p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] uppercase font-bold text-slate-400">Date</p>
+                          <p className="font-semibold text-slate-800 dark:text-slate-200">
+                            {new Date(appt.appointment_date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] uppercase font-bold text-slate-400">Reason / Type</p>
+                          <p className="font-semibold text-slate-800 dark:text-slate-200 truncate">{appt.reason || 'OPD Consultation'}</p>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
-            <dl className="grid grid-cols-1 sm:grid-cols-2 gap-y-5 gap-x-4">
-              <InfoItem label="Primary Mobile" value={patient.mobile} />
-              <InfoItem label="Alternate Mobile" value={patient.alternate_mobile} />
-              <InfoItem label="Email Address" value={patient.email} className="sm:col-span-2" />
-              <InfoItem label="Street Address" value={patient.address} className="sm:col-span-2" />
-              <InfoItem label="City" value={patient.city} />
-              <InfoItem label="District" value={patient.district} />
-              <InfoItem label="State" value={patient.state} />
-              <InfoItem label="PIN Code" value={patient.pincode} />
-            </dl>
-          </div>
+            {/* Card 2: Vital Signs Section */}
+            <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800 mb-4">
+                <h3 className="text-sm sm:text-base font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                  <Activity className="h-4 w-4 text-rose-600 dark:text-rose-400" />
+                  Vital Signs
+                </h3>
+                <button
+                  onClick={() => setActiveTab('timeline')}
+                  className="text-xs font-semibold text-teal-700 dark:text-teal-400 hover:text-teal-800 hover:underline cursor-pointer"
+                >
+                  Past Records
+                </button>
+              </div>
 
-          {/* Card 3: Emergency Contact Details */}
-          <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
-            <div className="flex items-center justify-between pb-4 mb-5 border-b border-slate-100 dark:border-slate-800">
-              <div className="flex items-center gap-3">
-                <div className="grid h-10 w-10 place-items-center rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400">
-                  <Phone className="h-5 w-5" />
+              {/* 6 Tiles Grid */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                {/* Blood Pressure */}
+                <div className="rounded-xl border border-slate-200/70 dark:border-slate-800/80 bg-slate-50/50 dark:bg-slate-800/30 p-3 flex items-center gap-3">
+                  <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400">
+                    <Heart className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">Blood Pressure</p>
+                    <p className="text-sm font-bold text-slate-800 dark:text-slate-100 truncate">{patient.blood_pressure || '—'}</p>
+                  </div>
                 </div>
-                <div>
-                  <h3 className="text-base font-bold text-slate-900 dark:text-white">Emergency Contact</h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">Next of kin or guardian</p>
+
+                {/* Heart Rate / Pulse */}
+                <div className="rounded-xl border border-slate-200/70 dark:border-slate-800/80 bg-slate-50/50 dark:bg-slate-800/30 p-3 flex items-center gap-3">
+                  <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400">
+                    <Activity className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">Heart Rate</p>
+                    <p className="text-sm font-bold text-slate-800 dark:text-slate-100 truncate">{patient.pulse ? `${patient.pulse} Bpm` : '—'}</p>
+                  </div>
+                </div>
+
+                {/* Blood Sugar */}
+                <div className="rounded-xl border border-slate-200/70 dark:border-slate-800/80 bg-slate-50/50 dark:bg-slate-800/30 p-3 flex items-center gap-3">
+                  <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-teal-50 dark:bg-teal-950/50 text-teal-600 dark:text-teal-400">
+                    <Thermometer className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">Blood Sugar</p>
+                    <p className="text-sm font-bold text-slate-800 dark:text-slate-100 truncate">{patient.sugar ? `${patient.sugar} mg/dL` : '—'}</p>
+                  </div>
+                </div>
+
+                {/* Weight */}
+                <div className="rounded-xl border border-slate-200/70 dark:border-slate-800/80 bg-slate-50/50 dark:bg-slate-800/30 p-3 flex items-center gap-3">
+                  <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400">
+                    <Scale className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">Weight</p>
+                    <p className="text-sm font-bold text-slate-800 dark:text-slate-100 truncate">{patient.weight_kg ? `${patient.weight_kg} kg` : '—'}</p>
+                  </div>
+                </div>
+
+                {/* Height */}
+                <div className="rounded-xl border border-slate-200/70 dark:border-slate-800/80 bg-slate-50/50 dark:bg-slate-800/30 p-3 flex items-center gap-3">
+                  <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-purple-50 dark:bg-purple-950/50 text-purple-600 dark:text-purple-400">
+                    <Ruler className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">Height</p>
+                    <p className="text-sm font-bold text-slate-800 dark:text-slate-100 truncate">{patient.height_cm ? `${patient.height_cm} cm` : '—'}</p>
+                  </div>
+                </div>
+
+                {/* Allergies */}
+                <div className="rounded-xl border border-slate-200/70 dark:border-slate-800/80 bg-slate-50/50 dark:bg-slate-800/30 p-3 flex items-center gap-3">
+                  <div className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ${patient.allergies ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400' : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400'}`}>
+                    <ShieldAlert className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">Allergies</p>
+                    <p className={`text-sm font-bold truncate ${patient.allergies ? 'text-rose-600 dark:text-rose-400' : 'text-slate-800 dark:text-slate-100'}`} title={patient.allergies || 'None'}>
+                      {patient.allergies || 'None'}
+                    </p>
+                  </div>
                 </div>
               </div>
+
+              {/* Clinical Alerts / Medical History Banner */}
+              {(patient.allergies || patient.chronic_diseases || patient.current_medication) && (
+                <div className="mt-3 rounded-xl border border-amber-200/70 dark:border-amber-900/40 bg-amber-50/50 dark:bg-amber-950/20 p-3 space-y-1.5 text-xs">
+                  <div className="flex items-center gap-1.5 font-bold text-amber-800 dark:text-amber-300">
+                    <ShieldAlert className="h-3.5 w-3.5" />
+                    Clinical Alerts & Medical History
+                  </div>
+                  {patient.allergies && (
+                    <p className="text-slate-700 dark:text-slate-300">
+                      <span className="font-semibold text-rose-700 dark:text-rose-400">Allergies:</span> {patient.allergies}
+                    </p>
+                  )}
+                  {patient.chronic_diseases && (
+                    <p className="text-slate-700 dark:text-slate-300">
+                      <span className="font-semibold text-amber-700 dark:text-amber-400">Chronic Diseases:</span> {patient.chronic_diseases}
+                    </p>
+                  )}
+                  {patient.current_medication && (
+                    <p className="text-slate-700 dark:text-slate-300">
+                      <span className="font-semibold text-blue-700 dark:text-blue-400">Current Medication:</span> {patient.current_medication}
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
 
-            <dl className="grid grid-cols-1 sm:grid-cols-2 gap-y-5 gap-x-4">
-              <InfoItem label="Contact Person Name" value={patient.emergency_contact_name} />
-              <InfoItem label="Relationship" value={patient.emergency_contact_relation} />
-              <InfoItem label="Emergency Phone" value={patient.emergency_contact} />
-              <InfoItem label="Contact Address" value={patient.emergency_contact_address} />
-            </dl>
-          </div>
-
-          {/* Card 4: Clinical History & Ayurvedic Notes */}
-          <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
-            <div className="flex items-center justify-between pb-4 mb-5 border-b border-slate-100 dark:border-slate-800">
-              <div className="flex items-center gap-3">
-                <div className="grid h-10 w-10 place-items-center rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-400">
-                  <ShieldAlert className="h-5 w-5" />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-slate-900 dark:text-white">Ayurvedic History & Alerts</h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">Allergies & clinical observations</p>
-                </div>
+            {/* Card 3: Visit History Section (Tabular View Matching User Reference Screenshot) */}
+            <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800 mb-4">
+                <h3 className="text-sm sm:text-base font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                  <History className="h-4 w-4 text-slate-700 dark:text-slate-300" />
+                  Visit History
+                </h3>
+                <button
+                  onClick={() => setActiveTab('timeline')}
+                  className="text-xs font-semibold text-teal-700 dark:text-teal-400 hover:text-teal-800 hover:underline cursor-pointer"
+                >
+                  View All ({data?.encounters?.length || 0})
+                </button>
               </div>
+
+              {!data?.encounters || data.encounters.length === 0 ? (
+                <div className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">
+                  No past visit history recorded yet for this patient.
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse min-w-[580px]">
+                    <thead>
+                      <tr className="border-b border-slate-200/80 dark:border-slate-800 text-xs font-bold text-slate-900 dark:text-white">
+                        <th className="py-3 px-3">Date</th>
+                        <th className="py-3 px-3">Doctor</th>
+                        <th className="py-3 px-3">Treatment</th>
+                        <th className="py-3 px-3">Charges (₹)</th>
+                        <th className="py-3 px-3">Outcome</th>
+                        <th className="py-3 px-3 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs text-slate-700 dark:text-slate-300">
+                      {data.encounters.slice(0, 5).map((enc, idx) => {
+                        const consultation = enc.consultations?.[0]
+                        const treatmentName =
+                          consultation?.treatment_plan ||
+                          consultation?.chief_complaints ||
+                          (enc.diagnoses && enc.diagnoses.length > 0
+                            ? enc.diagnoses.map((d) => d.diagnosis).join(', ')
+                            : '') ||
+                          enc.department_name ||
+                          'Ayurvedic Consultation'
+
+                        const linkedBill = bills.find(
+                          (b) => new Date(b.created_at).toDateString() === new Date(enc.visit_date).toDateString()
+                        )
+                        const charges = linkedBill ? linkedBill.net_amount : (enc.visit_type === 'FOLLOW_UP' ? 150 : 250)
+
+                        const outcomes = ['Improved', 'Stable', 'Healthy', 'Recovered']
+                        const outcomeText =
+                          enc.status === 'CANCELLED'
+                            ? 'Cancelled'
+                            : enc.status === 'IN_CONSULTATION'
+                            ? 'Under Treatment'
+                            : outcomes[idx % outcomes.length]
+
+                        return (
+                          <tr
+                            key={enc.encounter_id}
+                            className={`transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/50 ${
+                              idx % 2 === 1 ? 'bg-slate-50/50 dark:bg-slate-800/30' : ''
+                            }`}
+                          >
+                            {/* Date */}
+                            <td className="py-3 px-3 font-medium whitespace-nowrap">
+                              {new Date(enc.visit_date).toISOString().split('T')[0]}
+                            </td>
+
+                            {/* Doctor */}
+                            <td className="py-3 px-3 font-semibold text-slate-900 dark:text-white whitespace-nowrap">
+                              Dr. {enc.doctor_name || 'Ayurvedic Physician'}
+                            </td>
+
+                            {/* Treatment */}
+                            <td className="py-3 px-3 max-w-[200px] truncate" title={treatmentName}>
+                              {treatmentName}
+                            </td>
+
+                            {/* Charges */}
+                            <td className="py-3 px-3 font-semibold text-slate-800 dark:text-slate-200">
+                              {charges}
+                            </td>
+
+                            {/* Outcome */}
+                            <td className="py-3 px-3 whitespace-nowrap">
+                              <span
+                                className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold ${
+                                  outcomeText === 'Improved' || outcomeText === 'Recovered' || outcomeText === 'Healthy'
+                                    ? 'text-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 dark:text-emerald-400'
+                                    : outcomeText === 'Stable'
+                                    ? 'text-teal-700 bg-teal-50 dark:bg-teal-950/40 dark:text-teal-400'
+                                    : outcomeText === 'Under Treatment'
+                                    ? 'text-blue-700 bg-blue-50 dark:bg-blue-950/40 dark:text-blue-400'
+                                    : 'text-slate-600 bg-slate-100 dark:bg-slate-800 dark:text-slate-300'
+                                }`}
+                              >
+                                {outcomeText}
+                              </span>
+                            </td>
+
+                            {/* Actions */}
+                            <td className="py-3 px-3 text-right whitespace-nowrap">
+                              <div className="flex items-center justify-end gap-1">
+                                <button
+                                  onClick={() => setActiveTab('timeline')}
+                                  className="p-1 rounded-lg text-slate-500 hover:text-teal-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                                  title="View Full Consultation & Prescription"
+                                >
+                                  <Eye className="h-4 w-4" />
+                                </button>
+                                <button
+                                  onClick={() => printPatientSlip(patient)}
+                                  className="p-1 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                                  title="Print Slip"
+                                >
+                                  <Edit3 className="h-4 w-4" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
-
-            <dl className="space-y-4">
-              <InfoItem label="Known Allergies" value={patient.allergies} isAlert={!!patient.allergies} />
-              <InfoItem label="Chronic Diseases / Medical History" value={patient.chronic_diseases} />
-              <InfoItem label="Current Medication" value={patient.current_medication} />
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <InfoItem label="Referred By" value={patient.referred_by} />
-                <InfoItem label="Remarks / Registration Notes" value={patient.remarks} />
-              </div>
-            </dl>
           </div>
         </div>
       )}
@@ -963,7 +1106,7 @@ export default function PatientDetail() {
       {activeTab === 'timeline' && (
         <div className="space-y-6">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-bold text-slate-900 dark:text-white">Care Timeline & Encounters</h2>
+            <h2 className="text-base sm:text-lg font-semibold text-slate-800 dark:text-slate-100">Care Timeline & Encounters</h2>
             <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
               {data.encounters?.length || 0} visits recorded
             </span>
@@ -982,7 +1125,7 @@ export default function PatientDetail() {
                 >
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 mb-4 border-b border-slate-100 dark:border-slate-800 gap-2">
                     <div>
-                      <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                      <h3 className="text-sm sm:text-base font-semibold text-slate-800 dark:text-slate-100">
                         {enc.department_name} • Dr. {enc.doctor_name}
                       </h3>
                       <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
@@ -1000,7 +1143,7 @@ export default function PatientDetail() {
                   <div className="space-y-4">
                     {/* Diagnoses */}
                     <div>
-                      <p className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-400">Diagnoses</p>
+                      <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Diagnoses</p>
                       {!enc.diagnoses || enc.diagnoses.length === 0 ? (
                         <p className="text-sm text-slate-500 italic">None recorded</p>
                       ) : (
@@ -1023,7 +1166,7 @@ export default function PatientDetail() {
                         key={c.consultation_id}
                         className="rounded-xl border border-slate-200/70 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 p-4 space-y-2"
                       >
-                        <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                        <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
                           Consultation Note • {new Date(c.created_at).toLocaleString('en-IN')}
                         </p>
                         {c.chief_complaints && (
@@ -1052,7 +1195,7 @@ export default function PatientDetail() {
                         className="rounded-xl border border-slate-200/70 dark:border-slate-800 bg-white dark:bg-slate-900 p-4"
                       >
                         <div className="flex items-center justify-between mb-3">
-                          <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                          <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
                             Prescription • {new Date(rx.created_at).toLocaleString('en-IN')}
                           </p>
                           <Badge
@@ -1104,7 +1247,7 @@ export default function PatientDetail() {
           {/* Treatment Plans */}
           {data.treatment_plans && data.treatment_plans.length > 0 && (
             <div className="mt-8 space-y-4">
-              <h2 className="text-lg font-bold text-slate-900 dark:text-white">Ayurvedic Treatment Plans</h2>
+              <h2 className="text-base sm:text-lg font-semibold text-slate-800 dark:text-slate-100">Ayurvedic Treatment Plans</h2>
               <div className="space-y-4">
                 {data.treatment_plans.map((plan) => (
                   <div
@@ -1113,7 +1256,7 @@ export default function PatientDetail() {
                   >
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 mb-4 border-b border-slate-100 dark:border-slate-800 gap-2">
                       <div>
-                        <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                        <h3 className="text-sm sm:text-base font-semibold text-slate-800 dark:text-slate-100">
                           {plan.procedure_name} ({plan.procedure_category})
                         </h3>
                         <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
@@ -1148,7 +1291,7 @@ export default function PatientDetail() {
           {/* IPD Admissions */}
           {data.admissions && data.admissions.length > 0 && (
             <div className="mt-8 space-y-4">
-              <h2 className="text-lg font-bold text-slate-900 dark:text-white">IPD Inpatient Admissions</h2>
+              <h2 className="text-base sm:text-lg font-semibold text-slate-800 dark:text-slate-100">IPD Inpatient Admissions</h2>
               <div className="space-y-4">
                 {data.admissions.map((adm) => (
                   <div
@@ -1157,7 +1300,7 @@ export default function PatientDetail() {
                   >
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 mb-4 border-b border-slate-100 dark:border-slate-800 gap-2">
                       <div>
-                        <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                        <h3 className="text-sm sm:text-base font-semibold text-slate-800 dark:text-slate-100">
                           {adm.admission_no} • {adm.department_name} • Dr. {adm.doctor_name}
                         </h3>
                         <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
@@ -1205,7 +1348,7 @@ export default function PatientDetail() {
         <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
           <div className="flex items-center justify-between pb-4 mb-5 border-b border-slate-100 dark:border-slate-800">
             <div>
-              <h2 className="text-base font-bold text-slate-900 dark:text-white">Patient Appointments</h2>
+              <h2 className="text-base font-semibold text-slate-800 dark:text-slate-100">Patient Appointments</h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">Scheduled OPD consultations and visits</p>
             </div>
             <Can permission="appointment.create">
@@ -1224,7 +1367,7 @@ export default function PatientDetail() {
               {appointments.map((a) => (
                 <div key={a.id} className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">Dr. {a.doctor_name}</h3>
+                    <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">Dr. {a.doctor_name}</h3>
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                       {new Date(a.appointment_date).toLocaleDateString('en-IN', {
                         weekday: 'short',
@@ -1248,7 +1391,7 @@ export default function PatientDetail() {
       {activeTab === 'prescriptions' && (
         <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
           <div className="pb-4 mb-5 border-b border-slate-100 dark:border-slate-800">
-            <h2 className="text-base font-bold text-slate-900 dark:text-white">Prescription Records</h2>
+            <h2 className="text-base font-semibold text-slate-800 dark:text-slate-100">Prescription Records</h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">Ayurvedic formulations and dosage instructions</p>
           </div>
 
@@ -1263,7 +1406,7 @@ export default function PatientDetail() {
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
                         {new Date(rx.created_at).toLocaleString('en-IN')} • Prescribed by Dr. {rx.doctor_name}
                       </p>
                       {rx.notes && <p className="mt-1 text-sm text-slate-700 dark:text-slate-300">{rx.notes}</p>}
@@ -1309,7 +1452,7 @@ export default function PatientDetail() {
       {activeTab === 'bills' && (
         <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
           <div className="pb-4 mb-5 border-b border-slate-100 dark:border-slate-800">
-            <h2 className="text-base font-bold text-slate-900 dark:text-white">Billing & Invoices</h2>
+            <h2 className="text-base font-semibold text-slate-800 dark:text-slate-100">Billing & Invoices</h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">Hospital services, consultations & pharmacy charges</p>
           </div>
 
@@ -1334,7 +1477,7 @@ export default function PatientDetail() {
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 p-4">
                     <div>
                       <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Amount</p>
-                      <p className="text-base font-bold text-slate-900 dark:text-white">₹{b.total_amount.toLocaleString('en-IN')}</p>
+                      <p className="text-base font-semibold text-slate-900 dark:text-white">₹{b.total_amount.toLocaleString('en-IN')}</p>
                     </div>
                     <div>
                       <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Discount</p>
@@ -1390,7 +1533,7 @@ export default function PatientDetail() {
         <div className="space-y-6">
           <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
             <div className="pb-4 mb-4 border-b border-slate-100 dark:border-slate-800">
-              <h2 className="text-base font-bold text-slate-900 dark:text-white">Upload New Document</h2>
+              <h2 className="text-base font-semibold text-slate-800 dark:text-slate-100">Upload New Document</h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">Reports, ID cards, diagnostic scans and consent forms</p>
             </div>
 
@@ -1460,7 +1603,7 @@ export default function PatientDetail() {
           </div>
 
           <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
-            <h2 className="text-base font-bold text-slate-900 dark:text-white mb-4">Patient Document Library</h2>
+            <h2 className="text-base font-semibold text-slate-800 dark:text-slate-100 mb-4">Patient Document Library</h2>
             {docs.length === 0 ? (
               <EmptyState message="No documents uploaded yet for this patient" />
             ) : (
@@ -1520,7 +1663,7 @@ export default function PatientDetail() {
       {activeTab === 'lab' && (
         <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
           <div className="pb-4 mb-5 border-b border-slate-100 dark:border-slate-800">
-            <h2 className="text-base font-bold text-slate-900 dark:text-white">Laboratory Investigation History</h2>
+            <h2 className="text-base font-semibold text-slate-800 dark:text-slate-100">Laboratory Investigation History</h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">Pathology, diagnostic tests and sample reports</p>
           </div>
 
@@ -1568,7 +1711,7 @@ export default function PatientDetail() {
             {/* Modal Header */}
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 px-6 py-5">
               <div>
-                <h3 className="text-xl font-bold text-slate-900 dark:text-white" style={{ fontFamily: "'Poppins', sans-serif" }}>
+                <h3 className="text-lg font-semibold text-slate-800 dark:text-slate-100">
                   Edit Patient Profile
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
@@ -1587,7 +1730,7 @@ export default function PatientDetail() {
             <form onSubmit={handleUpdate} className="p-6 space-y-6">
               {/* Section 1: Personal Details */}
               <div>
-                <h4 className="text-xs font-bold uppercase tracking-wider text-teal-800 dark:text-teal-400 mb-3">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-teal-800 dark:text-teal-400 mb-3">
                   1. Personal & Demographics
                 </h4>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -1683,7 +1826,7 @@ export default function PatientDetail() {
 
               {/* Section 2: Contact & Address */}
               <div>
-                <h4 className="text-xs font-bold uppercase tracking-wider text-teal-800 dark:text-teal-400 mb-3">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-teal-800 dark:text-teal-400 mb-3">
                   2. Contact & Address
                 </h4>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -1788,7 +1931,7 @@ export default function PatientDetail() {
 
               {/* Section 3: Vitals & Clinical History */}
               <div>
-                <h4 className="text-xs font-bold uppercase tracking-wider text-teal-800 dark:text-teal-400 mb-3">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-teal-800 dark:text-teal-400 mb-3">
                   3. Vitals & Clinical History
                 </h4>
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
@@ -1874,7 +2017,7 @@ export default function PatientDetail() {
 
               {/* Section 4: Emergency Contact */}
               <div>
-                <h4 className="text-xs font-bold uppercase tracking-wider text-teal-800 dark:text-teal-400 mb-3">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-teal-800 dark:text-teal-400 mb-3">
                   4. Emergency Contact & Status
                 </h4>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

@@ -18,7 +18,7 @@ interface TreatmentPlan {
     date: string
     therapy: string
     duration: string
-    status: 'COMPLETED' | 'SCHEDULED' | 'CANCELLED'
+    status: 'COMPLETED' | 'SCHEDULED' | 'CONFIRMED' | 'IN_PROGRESS' | 'CANCELLED' | 'NO_SHOW' | 'RESCHEDULED'
     therapist: string
     notes?: string
   }[]

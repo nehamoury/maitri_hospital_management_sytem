@@ -1,10 +1,12 @@
 import { PageHero, Section, FeatureCards, CTASection } from '../../design-system/Layout'
 import { Link } from 'react-router-dom'
 import { SEO } from '../../components/SEO'
+import { useOnlineBookingEnabled } from '../../lib/pageVisibility'
 import { BedDouble, Sparkles, FlaskConical, Armchair, Stethoscope, Leaf } from 'lucide-react'
 import hospitalImg from '../../assets/hero-hospital.jpg'
 
 export default function Facilities() {
+  const onlineBookingEnabled = useOnlineBookingEnabled()
   const facilities = [
     {
       title: 'Modern OPD',
@@ -65,12 +67,14 @@ export default function Facilities() {
         title="Experience the Healing Atmosphere"
         subtitle="Visit our hospital or book an online consultation today."
       >
-        <Link
-          to="/appointment"
-          className="px-8 py-4 rounded-2xl font-semibold text-primary bg-card hover:bg-primary hover:text-white transition-colors shadow-lg"
-        >
-          Book Appointment
-        </Link>
+        {onlineBookingEnabled && (
+          <Link
+            to="/appointment"
+            className="px-8 py-4 rounded-2xl font-semibold text-primary bg-card hover:bg-primary hover:text-white transition-colors shadow-lg"
+          >
+            Book Appointment
+          </Link>
+        )}
         <Link
           to="/contact"
           className="px-8 py-4 rounded-2xl font-semibold text-white border-2 border-white/20 hover:bg-white/10 transition-colors"

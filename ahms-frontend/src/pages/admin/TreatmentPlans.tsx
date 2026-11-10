@@ -88,7 +88,7 @@ const planStatusColor = (s: string) =>
   s === 'COMPLETED' ? 'green' : s === 'CANCELLED' ? 'red' : s === 'APPROVED' || s === 'IN_PROGRESS' ? 'blue' : 'amber'
 
 const sessionStatusColor = (s: string) =>
-  s === 'COMPLETED' ? 'green' : s === 'SKIPPED' ? 'red' : s === 'IN_PROGRESS' ? 'blue' : 'slate'
+  s === 'COMPLETED' ? 'green' : s === 'CANCELLED' || s === 'NO_SHOW' ? 'red' : s === 'IN_PROGRESS' ? 'blue' : s === 'RESCHEDULED' ? 'amber' : 'slate'
 
 const emptyForm = {
   patient_id: '',
@@ -126,6 +126,8 @@ export default function TreatmentPlans() {
   const [reassignMode, setReassignMode] = useState<'plan' | 'session' | null>(null)
   const [reassignSessionId, setReassignSessionId] = useState<string | null>(null)
   const [reassignTherapistId, setReassignTherapistId] = useState<string>('')
+  const [reassignReason, setReassignReason] = useState<string>('')
+  const [reassignPreview, setReassignPreview] = useState<any>(null)
 
   const load = () => {
     api
@@ -250,16 +252,16 @@ export default function TreatmentPlans() {
     }
   }
 
-  const skipSession = async (e: React.FormEvent) => {
+  const noShowSession = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!activeSession) return
     try {
-      await api.post(`/treatment-sessions/${activeSession.id}/skip`, { reason: sessionForm.reason })
+      await api.post(`/treatment-sessions/${activeSession.id}/no-show`, { reason: sessionForm.reason || 'Patient absent' })
       closeSessionModal()
       if (selected) openPlan(selected.id)
       load()
     } catch (err) {
-      alert(errorMessage(err, 'Failed to skip session'))
+      alert(errorMessage(err, 'Failed to mark absent'))
     }
   }
 
@@ -267,7 +269,7 @@ export default function TreatmentPlans() {
     e.preventDefault()
     if (!selected) return
     try {
-      await api.post(`/treatment-plans/${selected.id}/reassign-therapist`, { therapist_user_id: reassignTherapistId })
+      await api.post(`/treatment-plans/${selected.id}/reassign-therapist`, { therapist_user_id: reassignTherapistId, reason: reassignReason })
       setReassignMode(null)
       openPlan(selected.id)
       load()
@@ -280,7 +282,7 @@ export default function TreatmentPlans() {
     e.preventDefault()
     if (!reassignSessionId || !selected) return
     try {
-      await api.patch(`/treatment-sessions/${reassignSessionId}/therapist`, { therapist_user_id: reassignTherapistId })
+      await api.patch(`/treatment-sessions/${reassignSessionId}/therapist`, { therapist_user_id: reassignTherapistId, reason: reassignReason })
       setReassignMode(null)
       setReassignSessionId(null)
       openPlan(selected.id)
@@ -300,11 +302,21 @@ export default function TreatmentPlans() {
     setSessionMode(null)
   }
 
+  useEffect(() => {
+    if (reassignMode === 'plan' && selected && reassignTherapistId) {
+      api.get(`/treatment-plans/${selected.id}/reassign-therapist/preview`, { params: { therapist_user_id: reassignTherapistId } })
+        .then((res) => setReassignPreview(res.data.data))
+        .catch(() => setReassignPreview(null))
+    } else {
+      setReassignPreview(null)
+    }
+  }, [reassignMode, selected, reassignTherapistId])
+
   const panchakarma = procedureTypes.filter((p) => p.category === 'PANCHAKARMA')
 
   // Calculate progress
   const totalSessions = selected?.sessions.length || 0
-  const completedSessions = selected?.sessions.filter(s => s.status === 'COMPLETED' || s.status === 'SKIPPED').length || 0
+  const completedSessions = selected?.sessions.filter(s => s.status === 'COMPLETED').length || 0
   const progressPercent = totalSessions > 0 ? (completedSessions / totalSessions) * 100 : 0
 
   return (
@@ -485,7 +497,7 @@ export default function TreatmentPlans() {
               <div className="flex items-start justify-between">
                 <div>
                   <div className="flex items-center gap-3">
-                    <h2 className="text-xl font-bold text-slate-800" style={{ fontFamily: "'Poppins', sans-serif" }}>
+                    <h2 className="text-xl font-semibold text-slate-800" style={{ fontFamily: "'Poppins', sans-serif" }}>
                       {selected.plan_no} — {selected.procedure_name}
                     </h2>
                     <Badge color={planStatusColor(selected.status)}>{selected.status}</Badge>
@@ -522,18 +534,18 @@ export default function TreatmentPlans() {
               {/* Plan Info Grid */}
               <div className="grid gap-4 border-b border-slate-200 bg-white p-6 sm:grid-cols-4">
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Frequency</p>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Frequency</p>
                   <p className="mt-1 text-sm font-medium text-slate-800">{selected.frequency}</p>
                 </div>
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Schedule</p>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Schedule</p>
                   <p className="mt-1 text-sm font-medium text-slate-800">
                     {selected.start_date} → {selected.end_date || '—'}
                   </p>
                 </div>
                 <div className="sm:col-span-2 flex justify-between items-start">
                   <div>
-                    <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Assigned Therapist</p>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Assigned Therapist</p>
                     <p className="mt-1 text-sm font-medium text-slate-800">{selected.therapist_name || 'Unassigned'}</p>
                   </div>
                   <Can permission="treatment.update">
@@ -549,7 +561,7 @@ export default function TreatmentPlans() {
                 </div>
                 {selected.indication && (
                   <div className="sm:col-span-4">
-                    <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Indication / Notes</p>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Indication / Notes</p>
                     <p className="mt-1 text-sm text-slate-700">{selected.indication} {selected.notes ? `— ${selected.notes}` : ''}</p>
                   </div>
                 )}
@@ -557,7 +569,7 @@ export default function TreatmentPlans() {
 
               {/* Sessions List */}
               <div className="p-6">
-                <h3 className="mb-4 text-base font-bold text-slate-800">Execution Schedule</h3>
+                <h3 className="mb-4 text-base font-semibold text-slate-800">Execution Schedule</h3>
                 <div className="space-y-3">
                   {selected.sessions.map((s) => (
                     <div key={s.id} className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden transition-all hover:shadow-md">
@@ -605,10 +617,10 @@ export default function TreatmentPlans() {
                           {/* Action Buttons */}
                           <Can permission="treatment.session">
                             <div className="flex flex-wrap items-center gap-2">
-                              {s.status === 'PENDING' && (
+                              {(s.status === 'SCHEDULED' || s.status === 'CONFIRMED') && (
                                 <>
                                   <Button onClick={() => openSessionModal(s, 'start')}>Start Session</Button>
-                                  <Button variant="danger" onClick={() => openSessionModal(s, 'skip')}>Skip Session</Button>
+                                  <Button variant="danger" onClick={() => openSessionModal(s, 'skip')}>Mark Absent</Button>
                                   <Can permission="treatment.update">
                                     <Button variant="secondary" onClick={() => { setReassignMode('session'); setReassignSessionId(s.id) }}>Reassign Therapist</Button>
                                   </Can>
@@ -670,13 +682,13 @@ export default function TreatmentPlans() {
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm" onClick={closeSessionModal}>
           <div className="w-full max-w-lg rounded-2xl bg-white shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
             <div className="border-b border-slate-100 bg-slate-50 px-6 py-4">
-              <h3 className="text-lg font-bold text-slate-800">
+              <h3 className="text-lg font-semibold text-slate-800">
                 {sessionMode === 'start' && `Start Session ${activeSession.session_number}`}
                 {sessionMode === 'complete' && `Complete Session ${activeSession.session_number}`}
-                {sessionMode === 'skip' && `Skip Session ${activeSession.session_number}`}
+                {sessionMode === 'skip' && `Mark Absent ${activeSession.session_number}`}
               </h3>
             </div>
-            <form onSubmit={sessionMode === 'start' ? startSession : sessionMode === 'complete' ? completeSession : skipSession} className="p-6 grid gap-4">
+            <form onSubmit={sessionMode === 'start' ? startSession : sessionMode === 'complete' ? completeSession : noShowSession} className="p-6 grid gap-4">
               
               {sessionMode === 'start' && (
                 <Field label="Before Condition (Optional)">
@@ -717,7 +729,7 @@ export default function TreatmentPlans() {
                 <Button type="submit" variant={sessionMode === 'skip' ? 'danger' : 'primary'}>
                   {sessionMode === 'start' && 'Start Session'}
                   {sessionMode === 'complete' && 'Complete Session'}
-                  {sessionMode === 'skip' && 'Skip Session'}
+                  {sessionMode === 'skip' && 'Mark Absent'}
                 </Button>
               </div>
             </form>
@@ -730,16 +742,30 @@ export default function TreatmentPlans() {
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm" onClick={() => setReassignMode(null)}>
           <div className="w-full max-w-md rounded-2xl bg-white shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
             <div className="border-b border-slate-100 bg-slate-50 px-6 py-4">
-              <h3 className="text-lg font-bold text-slate-800">
+              <h3 className="text-lg font-semibold text-slate-800">
                 {reassignMode === 'plan' ? 'Reassign Plan Therapist' : 'Reassign Session Therapist'}
               </h3>
             </div>
             <form onSubmit={reassignMode === 'plan' ? handleReassignPlan : handleReassignSession} className="p-6">
               <div className="mb-4 text-sm text-slate-600">
-                {reassignMode === 'plan' 
-                  ? "Select a new default therapist. This will update all pending sessions that haven't been individually reassigned."
+                {reassignMode === 'plan'
+                  ? "Select a new default therapist. This will update eligible future pending sessions that haven't been individually reassigned."
                   : "Override the therapist for this specific session only."}
               </div>
+              {reassignMode === 'plan' && selected && (
+                <div className="mb-4 rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
+                  <p><span className="font-semibold">Patient:</span> {selected.patient_name}</p>
+                  <p><span className="font-semibold">Treatment:</span> {selected.procedure_name}</p>
+                  <p><span className="font-semibold">Current therapist:</span> {selected.therapist_name || 'Unassigned'}</p>
+                  {reassignPreview && (
+                    <>
+                      <p><span className="font-semibold">Eligible pending sessions:</span> {reassignPreview.eligible_pending_sessions}</p>
+                      <p><span className="font-semibold">Candidate eligible:</span> {reassignPreview.candidate_eligible ? 'Yes' : reassignPreview.candidate_reason}</p>
+                      <p><span className="font-semibold">Available sessions:</span> {reassignPreview.available_sessions}</p>
+                    </>
+                  )}
+                </div>
+              )}
               <Field label="Select New Therapist *">
                 <Select value={reassignTherapistId} onChange={(e) => setReassignTherapistId(e.target.value)} required>
                   <option value="">Select a therapist</option>
@@ -748,8 +774,13 @@ export default function TreatmentPlans() {
                   ))}
                 </Select>
               </Field>
+              <div className="mt-4">
+                <Field label="Reason *">
+                  <Input value={reassignReason} onChange={(e) => setReassignReason(e.target.value)} required placeholder="Reason for reassignment" />
+                </Field>
+              </div>
               <div className="mt-6 flex justify-end gap-3">
-                <Button variant="secondary" type="button" onClick={() => setReassignMode(null)}>Cancel</Button>
+                <Button variant="secondary" type="button" onClick={() => { setReassignMode(null); setReassignReason(''); setReassignPreview(null) }}>Cancel</Button>
                 <Button type="submit">Reassign</Button>
               </div>
             </form>

@@ -144,7 +144,7 @@ export default function PortalBills() {
               <div className="flex justify-between items-start border-b border-slate-100 pb-4">
                 <div>
                   <div className="flex items-center gap-2">
-                    <h3 className="font-extrabold text-slate-900 text-lg">{expanded.bill_no}</h3>
+                    <h3 className="font-semibold text-slate-900 text-lg">{expanded.bill_no}</h3>
                     <Badge color={statusColor(expanded.payment_status)}>{expanded.payment_status}</Badge>
                   </div>
                   <p className="text-xs text-slate-400 mt-1">

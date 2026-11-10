@@ -196,7 +196,7 @@ export function Navbar() {
       .then((res) => {
         if (!cancelled) {
           setPortalEnabled(res.data.data?.pages?.patient_portal !== false)
-          setAppointmentsEnabled(res.data.data?.pages?.appointments !== false)
+          setAppointmentsEnabled(res.data.data?.pages?.online_booking !== false)
         }
       })
       .catch(() => { if (!cancelled) { setPortalEnabled(true); setAppointmentsEnabled(true) } })
@@ -410,7 +410,7 @@ export function Navbar() {
             variant="ghost"
             size="icon"
             className={cn(
-              "h-8 w-8",
+              "h-10 w-10 min-w-10 flex items-center justify-center p-2 rounded-xl",
               scrolled ? "text-foreground" : "text-white hover:bg-card/10"
             )}
             aria-label="Toggle menu"
@@ -439,7 +439,7 @@ export function Navbar() {
             variant="ghost"
             size="icon"
             className={cn(
-              "h-8 w-8",
+              "h-10 w-10 min-w-10 flex items-center justify-center p-2 rounded-xl",
               scrolled ? "text-foreground" : "text-white hover:bg-card/10"
             )}
             aria-label="Toggle menu"

@@ -6,11 +6,13 @@ import { LinkButton } from '../../design-system/Buttons'
 import { fetchDoctors } from '../../lib/public-site'
 import { SEO } from '../../components/SEO'
 import { Reveal } from '../../components/site/Reveal'
+import { useOnlineBookingEnabled } from '../../lib/pageVisibility'
 
 export default function DoctorDetail() {
   const { slug } = useParams<{ slug: string }>()
   const [d, setD] = useState<any>(null)
   const [loading, setLoading] = useState(true)
+  const onlineBookingEnabled = useOnlineBookingEnabled()
 
   useEffect(() => {
     let active = true
@@ -139,9 +141,11 @@ export default function DoctorDetail() {
             </div>
           </div>
           <div className="md:ml-auto self-center shrink-0 mt-6 md:mt-0">
-            <LinkButton to={`/appointment?dept=${encodeURIComponent(d.department)}&doc=${d.id}`} variant="gold" size="lg" className="rounded-full shadow-lg hover:shadow-gold/20 hover:-translate-y-0.5 transition-all">
-              Book Appointment
-            </LinkButton>
+            {onlineBookingEnabled && (
+              <LinkButton to={`/appointment?dept=${encodeURIComponent(d.department)}&doc=${d.id}`} variant="gold" size="lg" className="rounded-full shadow-lg hover:shadow-gold/20 hover:-translate-y-0.5 transition-all">
+                Book Appointment
+              </LinkButton>
+            )}
           </div>
         </div>
       </div>

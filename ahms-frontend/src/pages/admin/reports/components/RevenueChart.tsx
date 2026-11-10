@@ -7,7 +7,16 @@ interface RevenueChartProps {
 }
 
 export function RevenueChart({ report }: RevenueChartProps) {
-  if (!report || !report.rows || report.rows.length === 0) return null
+  if (!report || !report.rows || report.rows.length === 0) {
+    return (
+      <Card className="shadow-sm border-slate-200 mt-6 p-8 text-center">
+        <CardHeader title={`Revenue Breakdown (${report?.group_by || 'day'})`} />
+        <p className="text-sm text-muted-foreground mt-4">
+          No revenue transactions recorded for the selected date range ({report?.from || 'start'} to {report?.to || 'end'}).
+        </p>
+      </Card>
+    )
+  }
 
   // Format data for recharts
   const data = report.rows.map((r) => ({

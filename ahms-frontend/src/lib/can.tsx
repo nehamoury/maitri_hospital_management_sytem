@@ -7,6 +7,9 @@ export function useCan() {
   const permissions = user?.permissions ?? []
 
   const can = (permission: string | string[]) => {
+    if (user?.role_name === 'SUPER_ADMIN' || user?.role_name === 'HOSPITAL_ADMIN' || user?.role_name === 'ADMIN') {
+      return true
+    }
     const required = Array.isArray(permission) ? permission : [permission]
     return required.every((p) => permissions.includes(p))
   }

@@ -125,33 +125,38 @@ export function PrescribeDietModal({ admissionId, patientId, plan, onClose, onDo
           <button onClick={close} className="h-8 w-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"><X size={18} /></button>
         </div>
 
-        {/* Tabs */}
-        {workingPlan && (
-          <div className="flex gap-1 border-b border-border px-4 pt-2">
-            <button
-              type="button"
-              onClick={() => setActiveTab('details')}
-              className={`inline-flex items-center gap-1.5 rounded-t-lg px-4 py-2 text-xs font-semibold transition-colors ${
-                activeTab === 'details'
-                  ? 'bg-teal-50 text-teal-800 dark:bg-teal-950/40 dark:text-teal-200'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              <ClipboardList size={13} /> Plan details
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('menu')}
-              className={`inline-flex items-center gap-1.5 rounded-t-lg px-4 py-2 text-xs font-semibold transition-colors ${
-                activeTab === 'menu'
-                  ? 'bg-teal-50 text-teal-800 dark:bg-teal-950/40 dark:text-teal-200'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              <UtensilsCrossed size={13} /> Day-wise menu
-            </button>
-          </div>
-        )}
+        {/* Stepper / Tabs */}
+        <div className="flex items-center gap-2 border-b border-border px-6 pt-3 pb-2 bg-muted/10">
+          <button
+            type="button"
+            onClick={() => setActiveTab('details')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+              activeTab === 'details'
+                ? 'bg-teal-600 text-white shadow-sm'
+                : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+            }`}
+          >
+            <ClipboardList size={13} /> 1. Plan Details & Pathya
+          </button>
+          <span className="text-muted-foreground/40 text-xs">→</span>
+          <button
+            type="button"
+            onClick={() => {
+              if (workingPlan) setActiveTab('menu')
+              else toast.info('Please save plan details first to configure group-wise meals')
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+              activeTab === 'menu'
+                ? 'bg-teal-600 text-white shadow-sm'
+                : workingPlan
+                  ? 'text-teal-700 bg-teal-50 hover:bg-teal-100 dark:bg-teal-950/40 dark:text-teal-200'
+                  : 'text-muted-foreground/60 cursor-not-allowed'
+            }`}
+          >
+            <UtensilsCrossed size={13} /> 2. Day-Wise Group Meals (Menu Builder)
+            {!workingPlan && <span className="text-[10px] opacity-75">(Step 2)</span>}
+          </button>
+        </div>
 
         {activeTab === 'details' ? (
           <form onSubmit={submit} className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
@@ -214,15 +219,21 @@ export function PrescribeDietModal({ admissionId, patientId, plan, onClose, onDo
                 />
               </Field>
             </div>
-            {workingPlan && !isEdit && (
-              <p className="rounded-lg bg-teal-50 px-3 py-2 text-[11px] text-teal-800 dark:bg-teal-950/30 dark:text-teal-300">
-                Saving again updates the plan dates. Menu items already selected are kept.
+            <div className="rounded-xl border border-teal-200/60 bg-teal-50/50 p-3 text-xs text-teal-800 dark:border-teal-900/60 dark:bg-teal-950/20 dark:text-teal-300">
+              <p className="font-semibold flex items-center gap-1.5 mb-0.5">
+                <UtensilsCrossed size={14} className="text-teal-600" /> Group-Wise Meals Configuration
               </p>
-            )}
+              <p className="text-[11px] text-teal-700 dark:text-teal-400">
+                After saving this regimen, you will configure day-wise meals (Breakfast, Lunch, Dinner) with food items grouped by Group A (Main Meal), Group B (Drinks), Group C (Snacks), and Group D (Supplements).
+              </p>
+            </div>
+
             <div className="pt-4 border-t border-border flex justify-end gap-2">
               <Button variant="ghost" type="button" onClick={close}>Cancel</Button>
               <Button variant="primary" type="submit" disabled={submitting}>
-                {submitting ? (isEdit ? 'Updating...' : 'Prescribing...') : (isEdit ? 'Update Diet' : 'Prescribe Diet')}
+                {submitting
+                  ? (isEdit ? 'Updating...' : 'Saving...')
+                  : (isEdit ? 'Update Details' : 'Save & Configure Group Meals →')}
               </Button>
             </div>
           </form>

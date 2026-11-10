@@ -23,9 +23,10 @@ type repository struct{ db *gorm.DB }
 
 func NewRepository(db *gorm.DB) Repository { return &repository{db: db} }
 
-// Seed inserts new registry entries as enabled. Existing enabled state and
-// last-updated audit fields are never overwritten. Metadata is synchronized
-// with UpdateColumns so startup does not falsely change UpdatedAt.
+// Seed inserts new registry entries using each definition's default state.
+// Existing enabled state and last-updated audit fields are never overwritten.
+// Metadata is synchronized with UpdateColumns so startup does not falsely
+// change UpdatedAt.
 func (r *repository) Seed(definitions []Definition) error {
 	return r.db.Transaction(func(tx *gorm.DB) error {
 		for _, definition := range definitions {
@@ -35,9 +36,13 @@ func (r *repository) Seed(definitions []Definition) error {
 				setting = models.PageSetting{
 					PageKey: definition.Key, PageName: definition.Name,
 					RoutePath: definition.RoutePath, Category: definition.Category,
-					Description: definition.Description, Enabled: true,
+					Description: definition.Description, Enabled: !definition.DisabledByDefault,
 				}
-				if err := tx.Create(&setting).Error; err != nil {
+				// Enabled carries a default:true tag on the model, which makes
+				// GORM omit a false value on insert; Select forces the column
+				// so disabled-by-default rows actually seed as disabled.
+				if err := tx.Select("PageKey", "PageName", "RoutePath", "Category", "Description", "Enabled").
+					Create(&setting).Error; err != nil {
 					return err
 				}
 				continue

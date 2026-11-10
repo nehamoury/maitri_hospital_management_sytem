@@ -224,7 +224,7 @@ export function LabOrderList({
         <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111C44] p-4 sm:p-5 shadow-2xs flex items-center justify-between">
           <div>
             <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Total Requisitions</p>
-            <h3 className="text-2xl font-bold text-slate-900 dark:text-white mt-1">{metrics.total}</h3>
+            <h3 className="text-2xl font-semibold text-slate-900 dark:text-white mt-1">{metrics.total}</h3>
             <span className="text-[11px] font-medium text-slate-500">All patient orders</span>
           </div>
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600">
@@ -235,7 +235,7 @@ export function LabOrderList({
         <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111C44] p-4 sm:p-5 shadow-2xs flex items-center justify-between">
           <div>
             <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Awaiting Sample</p>
-            <h3 className="text-2xl font-bold text-blue-600 dark:text-blue-400 mt-1">{metrics.ordered}</h3>
+            <h3 className="text-2xl font-semibold text-blue-600 dark:text-blue-400 mt-1">{metrics.ordered}</h3>
             <span className="text-[11px] font-medium text-blue-600">Phlebotomy pending</span>
           </div>
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 dark:bg-blue-950/40 text-blue-600">
@@ -246,7 +246,7 @@ export function LabOrderList({
         <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111C44] p-4 sm:p-5 shadow-2xs flex items-center justify-between">
           <div>
             <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">In Testing / Analyzer</p>
-            <h3 className="text-2xl font-bold text-amber-600 dark:text-amber-400 mt-1">{metrics.processing}</h3>
+            <h3 className="text-2xl font-semibold text-amber-600 dark:text-amber-400 mt-1">{metrics.processing}</h3>
             <span className="text-[11px] font-medium text-amber-600">Results entry queue</span>
           </div>
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 dark:bg-amber-950/40 text-amber-600">
@@ -257,7 +257,7 @@ export function LabOrderList({
         <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111C44] p-4 sm:p-5 shadow-2xs flex items-center justify-between">
           <div>
             <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Reports Ready</p>
-            <h3 className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">{metrics.completed}</h3>
+            <h3 className="text-2xl font-semibold text-emerald-600 dark:text-emerald-400 mt-1">{metrics.completed}</h3>
             <span className="text-[11px] font-medium text-emerald-600">Available to print</span>
           </div>
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600">
@@ -334,7 +334,7 @@ export function LabOrderList({
         {/* ─── Orders Table ─────────────────────────────────────────────────── */}
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200/80 dark:border-slate-800 text-slate-600 dark:text-slate-400 text-xs font-bold uppercase tracking-wider">
+            <thead className="bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200/80 dark:border-slate-800 text-slate-600 dark:text-slate-400 text-xs font-semibold uppercase tracking-wider">
               <tr>
                 <th className="py-3.5 px-4">Order No</th>
                 <th className="py-3.5 px-4">Patient</th>

@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { Stethoscope, Heart, Star, Calendar, Clock, Sprout, ArrowRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { cardHover, staggerContainer, fadeUp, viewportOpts } from './animations'
+import { useOnlineBookingEnabled } from '../lib/pageVisibility'
 
 // ─── Department Card ──────────────────────────────────────────────────────────
 interface DepartmentCardProps {
@@ -41,7 +42,7 @@ export function DepartmentCard({ name, description, subtitle, code, type, fee, s
 
         {/* Text Details */}
         <div className="flex-1 flex flex-col">
-          <h3 className="text-xl font-bold leading-tight font-[family-name:var(--font-display)] text-foreground">
+          <h3 className="text-base sm:text-lg font-semibold leading-snug text-slate-800 dark:text-slate-100">
             {name}
           </h3>
 
@@ -182,6 +183,7 @@ export function DoctorCard({
   availability,
 }: DoctorCardProps) {
   const [isLiked, setIsLiked] = useState(false)
+  const onlineBookingEnabled = useOnlineBookingEnabled()
   const initials = full_name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()
   const computedSlug = slug || full_name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '')
   const badge = getDepartmentBadge(department_name)
@@ -240,7 +242,7 @@ export function DoctorCard({
       {/* Name, Qualification & Bio */}
       <div className="flex-1 flex flex-col items-center text-center mt-1">
         <h3
-          className="text-base sm:text-lg font-bold text-slate-900 dark:text-white tracking-tight text-center group-hover:text-teal-700 dark:group-hover:text-teal-400 transition-colors line-clamp-1"
+          className="text-base sm:text-lg font-semibold text-slate-800 dark:text-slate-100 tracking-tight text-center group-hover:text-teal-700 dark:group-hover:text-teal-400 transition-colors line-clamp-1"
           style={{ fontFamily: "'Outfit', sans-serif" }}
         >
           {full_name}
@@ -295,21 +297,23 @@ export function DoctorCard({
             </div>
           </div>
 
-          <Link
-            to={`/appointment?doctor=${computedSlug}`}
-            onClick={(e) => e.stopPropagation()}
-            className="flex items-center gap-1.5 text-left leading-tight hover:text-teal-700 dark:hover:text-teal-400 transition-colors shrink-0 group/book"
-          >
-            <Calendar className="w-3.5 h-3.5 text-[#005B52] dark:text-teal-400 shrink-0 group-hover/book:scale-110 transition-transform" />
-            <div>
-              <span className="text-[10px] font-bold text-slate-700 dark:text-slate-200 block group-hover/book:text-teal-700 dark:group-hover/book:text-teal-400">
-                Book
-              </span>
-              <span className="text-[10px] font-bold text-slate-700 dark:text-slate-200 block group-hover/book:text-teal-700 dark:group-hover/book:text-teal-400">
-                Appointment
-              </span>
-            </div>
-          </Link>
+          {onlineBookingEnabled && (
+            <Link
+              to={`/appointment?doctor=${computedSlug}`}
+              onClick={(e) => e.stopPropagation()}
+              className="flex items-center gap-1.5 text-left leading-tight hover:text-teal-700 dark:hover:text-teal-400 transition-colors shrink-0 group/book"
+            >
+              <Calendar className="w-3.5 h-3.5 text-[#005B52] dark:text-teal-400 shrink-0 group-hover/book:scale-110 transition-transform" />
+              <div>
+                <span className="text-[10px] font-bold text-slate-700 dark:text-slate-200 block group-hover/book:text-teal-700 dark:group-hover/book:text-teal-400">
+                  Book
+                </span>
+                <span className="text-[10px] font-bold text-slate-700 dark:text-slate-200 block group-hover/book:text-teal-700 dark:group-hover/book:text-teal-400">
+                  Appointment
+                </span>
+              </div>
+            </Link>
+          )}
         </div>
       </div>
 
@@ -548,7 +552,7 @@ export function FeatureCard({ icon, title, desc }: FeatureCardProps) {
       </div>
       
       {/* Title */}
-      <h3 className="text-xl font-bold mb-3 font-[family-name:var(--font-display)] text-foreground group-hover:text-primary transition-colors duration-300">
+      <h3 className="text-base sm:text-lg font-semibold mb-2 text-slate-800 dark:text-slate-100 group-hover:text-primary transition-colors duration-300">
         {title}
       </h3>
       

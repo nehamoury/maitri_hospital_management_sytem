@@ -61,7 +61,7 @@ export function Footer() {
       .then((res) => {
         if (!cancelled) {
           setPortalEnabled(res.data.data?.pages?.patient_portal !== false)
-          setAppointmentsEnabled(res.data.data?.pages?.appointments !== false)
+          setAppointmentsEnabled(res.data.data?.pages?.online_booking !== false)
         }
       })
       .catch(() => { if (!cancelled) { setPortalEnabled(true); setAppointmentsEnabled(true) } })
@@ -83,7 +83,7 @@ export function Footer() {
       </svg>
 
       <div className="container-page pt-8 pb-12">
-        <div className="grid gap-12 lg:grid-cols-[1.4fr_repeat(3,1fr)]">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.4fr_repeat(3,1fr)] gap-8 lg:gap-12">
           {/* Brand */}
           <div>
             <div className="flex items-center gap-3">

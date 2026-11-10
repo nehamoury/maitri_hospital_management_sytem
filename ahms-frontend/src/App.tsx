@@ -15,7 +15,7 @@ const PatientNew = lazy(() => import('./pages/admin/PatientNew'))
 const PatientDetail = lazy(() => import('./pages/admin/PatientDetail'))
 const Appointments = lazy(() => import('./pages/admin/Appointments'))
 const Encounters = lazy(() => import('./pages/admin/Encounters'))
-const TokenBoard = lazy(() => import('./pages/admin/TokenBoard'))
+const QueueManagement = lazy(() => import('./pages/admin/QueueManagement'))
 const Consultation = lazy(() => import('./pages/admin/Consultation'))
 const Prescriptions = lazy(() => import('./pages/admin/Prescriptions'))
 const Referrals = lazy(() => import('./pages/admin/Referrals'))
@@ -42,7 +42,9 @@ const Users = lazy(() => import('./pages/admin/Users'))
 const UserNew = lazy(() => import('./pages/admin/UserNew'))
 const Roles = lazy(() => import('./pages/admin/Roles'))
 const Profile = lazy(() => import('./pages/admin/Profile'))
+const Notifications = lazy(() => import('./pages/admin/Notifications'))
 const PageManagement = lazy(() => import('./pages/admin/PageManagement'))
+const ResponsiveDesign = lazy(() => import('./pages/admin/ResponsiveDesign'))
 const BirthRecords = lazy(() => import('./pages/admin/records/BirthRecords'))
 const BirthRecordNew = lazy(() => import('./pages/admin/records/BirthRecordNew'))
 const BirthRecordDetail = lazy(() => import('./pages/admin/records/BirthRecordDetail'))
@@ -111,11 +113,13 @@ function ScrollToTop() {
 
 import { ThemeProvider } from './components/ThemeProvider'
 import { ScrollProvider } from './components/site/ScrollProvider'
+import { ResponsiveDesignInjector } from './components/ResponsiveDesignInjector'
 
 export default function App() {
   return (
     <ThemeProvider defaultTheme="system" storageKey="ahms-theme-system">
       <BrowserRouter>
+        <ResponsiveDesignInjector />
         <ScrollProvider>
           <ScrollToTop />
           <AuthProvider>
@@ -132,7 +136,8 @@ export default function App() {
                   <Route path="appointments" element={<PageVisibilityGate pageKey={PAGE_KEYS.appointments}><PermissionGate permission="appointment.view"><Appointments /></PermissionGate></PageVisibilityGate>} />
                   <Route path="appointments/new" element={<PageVisibilityGate pageKey={PAGE_KEYS.appointments}><PermissionGate permission="appointment.create"><AppointmentNew /></PermissionGate></PageVisibilityGate>} />
                   <Route path="encounters" element={<PageVisibilityGate pageKey={PAGE_KEYS.opd}><PermissionGate permission="encounter.view"><Encounters /></PermissionGate></PageVisibilityGate>} />
-                  <Route path="token-board" element={<PageVisibilityGate pageKey={PAGE_KEYS.tokenBoard}><PermissionGate permission="encounter.view"><TokenBoard /></PermissionGate></PageVisibilityGate>} />
+                  <Route path="queue-management" element={<PageVisibilityGate pageKey={PAGE_KEYS.tokenBoard}><PermissionGate permission="encounter.view"><QueueManagement /></PermissionGate></PageVisibilityGate>} />
+                  <Route path="token-board" element={<PageVisibilityGate pageKey={PAGE_KEYS.tokenBoard}><PermissionGate permission="encounter.view"><QueueManagement /></PermissionGate></PageVisibilityGate>} />
                   <Route path="encounters/:id/consultation" element={<PageVisibilityGate pageKey={PAGE_KEYS.consultations}><PermissionGate permission="consultation.view"><Consultation /></PermissionGate></PageVisibilityGate>} />
                   <Route path="encounters/:id/prescriptions" element={<PageVisibilityGate pageKey={PAGE_KEYS.prescriptions}><PermissionGate permission="prescription.view"><Prescriptions /></PermissionGate></PageVisibilityGate>} />
                   <Route path="referrals" element={<PageVisibilityGate pageKey={PAGE_KEYS.referrals}><PermissionGate permission="referral.view"><Referrals /></PermissionGate></PageVisibilityGate>} />
@@ -165,7 +170,9 @@ export default function App() {
                   <Route path="users/new" element={<PageVisibilityGate pageKey={PAGE_KEYS.staffUsers}><PermissionGate permission="user.create"><UserNew /></PermissionGate></PageVisibilityGate>} />
                   <Route path="roles" element={<PageVisibilityGate pageKey={PAGE_KEYS.roles}><PermissionGate permission="role.manage"><Roles /></PermissionGate></PageVisibilityGate>} />
                   <Route path="page-management" element={<PermissionGate permission="config.manage"><PageManagement /></PermissionGate>} />
+                  <Route path="responsive-design" element={<PermissionGate permission="config.manage"><ResponsiveDesign /></PermissionGate>} />
                   <Route path="profile" element={<Profile />} />
+                  <Route path="notifications" element={<Notifications />} />
                 </Route>
 
                 <Route path="/portal/login" element={<PageVisibilityProvider><PublicPage><PageVisibilityGate pageKey={PAGE_KEYS.patientPortal}><PatientLogin /></PageVisibilityGate></PublicPage></PageVisibilityProvider>} />
@@ -203,7 +210,7 @@ export default function App() {
                 <Route path="/gallery" element={<PublicPage><Gallery /></PublicPage>} />
                 <Route path="/blog" element={<PublicPage><Blog /></PublicPage>} />
                 <Route path="/blog/:id" element={<PublicPage><BlogDetail /></PublicPage>} />
-                <Route path="/appointment" element={<PageVisibilityProvider><PageVisibilityGate pageKey={PAGE_KEYS.appointments}><PublicPage><Appointment /></PublicPage></PageVisibilityGate></PageVisibilityProvider>} />
+                <Route path="/appointment" element={<PageVisibilityProvider><PageVisibilityGate pageKey={PAGE_KEYS.onlineBooking}><PublicPage><Appointment /></PublicPage></PageVisibilityGate></PageVisibilityProvider>} />
                 <Route path="/contact" element={<PublicPage><Contact /></PublicPage>} />
                 <Route path="/terms" element={<PublicPage><Terms /></PublicPage>} />
                 <Route path="/privacy" element={<PublicPage><Privacy /></PublicPage>} />

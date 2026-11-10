@@ -59,7 +59,7 @@ export function DietChart({ plan, onPrint, compact }: Props) {
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <UtensilsCrossed size={15} className="text-teal-700 dark:text-teal-300" />
-          <h4 className="text-xs font-bold uppercase tracking-wider text-teal-800 dark:text-teal-300">
+          <h4 className="text-xs font-semibold uppercase tracking-wider text-teal-800 dark:text-teal-300">
             Day-wise Diet Chart
           </h4>
           <span className="rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-semibold text-teal-700 dark:bg-teal-950/40 dark:text-teal-300">

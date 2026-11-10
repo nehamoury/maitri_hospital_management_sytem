@@ -127,7 +127,7 @@ export default function AppointmentNew() {
             <span>/</span>
             <span className="text-foreground font-semibold">New Appointment</span>
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2.5">
+          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-800 dark:text-slate-100 flex items-center gap-2.5">
             <Calendar className="h-6 w-6 text-primary" />
             Book New Clinical Appointment
           </h1>
@@ -150,7 +150,7 @@ export default function AppointmentNew() {
 
       <form onSubmit={handleSubmit} className="space-y-6">
         <Card className="p-6">
-          <h2 className="text-base font-bold text-foreground mb-4 pb-2 border-b border-border flex items-center gap-2">
+          <h2 className="text-base font-semibold text-slate-700 dark:text-slate-200 mb-4 pb-2 border-b border-border flex items-center gap-2">
             <User className="h-5 w-5 text-primary" />
             Patient Information
           </h2>
@@ -181,7 +181,7 @@ export default function AppointmentNew() {
         </Card>
 
         <Card className="p-6">
-          <h2 className="text-base font-bold text-foreground mb-4 pb-2 border-b border-border flex items-center gap-2">
+          <h2 className="text-base font-semibold text-slate-700 dark:text-slate-200 mb-4 pb-2 border-b border-border flex items-center gap-2">
             <Stethoscope className="h-5 w-5 text-primary" />
             Doctor & Specialty Department
           </h2>

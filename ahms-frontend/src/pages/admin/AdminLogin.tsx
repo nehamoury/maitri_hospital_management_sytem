@@ -44,7 +44,7 @@ export default function AdminLogin() {
             <KeyRound className="h-5 w-5" />
           </div>
           <div>
-            <h1 className="text-xl font-bold text-foreground">AHMS Admin</h1>
+            <h1 className="text-xl font-semibold text-foreground">AHMS Admin</h1>
             <p className="text-xs text-muted-foreground">Ayurvedic Hospital Management System</p>
           </div>
         </div>

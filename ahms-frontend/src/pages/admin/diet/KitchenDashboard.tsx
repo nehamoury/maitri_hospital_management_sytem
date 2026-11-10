@@ -1,11 +1,13 @@
 import { useState, useEffect, useCallback } from 'react'
-import { dietApi } from '@/lib/api'
-import type { MealOrder, WardOption, KitchenAdmission } from './types'
+import { dietApi, openDocPrint, api } from '@/lib/api'
+import type { MealOrder, WardOption, KitchenAdmission, DietPlan, DietFoodGroup } from './types'
 import { MEAL_STATUS_CONFIG, MEAL_TYPE_CONFIG } from './types'
 import { Input, Button } from '@/components/ui'
 import { toast } from 'sonner'
 import { Can } from '@/lib/can'
 import FoodMaster from './FoodMaster'
+import { PrescribeDietModal } from './components/PrescribeDietModal'
+import { DietChart } from './components/DietChart'
 import {
   ChefHat,
   RefreshCw,
@@ -21,6 +23,9 @@ import {
   ClipboardList,
   Bed,
   UtensilsCrossed,
+  Search,
+  Eye,
+  Sparkles,
 } from 'lucide-react'
 
 interface ManualMealForm {
@@ -31,8 +36,14 @@ interface ManualMealForm {
 }
 
 export default function KitchenDashboard() {
-  const [view, setView] = useState<'sheet' | 'master'>('sheet')
+  const [view, setView] = useState<'sheet' | 'plans' | 'master'>('sheet')
   const [meals, setMeals] = useState<MealOrder[]>([])
+  const [plansSearch, setPlansSearch] = useState('')
+  const [activePlanModal, setActivePlanModal] = useState<{ admissionId: string; patientId: string; plan?: DietPlan } | null>(null)
+  const [chartModalPlan, setChartModalPlan] = useState<DietPlan | null>(null)
+  const [allAdmissionsList, setAllAdmissionsList] = useState<any[]>([])
+  const [foodGroups, setFoodGroups] = useState<DietFoodGroup[]>([])
+  const [selectedItemsForMeal, setSelectedItemsForMeal] = useState<Record<string, boolean>>({})
   const [loading, setLoading] = useState(false)
   const [generating, setGenerating] = useState(false)
 
@@ -95,6 +106,23 @@ export default function KitchenDashboard() {
 
   useEffect(() => { loadWards() }, [loadWards])
 
+  const loadAdmissionsAndPlans = useCallback(async () => {
+    try {
+      const [admRes, ipdRes] = await Promise.all([
+        dietApi.getKitchenAdmissions(),
+        api.get('/admissions?status=ADMITTED'),
+      ])
+      if (admRes.data.success) setAdmissions(admRes.data.data ?? [])
+      if (ipdRes.data.success) setAllAdmissionsList(ipdRes.data.data?.admissions ?? [])
+    } catch {
+      // ignore
+    }
+  }, [])
+
+  useEffect(() => {
+    loadAdmissionsAndPlans()
+  }, [loadAdmissionsAndPlans])
+
   // Fallback ward options derived from the loaded sheet (by name).
   const fallbackWards: WardOption[] = meals
     .filter((m, i, arr) => arr.findIndex(x => x.ward_name === m.ward_name) === i)
@@ -104,12 +132,94 @@ export default function KitchenDashboard() {
   const openAddMeal = async () => {
     setShowAddMeal(true)
     setAddMealForm(f => ({ ...f, scheduled_date: date }))
+    setSelectedItemsForMeal({})
     try {
-      const res = await dietApi.getKitchenAdmissions()
+      const [res, groupRes] = await Promise.all([
+        dietApi.getKitchenAdmissions(),
+        dietApi.listFoodGroups(true),
+      ])
       if (res.data.success) setAdmissions(res.data.data ?? [])
+      if (groupRes.data.success) setFoodGroups(groupRes.data.data ?? [])
     } catch {
       setAdmissions([])
       toast.error('Failed to load admissions for manual ordering')
+    }
+  }
+
+  const loadPrescribedMenuForSelectedMeal = async () => {
+    if (!addMealForm.admission_id) {
+      toast.error('Please select a patient first')
+      return
+    }
+    const adm = admissions.find(a => a.admission_id === addMealForm.admission_id)
+    if (!adm || !adm.diet_plan_id) {
+      toast.info('No active diet plan found for this patient')
+      return
+    }
+    try {
+      const res = await dietApi.getDietPlanMenu(adm.diet_plan_id)
+      if (res.data.success && res.data.data?.days?.length > 0) {
+        const todayMenu = res.data.data.days[0]
+        const mealMenu = todayMenu.meals?.find((m: any) => m.meal_type === addMealForm.meal_type)
+        if (mealMenu && mealMenu.groups?.length > 0) {
+          const itemNames: string[] = []
+          const nextSelected: Record<string, boolean> = {}
+          mealMenu.groups.forEach((g: any) => {
+            (g.items || []).forEach((it: any) => {
+              if (it.text) {
+                itemNames.push(it.text)
+                nextSelected[it.text] = true
+              }
+            })
+          })
+          setSelectedItemsForMeal(nextSelected)
+          setAddMealForm(f => ({
+            ...f,
+            special_instructions: `Prescribed: ${itemNames.join(', ')}`
+          }))
+          toast.success(`Loaded ${itemNames.length} items from prescribed diet plan`)
+          return
+        }
+      }
+      toast.info(`No specific menu recorded for ${addMealForm.meal_type}`)
+    } catch {
+      toast.error('Could not load prescribed menu')
+    }
+  }
+
+  const openConfigureMeals = async (admId: string, patId: string) => {
+    try {
+      const res = await dietApi.getActiveDietPlan(admId)
+      if (res.data.success && res.data.data) {
+        setActivePlanModal({
+          admissionId: admId,
+          patientId: patId,
+          plan: res.data.data,
+        })
+      } else {
+        setActivePlanModal({
+          admissionId: admId,
+          patientId: patId,
+        })
+      }
+    } catch {
+      setActivePlanModal({
+        admissionId: admId,
+        patientId: patId,
+      })
+    }
+  }
+
+  const openViewChart = async (admId: string) => {
+    try {
+      const res = await dietApi.getActiveDietPlan(admId)
+      if (res.data.success && res.data.data) {
+        setChartModalPlan(res.data.data)
+      } else {
+        toast.error('Could not load active diet plan for this patient')
+      }
+    } catch {
+      toast.error('Could not load diet chart')
     }
   }
 
@@ -204,7 +314,7 @@ export default function KitchenDashboard() {
             <ChefHat size={24} />
           </div>
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">Kitchen & Diet Dashboard</h1>
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground">Kitchen & Diet Dashboard</h1>
             <p className="text-sm text-muted-foreground">Manage active IPD meals, schedules, and serving logs.</p>
           </div>
         </div>
@@ -227,29 +337,206 @@ export default function KitchenDashboard() {
         </div>
       </div>
 
-      {/* Module tabs: kitchen operations vs food master */}
+      {/* Module tabs: kitchen operations vs diet plans vs food master */}
       <div className="flex flex-wrap gap-2 border-b border-border pb-1">
         <button
           type="button"
           onClick={() => setView('sheet')}
           className={`inline-flex items-center gap-1.5 rounded-t-lg px-4 py-2 text-xs font-bold transition-colors ${
-            view === 'sheet' ? 'bg-teal-50 text-teal-800 dark:bg-teal-950/40 dark:text-teal-200' : 'text-muted-foreground hover:text-foreground'
+            view === 'sheet' ? 'bg-teal-50 text-teal-800 dark:bg-teal-950/40 dark:text-teal-200 border-b-2 border-teal-600' : 'text-muted-foreground hover:text-foreground'
           }`}
         >
           <ClipboardList size={14} /> Kitchen Sheet
         </button>
         <button
           type="button"
+          onClick={() => { setView('plans'); loadAdmissionsAndPlans() }}
+          className={`inline-flex items-center gap-1.5 rounded-t-lg px-4 py-2 text-xs font-bold transition-colors ${
+            view === 'plans' ? 'bg-teal-50 text-teal-800 dark:bg-teal-950/40 dark:text-teal-200 border-b-2 border-teal-600' : 'text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          <UtensilsCrossed size={14} /> Diet Plans & Regimens
+        </button>
+        <button
+          type="button"
           onClick={() => setView('master')}
           className={`inline-flex items-center gap-1.5 rounded-t-lg px-4 py-2 text-xs font-bold transition-colors ${
-            view === 'master' ? 'bg-teal-50 text-teal-800 dark:bg-teal-950/40 dark:text-teal-200' : 'text-muted-foreground hover:text-foreground'
+            view === 'master' ? 'bg-teal-50 text-teal-800 dark:bg-teal-950/40 dark:text-teal-200 border-b-2 border-teal-600' : 'text-muted-foreground hover:text-foreground'
           }`}
         >
           <Salad size={14} /> Food Master
         </button>
       </div>
 
-      {view === 'master' ? <FoodMaster /> : (
+      {view === 'master' ? <FoodMaster /> : view === 'plans' ? (
+        <div className="space-y-5">
+          {/* Diet Plans Header */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4">
+            <div>
+              <h2 className="flex items-center gap-2 text-lg font-semibold text-foreground">
+                <UtensilsCrossed size={18} className="text-teal-600" /> Patient Diet Plans & Group-Wise Menus
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                Prescribe Ayurvedic diet regimens, configure day-wise meals (Breakfast, Lunch, Dinner with Group A/B/C/D), and monitor active patient nutrition.
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <Button variant="secondary" onClick={loadAdmissionsAndPlans} title="Refresh">
+                <RefreshCw size={14} />
+              </Button>
+              {allAdmissionsList.length > 0 && (
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    const first = allAdmissionsList[0]
+                    setActivePlanModal({
+                      admissionId: first.id,
+                      patientId: first.patient_id,
+                    })
+                  }}
+                >
+                  <Plus size={14} className="mr-1.5" /> Prescribe Diet Plan
+                </Button>
+              )}
+            </div>
+          </div>
+
+          {/* Quick Metrics */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="p-4 rounded-xl border border-border bg-card">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-muted-foreground">Total Admitted Patients</span>
+                <Bed size={16} className="text-blue-600" />
+              </div>
+              <p className="text-2xl font-bold text-foreground mt-2">{Math.max(allAdmissionsList.length, admissions.length)}</p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">Currently occupying IPD beds</p>
+            </div>
+            <div className="p-4 rounded-xl border border-teal-200 bg-teal-50/40 dark:border-teal-900 dark:bg-teal-950/20">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-teal-800 dark:text-teal-300">Active Diet Regimens</span>
+                <UtensilsCrossed size={16} className="text-teal-600" />
+              </div>
+              <p className="text-2xl font-bold text-teal-800 dark:text-teal-200 mt-2">{admissions.length}</p>
+              <p className="text-[11px] text-teal-700 dark:text-teal-400 mt-0.5">With configured diet plan & schedule</p>
+            </div>
+            <div className="p-4 rounded-xl border border-amber-200 bg-amber-50/40 dark:border-amber-900 dark:bg-amber-950/20">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-amber-800 dark:text-amber-300">Food Master Groups</span>
+                <Salad size={16} className="text-amber-600" />
+              </div>
+              <p className="text-2xl font-bold text-amber-800 dark:text-amber-200 mt-2">4 Active</p>
+              <p className="text-[11px] text-amber-700 dark:text-amber-400 mt-0.5">Group A (Main), B (Drinks), C (Snacks), D (Supplements)</p>
+            </div>
+          </div>
+
+          {/* Search bar */}
+          <div className="flex items-center gap-3 bg-card border border-border rounded-xl p-2.5">
+            <Search size={15} className="text-muted-foreground ml-1" />
+            <input
+              type="text"
+              value={plansSearch}
+              onChange={e => setPlansSearch(e.target.value)}
+              placeholder="Search by patient name, UHID, ward, bed no, or diet type..."
+              className="bg-transparent text-xs text-foreground placeholder:text-muted-foreground outline-none flex-1"
+            />
+            {plansSearch && (
+              <button onClick={() => setPlansSearch('')} className="text-xs text-muted-foreground hover:text-foreground">
+                <X size={14} />
+              </button>
+            )}
+          </div>
+
+          {/* Patients with Diet Plans Table */}
+          <div className="rounded-2xl border border-border bg-card overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b border-border bg-muted/30">
+                    <th className="px-4 py-3 font-semibold text-muted-foreground">Bed & Ward</th>
+                    <th className="px-4 py-3 font-semibold text-muted-foreground">Patient</th>
+                    <th className="px-4 py-3 font-semibold text-muted-foreground">Active Diet Regimen</th>
+                    <th className="px-4 py-3 font-semibold text-muted-foreground">Pathya & Instructions</th>
+                    <th className="px-4 py-3 font-semibold text-muted-foreground text-right">Group Meals & Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {admissions.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="py-12 text-center text-muted-foreground">
+                        <UtensilsCrossed size={32} className="mx-auto mb-2 text-muted-foreground/40" />
+                        <p className="font-medium">No active diet plans found</p>
+                        <p className="text-xs">Prescribe an Ayurvedic diet regimen for an admitted patient above.</p>
+                      </td>
+                    </tr>
+                  ) : (
+                    admissions
+                      .filter(adm => {
+                        if (!plansSearch.trim()) return true
+                        const q = plansSearch.toLowerCase()
+                        return (
+                          adm.patient_name?.toLowerCase().includes(q) ||
+                          adm.patient_uhid?.toLowerCase().includes(q) ||
+                          adm.bed_no?.toLowerCase().includes(q) ||
+                          adm.ward_name?.toLowerCase().includes(q) ||
+                          adm.diet_type?.toLowerCase().includes(q)
+                        )
+                      })
+                      .map(adm => (
+                        <tr key={adm.admission_id} className="hover:bg-muted/10 transition-colors">
+                          <td className="px-4 py-3 font-mono">
+                            <span className="font-bold text-teal-700 dark:text-teal-400">{adm.bed_no}</span>
+                            <span className="block text-[10px] text-muted-foreground">{adm.ward_name}</span>
+                          </td>
+                          <td className="px-4 py-3">
+                            <p className="font-semibold text-foreground">{adm.patient_name}</p>
+                            <p className="text-[10px] text-muted-foreground">{adm.patient_uhid} · {adm.admission_no}</p>
+                          </td>
+                          <td className="px-4 py-3">
+                            <span className="inline-block px-2.5 py-0.5 rounded-full bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 font-semibold text-[11px] border border-teal-200 dark:border-teal-900">
+                              {adm.diet_type}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 max-w-[280px]">
+                            {adm.pathya && (
+                              <p className="text-[11px] text-slate-700 dark:text-slate-300 truncate">
+                                <span className="font-semibold text-emerald-700">Pathya:</span> {adm.pathya}
+                              </p>
+                            )}
+                            {adm.special_instructions && (
+                              <p className="text-[10px] text-muted-foreground italic truncate">
+                                Note: {adm.special_instructions}
+                              </p>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            <div className="flex items-center justify-end gap-1.5">
+                              <Button
+                                variant="secondary"
+                                className="h-7 px-2.5 text-xs text-teal-700 border-teal-200 hover:bg-teal-50"
+                                onClick={() => openViewChart(adm.admission_id)}
+                                title="View Day-Wise Diet Chart"
+                              >
+                                <Eye size={12} className="mr-1" /> View Chart
+                              </Button>
+                              <Button
+                                variant="primary"
+                                className="h-7 px-2.5 text-xs"
+                                onClick={() => openConfigureMeals(adm.admission_id, adm.patient_id)}
+                                title="Configure Group-Wise Meals (Breakfast, Lunch, Dinner)"
+                              >
+                                <Sparkles size={12} className="mr-1" /> Configure Group Meals
+                              </Button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      ) : (
       <>
       {/* Filters Bar */}
       <div className="bg-card rounded-2xl border border-border p-4 flex flex-wrap gap-4 items-end">
@@ -525,15 +812,80 @@ export default function KitchenDashboard() {
                 </div>
               </div>
 
+              {/* Group-Wise Food Item Selector */}
+              <div className="space-y-2 border-t border-border/70 pt-3">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                    <Salad size={14} className="text-teal-600" />
+                    Select Food Items to Prepare (Group-Wise)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={loadPrescribedMenuForSelectedMeal}
+                    className="text-[10px] font-semibold text-teal-700 hover:text-teal-900 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded transition-colors"
+                  >
+                    ⚡ Load Prescribed Menu
+                  </button>
+                </div>
+                
+                <div className="max-h-40 overflow-y-auto space-y-2 rounded-xl border border-border bg-muted/20 p-2.5">
+                  {foodGroups.length === 0 ? (
+                    <p className="text-[11px] text-muted-foreground text-center py-2">Loading food groups...</p>
+                  ) : (
+                    foodGroups.map(group => (
+                      <div key={group.id} className="space-y-1">
+                        <div className="flex items-center gap-1 text-[11px] font-semibold text-foreground/80">
+                          <span className="rounded bg-teal-600/10 px-1 py-0.2 text-[9px] font-bold text-teal-700">
+                            Group {group.code}
+                          </span>
+                          <span>{group.name}</span>
+                        </div>
+                        <div className="flex flex-wrap gap-1">
+                          {(group.items || []).filter(i => i.is_active).map(item => {
+                            const isSelected = !!selectedItemsForMeal[item.name]
+                            return (
+                              <button
+                                key={item.id}
+                                type="button"
+                                onClick={() => {
+                                  setSelectedItemsForMeal(prev => {
+                                    const next = { ...prev, [item.name]: !prev[item.name] }
+                                    const chosen = Object.keys(next).filter(k => next[k])
+                                    setAddMealForm(f => ({
+                                      ...f,
+                                      special_instructions: chosen.length > 0
+                                        ? `Menu: ${chosen.join(', ')}`
+                                        : ''
+                                    }))
+                                    return next
+                                  })
+                                }}
+                                className={`text-[11px] px-2 py-0.5 rounded-full border transition-colors ${
+                                  isSelected
+                                    ? 'border-teal-600 bg-teal-600 text-white font-medium shadow-xs'
+                                    : 'border-border bg-background text-foreground hover:bg-teal-50 hover:border-teal-300'
+                                }`}
+                              >
+                                {isSelected ? '✓ ' : '+ '}{item.name}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+
               <div>
                 <label className="block text-xs font-medium text-foreground/85 mb-1.5">
-                  Special Instructions <span className="text-xs text-muted-foreground font-normal">(optional)</span>
+                  Special Instructions / Menu Summary <span className="text-xs text-muted-foreground font-normal">(optional)</span>
                 </label>
                 <textarea
-                  className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm min-h-[75px] focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 transition-colors"
+                  className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm min-h-[65px] focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 transition-colors"
                   value={addMealForm.special_instructions}
                   onChange={e => setAddMealForm(f => ({ ...f, special_instructions: e.target.value }))}
-                  placeholder="e.g., No onion/garlic, serve warm, less salt"
+                  placeholder="e.g., Menu items or special preparation notes"
                 />
               </div>
 
@@ -610,6 +962,66 @@ export default function KitchenDashboard() {
                   {cancelling ? 'Cancelling...' : 'Confirm Cancel'}
                 </Button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Prescribe / Edit Diet Regimen & Group Menu Modal */}
+      {activePlanModal && (
+        <PrescribeDietModal
+          admissionId={activePlanModal.admissionId}
+          patientId={activePlanModal.patientId}
+          plan={activePlanModal.plan}
+          onClose={() => setActivePlanModal(null)}
+          onDone={() => {
+            setActivePlanModal(null)
+            loadAdmissionsAndPlans()
+            load()
+          }}
+        />
+      )}
+
+      {/* Diet Chart Modal */}
+      {chartModalPlan && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-in fade-in duration-200">
+          <div className="bg-card rounded-2xl border border-border w-full max-w-4xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-gradient-to-r from-teal-50/40 via-muted/10 to-transparent">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 border border-teal-100 dark:border-teal-900/40">
+                  <UtensilsCrossed size={18} />
+                </div>
+                <div>
+                  <h3 className="text-base font-semibold text-foreground tracking-tight">
+                    Day-Wise Diet Chart — {chartModalPlan.diet_type}
+                  </h3>
+                  <p className="text-xs text-muted-foreground">
+                    Scheduled Group-Wise Meals (Breakfast, Lunch, Dinner, Snacks)
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setChartModalPlan(null)}
+                className="h-8 w-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div className="p-6 overflow-y-auto flex-1">
+              <DietChart
+                plan={chartModalPlan}
+                onPrint={() => {
+                  openDocPrint(`/admissions/${chartModalPlan.admission_id}/diet-chart`).catch(() => {
+                    toast.error('Print service unavailable')
+                  })
+                }}
+              />
+            </div>
+            <div className="px-6 py-3 border-t border-border flex justify-end">
+              <Button variant="ghost" onClick={() => setChartModalPlan(null)}>
+                Close
+              </Button>
             </div>
           </div>
         </div>

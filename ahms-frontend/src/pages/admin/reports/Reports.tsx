@@ -22,9 +22,11 @@ import {
   Activity,
   CheckCircle2,
   Layers,
+  RefreshCw,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { PageHeader, Card } from '@/components/ui'
+import { cn } from '@/lib/utils'
 
 const TABS = [
   { id: 'summary', label: 'Summary Overview', desc: 'Overall hospital clinical volumes, financial totals, and bed utilization.' },
@@ -157,9 +159,20 @@ export default function Reports() {
         title={currentTabInfo.label}
         subtitle={currentTabInfo.desc}
         action={
-          reportData && (
-            <ExportButtons reportType={activeTab} filters={sanitizedFilters} />
-          )
+          <div className="flex items-center gap-2">
+            <button
+              onClick={fetchReport}
+              disabled={loading}
+              className="flex h-9 items-center gap-1.5 px-3 rounded-xl border border-border bg-card hover:bg-muted text-xs font-semibold text-foreground transition-all cursor-pointer shadow-xs disabled:opacity-50"
+              title="Refresh Report Data"
+            >
+              <RefreshCw className={cn('h-3.5 w-3.5', loading && 'animate-spin text-primary')} />
+              <span>Refresh</span>
+            </button>
+            {reportData && (
+              <ExportButtons reportType={activeTab} filters={sanitizedFilters} />
+            )}
+          </div>
         }
       />
 

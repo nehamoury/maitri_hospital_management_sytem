@@ -94,7 +94,7 @@ export default function Profile() {
     <div className="mx-auto max-w-4xl">
       <div className="mb-8 flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900" style={{ fontFamily: "'Poppins', sans-serif" }}>Account Settings</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900" style={{ fontFamily: "'Poppins', sans-serif" }}>Account Settings</h1>
           <p className="text-sm text-slate-500 mt-1">Manage your personal information and security preferences.</p>
         </div>
         <div className="flex items-center gap-2 rounded-full bg-emerald-50 px-4 py-2 border border-emerald-100 shadow-sm">

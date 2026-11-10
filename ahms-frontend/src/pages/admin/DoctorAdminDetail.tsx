@@ -84,7 +84,7 @@ export default function DoctorAdminDetail() {
             <span>/</span>
             <span className="text-foreground font-semibold">{doctor.full_name}</span>
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2.5">
+          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-800 dark:text-slate-100 flex items-center gap-2.5">
             <Stethoscope className="h-6 w-6 text-primary" />
             Practitioner Profile & Clinical Overview
           </h1>
@@ -128,7 +128,7 @@ export default function DoctorAdminDetail() {
             {/* Header Details */}
             <div className="space-y-2 flex-1 min-w-0">
               <div className="flex flex-wrap items-center gap-3">
-                <h2 className="text-2xl font-bold text-foreground tracking-tight">{doctor.full_name}</h2>
+                <h2 className="text-xl sm:text-2xl font-semibold text-slate-800 dark:text-slate-100 tracking-tight">{doctor.full_name}</h2>
                 <Badge color={doctor.is_active ? 'green' : 'red'}>
                   {doctor.is_active ? 'ACTIVE' : 'INACTIVE'}
                 </Badge>
@@ -201,7 +201,7 @@ export default function DoctorAdminDetail() {
       {/* Clinical Credentials & Bio */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <Card className="p-6 space-y-4">
-          <h3 className="text-base font-bold text-foreground pb-2 border-b border-border flex items-center gap-2">
+          <h3 className="text-base font-semibold text-slate-700 dark:text-slate-200 pb-2 border-b border-border flex items-center gap-2">
             <GraduationCap className="h-5 w-5 text-primary" />
             Academic & Medical Credentials
           </h3>
@@ -240,7 +240,7 @@ export default function DoctorAdminDetail() {
         </Card>
 
         <Card className="p-6 space-y-4">
-          <h3 className="text-base font-bold text-foreground pb-2 border-b border-border flex items-center gap-2">
+          <h3 className="text-base font-semibold text-slate-700 dark:text-slate-200 pb-2 border-b border-border flex items-center gap-2">
             <Award className="h-5 w-5 text-primary" />
             Council & Institution Affiliation
           </h3>

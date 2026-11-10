@@ -6,6 +6,7 @@ import { PageHero, Section } from '../../design-system/Layout'
 import { Reveal } from '../../components/site/Reveal'
 import { SEO } from '../../components/SEO'
 import { fetchDoctors, fetchDepartments } from '../../lib/public-site'
+import { useOnlineBookingEnabled } from '../../lib/pageVisibility'
 import herbsImg from '../../assets/herbs.jpg'
 
 function getShortDeptName(name: string): string {
@@ -44,6 +45,7 @@ export default function Doctors() {
   const [doctors, setDoctors] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [sortBy, setSortBy] = useState('experience')
+  const onlineBookingEnabled = useOnlineBookingEnabled()
   const [savedDoctors, setSavedDoctors] = useState<Record<string, boolean>>({})
 
   useEffect(() => {
@@ -359,14 +361,25 @@ export default function Doctors() {
                       >
                         View Profile
                       </LinkButton>
-                      <LinkButton
-                        to={`/appointment?dept=${encodeURIComponent(d.department)}&doc=${d.id || d.slug}`}
-                        variant="primary"
-                        size="sm"
-                        className="w-full justify-center text-xs font-semibold rounded-xl py-2.5 bg-teal-800 hover:bg-teal-700 text-white shadow-sm"
-                      >
-                        <Calendar className="h-3.5 w-3.5 inline mr-1 shrink-0" /> Book
-                      </LinkButton>
+                      {onlineBookingEnabled ? (
+                        <LinkButton
+                          to={`/appointment?dept=${encodeURIComponent(d.department)}&doc=${d.id || d.slug}`}
+                          variant="primary"
+                          size="sm"
+                          className="w-full justify-center text-xs font-semibold rounded-xl py-2.5 bg-teal-800 hover:bg-teal-700 text-white shadow-sm"
+                        >
+                          <Calendar className="h-3.5 w-3.5 inline mr-1 shrink-0" /> Book
+                        </LinkButton>
+                      ) : (
+                        <LinkButton
+                          to="/contact"
+                          variant="secondary"
+                          size="sm"
+                          className="w-full justify-center text-xs font-semibold rounded-xl border border-border bg-card hover:bg-muted py-2.5"
+                        >
+                          <PhoneCall className="h-3.5 w-3.5 inline mr-1 shrink-0" /> Contact
+                        </LinkButton>
+                      )}
                     </div>
                   </article>
                 </Reveal>

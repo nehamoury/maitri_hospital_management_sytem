@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../../../lib/api'
 import {
   Home, ArrowLeft, Search, UserCheck, Save, BedDouble
@@ -36,6 +36,9 @@ interface AdmissionOption {
 
 export default function DeathRecordNew() {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const qPatientId = searchParams.get('patient_id') || ''
+  const qAdmissionId = searchParams.get('admission_id') || ''
 
   // Mode
   const [patientMode, setPatientMode] = useState<'SELECT' | 'MANUAL'>('SELECT')
@@ -134,6 +137,45 @@ export default function DeathRecordNew() {
     }, 300)
     return () => clearTimeout(timer)
   }, [patientSearch])
+
+  // Auto-prefill from URL query parameters (e.g., from IPD admission or patient profile)
+  useEffect(() => {
+    async function loadPrefill() {
+      if (qAdmissionId) {
+        try {
+          const admRes = await api.get(`/admissions/${qAdmissionId}`)
+          const adm = admRes.data?.data || admRes.data
+          if (adm && adm.id) {
+            setActiveAdmission(adm)
+            setAdmissionId(adm.id)
+            setPlaceOfDeath('IPD_WARD')
+            setAutoDischargeIPD(true)
+            if (adm.patient_id) setPatientId(adm.patient_id)
+            if (adm.patient_name) setPatientName(adm.patient_name)
+            if (adm.uhid) setPatientUHID(adm.uhid)
+            if (adm.gender) setGender(adm.gender.toUpperCase())
+            if (adm.age) setAge(Number(adm.age) || '')
+            if (adm.diagnosis) setCausePrimary(adm.diagnosis)
+            if (adm.doctor_name) setDoctorName(adm.doctor_name)
+            toast.info(`Pre-filled active IPD Admission: ${adm.admission_no || adm.id.slice(0, 8)}`)
+          }
+        } catch (e) {
+          console.error('Failed to pre-fill admission', e)
+        }
+      } else if (qPatientId) {
+        try {
+          const patRes = await api.get(`/patients/${qPatientId}`)
+          const pat = patRes.data?.data || patRes.data
+          if (pat && pat.id) {
+            handleSelectPatient(pat)
+          }
+        } catch (e) {
+          console.error('Failed to pre-fill patient', e)
+        }
+      }
+    }
+    loadPrefill()
+  }, [qPatientId, qAdmissionId])
 
   // When patient is selected, check if they have an active IPD admission
   const handleSelectPatient = async (p: PatientOption) => {
@@ -259,7 +301,7 @@ export default function DeathRecordNew() {
           <span className="text-foreground font-semibold">Record Death</span>
         </div>
         <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
+          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-800 dark:text-slate-100 flex items-center gap-2">
             <span>Record Mortality / Death</span>
           </h1>
           <Link
@@ -280,7 +322,7 @@ export default function DeathRecordNew() {
               <div className="w-8 h-8 rounded-lg bg-slate-200 text-slate-800 dark:bg-slate-800 dark:text-slate-200 flex items-center justify-center font-bold text-sm">
                 1
               </div>
-              <h2 className="text-base font-bold text-foreground">Deceased Patient Particulars</h2>
+              <h2 className="text-base font-semibold text-slate-700 dark:text-slate-200">Deceased Patient Particulars</h2>
             </div>
             <div className="flex items-center gap-1 bg-muted/40 p-1 rounded-xl text-xs">
               <button
@@ -475,7 +517,7 @@ export default function DeathRecordNew() {
             <div className="w-8 h-8 rounded-lg bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 flex items-center justify-center font-bold text-sm">
               2
             </div>
-            <h2 className="text-base font-bold text-foreground">Clinical Details & Cause of Death</h2>
+            <h2 className="text-base font-semibold text-slate-700 dark:text-slate-200">Clinical Details & Cause of Death</h2>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
@@ -588,7 +630,7 @@ export default function DeathRecordNew() {
             <div className="w-8 h-8 rounded-lg bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 flex items-center justify-center font-bold text-sm">
               3
             </div>
-            <h2 className="text-base font-bold text-foreground">Informant & Next of Kin (Relative) Details</h2>
+            <h2 className="text-base font-semibold text-slate-700 dark:text-slate-200">Informant & Next of Kin (Relative) Details</h2>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">

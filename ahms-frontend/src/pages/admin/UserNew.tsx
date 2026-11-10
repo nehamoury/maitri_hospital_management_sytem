@@ -83,7 +83,7 @@ export default function UserNew() {
             <span>/</span>
             <span className="text-foreground font-semibold">Add Staff</span>
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2.5">
+          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-800 dark:text-slate-100 flex items-center gap-2.5">
             <UserPlus className="h-6 w-6 text-primary" />
             Add Hospital Staff Member
           </h1>
@@ -107,7 +107,7 @@ export default function UserNew() {
       <form onSubmit={handleSubmit} className="space-y-6">
         {/* Section 1: Personal & Role Details */}
         <Card className="p-6">
-          <h2 className="text-base font-bold text-foreground mb-4 pb-2 border-b border-border flex items-center gap-2">
+          <h2 className="text-base font-semibold text-slate-700 dark:text-slate-200 mb-4 pb-2 border-b border-border flex items-center gap-2">
             <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/10 text-primary text-xs font-bold">1</span>
             Personal & Access Level
           </h2>
@@ -170,7 +170,7 @@ export default function UserNew() {
 
         {/* Section 2: Hospital Designation & Qualifications */}
         <Card className="p-6">
-          <h2 className="text-base font-bold text-foreground mb-4 pb-2 border-b border-border flex items-center gap-2">
+          <h2 className="text-base font-semibold text-slate-700 dark:text-slate-200 mb-4 pb-2 border-b border-border flex items-center gap-2">
             <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/10 text-primary text-xs font-bold">2</span>
             Hospital Designation & Qualifications
           </h2>

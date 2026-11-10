@@ -21,8 +21,8 @@ const bgStyles: Record<string, string> = {
 
 export function Section({ children, className = '', id, bg = 'transparent' }: SectionProps) {
   return (
-    <section id={id} className={cn('py-12 md:py-16 lg:py-20', bgStyles[bg], className)}>
-      <div className="mx-auto max-w-[96%] px-4 sm:px-6 lg:px-12">
+    <section id={id} className={cn('rd-section py-12 md:py-16 lg:py-20', bgStyles[bg], className)}>
+      <div className="rd-container mx-auto max-w-[96%] px-4 sm:px-6 lg:px-12">
         {children}
       </div>
     </section>
@@ -66,7 +66,7 @@ export function SectionTitle({ tag, title, subtitle, center = true, light = fals
         </div>
       )}
       <h2
-        className={`text-3xl md:text-4xl lg:text-5xl font-bold mb-4 ${light ? 'text-white' : 'text-slate-900 dark:text-white'}`}
+        className={`rd-h2 text-3xl md:text-4xl lg:text-5xl font-bold mb-4 ${light ? 'text-white' : 'text-slate-900 dark:text-white'}`}
         style={{
           fontFamily: "'Poppins', sans-serif",
           lineHeight: '1.15',
@@ -140,7 +140,7 @@ export function PageHero({ title, subtitle, tag, bgImage }: PageHeroProps) {
           variants={staggerContainer}
           initial="hidden"
           animate="visible"
-          className="text-4xl md:text-5xl lg:text-7xl font-bold mb-6 flex flex-wrap justify-center gap-x-4 gap-y-2 drop-shadow-lg"
+          className="rd-h1 text-4xl md:text-5xl lg:text-7xl font-bold mb-6 flex flex-wrap justify-center gap-x-4 gap-y-2 drop-shadow-lg"
           style={{ fontFamily: "'Poppins', sans-serif" }}
         >
           {title.split(' ').map((word, i) => (

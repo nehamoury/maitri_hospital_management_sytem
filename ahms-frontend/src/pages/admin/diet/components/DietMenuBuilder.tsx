@@ -174,6 +174,72 @@ export function DietMenuBuilder({ plan, canEdit }: Props) {
     setCustomText(prev => ({ ...prev, [key]: '' }))
   }
 
+  const addAllInGroup = (dayNo: number, mealType: string, groupId: string, catalog: any[]) => {
+    if (!canEdit) return
+    setDays(prev => {
+      const next: DayCell = { ...prev }
+      const day: MealCell = { ...(next[dayNo] ?? {}) }
+      const groupsForMeal: GroupCell = { ...(day[mealType] ?? {}) }
+      const current = [...(groupsForMeal[groupId] ?? [])]
+      const existingKeys = new Set(current.map(e => e.key))
+      catalog.forEach(item => {
+        if (item.is_active && !existingKeys.has(item.id)) {
+          current.push({ key: item.id, foodItemId: item.id, text: item.name })
+        }
+      })
+      groupsForMeal[groupId] = current
+      day[mealType] = groupsForMeal
+      next[dayNo] = day
+      return next
+    })
+    toast.success('Added all active items in group')
+  }
+
+  const clearGroup = (dayNo: number, mealType: string, groupId: string) => {
+    if (!canEdit) return
+    setDays(prev => {
+      const next: DayCell = { ...prev }
+      const day: MealCell = { ...(next[dayNo] ?? {}) }
+      const groupsForMeal: GroupCell = { ...(day[mealType] ?? {}) }
+      delete groupsForMeal[groupId]
+      if (Object.keys(groupsForMeal).length === 0) delete day[mealType]
+      else day[mealType] = groupsForMeal
+      if (Object.keys(day).length === 0) delete next[dayNo]
+      else next[dayNo] = day
+      return next
+    })
+  }
+
+  const applyMealPreset = (dayNo: number, mealType: string, presetNames: string[]) => {
+    if (!canEdit) return
+    setDays(prev => {
+      const next: DayCell = { ...prev }
+      const day: MealCell = { ...(next[dayNo] ?? {}) }
+      const groupsForMeal: GroupCell = { ...(day[mealType] ?? {}) }
+
+      groups.forEach(g => {
+        const matching = (g.items || []).filter(item =>
+          presetNames.some(p => item.name.toLowerCase().includes(p.toLowerCase()))
+        )
+        if (matching.length > 0) {
+          const current = [...(groupsForMeal[g.id] ?? [])]
+          const existingKeys = new Set(current.map(e => e.key))
+          matching.forEach(item => {
+            if (!existingKeys.has(item.id)) {
+              current.push({ key: item.id, foodItemId: item.id, text: item.name })
+            }
+          })
+          groupsForMeal[g.id] = current
+        }
+      })
+
+      day[mealType] = groupsForMeal
+      next[dayNo] = day
+      return next
+    })
+    toast.success(`Applied ${presetNames.join(', ')}`)
+  }
+
   const copyPreviousDay = (dayNo: number) => {
     if (dayNo <= 1) return
     setDays(prev => {
@@ -297,7 +363,7 @@ export function DietMenuBuilder({ plan, canEdit }: Props) {
           <div className="min-h-0 max-h-[52vh] overflow-y-auto rounded-xl border border-border p-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
               <div>
-                <h4 className="text-sm font-bold text-foreground">Day {selectedDay} menu</h4>
+                <h4 className="text-sm font-semibold text-foreground">Day {selectedDay} menu</h4>
                 <p className="text-xs text-muted-foreground">{dateLabel(dayDate(selectedDay))} · select items for each meal</p>
               </div>
               {canEdit && (
@@ -323,14 +389,100 @@ export function DietMenuBuilder({ plan, canEdit }: Props) {
                 const count = Object.values(entriesForMeal).reduce((sum, items) => sum + items.length, 0)
                 return (
                   <div key={meal.type} className="rounded-xl border border-border bg-card p-3">
-                    <div className="mb-2 flex items-center justify-between">
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-1">
                       <div className="flex items-center gap-2">
                         <Icon size={14} className={meal.tint} />
                         <span className="text-xs font-bold uppercase tracking-wide text-foreground">{meal.label}</span>
                       </div>
-                      <span className={`text-[10px] font-semibold ${count > 0 ? 'text-emerald-600' : 'text-muted-foreground'}`}>
-                        {count > 0 ? `${count} item${count === 1 ? '' : 's'}` : 'Not configured'}
-                      </span>
+                      <div className="flex items-center gap-2">
+                        {canEdit && (
+                          <div className="flex items-center gap-1">
+                            {meal.type === 'BREAKFAST' && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => applyMealPreset(selectedDay, 'BREAKFAST', ['Poha', 'Chai'])}
+                                  className="text-[10px] font-medium text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded px-1.5 py-0.5"
+                                  title="Quick Add Poha + Chai"
+                                >
+                                  ⚡ Poha+Tea
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => applyMealPreset(selectedDay, 'BREAKFAST', ['Upma', 'Dudh'])}
+                                  className="text-[10px] font-medium text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded px-1.5 py-0.5"
+                                  title="Quick Add Upma + Milk"
+                                >
+                                  ⚡ Upma+Milk
+                                </button>
+                              </>
+                            )}
+                            {meal.type === 'LUNCH' && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => applyMealPreset(selectedDay, 'LUNCH', ['Dal', 'Chawal', 'Roti', 'Sabji'])}
+                                  className="text-[10px] font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded px-1.5 py-0.5"
+                                  title="Quick Add Full Ayurvedic Thali"
+                                >
+                                  ⚡ Full Thali (Dal, Rice, Roti, Sabji)
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => applyMealPreset(selectedDay, 'LUNCH', ['Khichdi', 'Curd'])}
+                                  className="text-[10px] font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded px-1.5 py-0.5"
+                                  title="Quick Add Khichdi + Curd"
+                                >
+                                  ⚡ Khichdi+Curd
+                                </button>
+                              </>
+                            )}
+                            {meal.type === 'DINNER' && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => applyMealPreset(selectedDay, 'DINNER', ['Roti', 'Sabji', 'Dal'])}
+                                  className="text-[10px] font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded px-1.5 py-0.5"
+                                  title="Quick Add Light Dinner"
+                                >
+                                  ⚡ Light Dinner (Roti, Sabji, Dal)
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => applyMealPreset(selectedDay, 'DINNER', ['Khichdi'])}
+                                  className="text-[10px] font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded px-1.5 py-0.5"
+                                  title="Quick Add Khichdi"
+                                >
+                                  ⚡ Khichdi
+                                </button>
+                              </>
+                            )}
+                            {meal.type === 'SNACKS' && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => applyMealPreset(selectedDay, 'SNACKS', ['Fruits', 'Chai'])}
+                                  className="text-[10px] font-medium text-orange-700 bg-orange-50 hover:bg-orange-100 border border-orange-200 rounded px-1.5 py-0.5"
+                                  title="Quick Add Fruits + Tea"
+                                >
+                                  ⚡ Fruits+Tea
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => applyMealPreset(selectedDay, 'SNACKS', ['Salad', 'Juice'])}
+                                  className="text-[10px] font-medium text-orange-700 bg-orange-50 hover:bg-orange-100 border border-orange-200 rounded px-1.5 py-0.5"
+                                  title="Quick Add Salad + Juice"
+                                >
+                                  ⚡ Salad+Juice
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        )}
+                        <span className={`text-[10px] font-semibold ${count > 0 ? 'text-emerald-600' : 'text-muted-foreground'}`}>
+                          {count > 0 ? `${count} item${count === 1 ? '' : 's'}` : 'Not configured'}
+                        </span>
+                      </div>
                     </div>
 
                     <div className="space-y-2">
@@ -343,14 +495,39 @@ export function DietMenuBuilder({ plan, canEdit }: Props) {
                         if (!hasAnything && !group.active) return null
                         const cellKey = `${selectedDay}|${meal.type}|${group.id}`
                         return (
-                          <div key={group.id} className="rounded-lg bg-muted/20 px-2.5 py-2">
-                            <div className="mb-1.5 flex items-center gap-1.5">
-                              <span className="rounded bg-teal-600/10 px-1.5 py-0.5 text-[10px] font-bold text-teal-700 dark:text-teal-300">
-                                {group.code}
-                              </span>
-                              <span className="text-[11px] font-semibold text-foreground">{group.name}</span>
-                              {!group.active && (
-                                <span className="rounded bg-rose-50 px-1 py-0.5 text-[9px] font-bold uppercase text-rose-600">Inactive</span>
+                          <div key={group.id} className="rounded-lg bg-muted/20 px-2.5 py-2 border border-border/40">
+                            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1">
+                              <div className="flex items-center gap-1.5">
+                                <span className="rounded bg-teal-600/10 px-1.5 py-0.5 text-[10px] font-bold text-teal-700 dark:text-teal-300">
+                                  Group {group.code}
+                                </span>
+                                <span className="text-[11px] font-semibold text-foreground">{group.name}</span>
+                                <span className="text-[10px] text-muted-foreground">
+                                  ({selected.length}{catalog.length > 0 ? `/${catalog.length}` : ''} selected)
+                                </span>
+                                {!group.active && (
+                                  <span className="rounded bg-rose-50 px-1 py-0.5 text-[9px] font-bold uppercase text-rose-600">Inactive</span>
+                                )}
+                              </div>
+                              {canEdit && catalog.length > 0 && (
+                                <div className="flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => addAllInGroup(selectedDay, meal.type, group.id, catalog)}
+                                    className="text-[10px] font-semibold text-teal-700 hover:text-teal-900 bg-teal-50 hover:bg-teal-100 px-2 py-0.5 rounded border border-teal-200 transition-colors"
+                                  >
+                                    + Add Group
+                                  </button>
+                                  {selected.length > 0 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => clearGroup(selectedDay, meal.type, group.id)}
+                                      className="text-[10px] font-semibold text-rose-600 hover:text-rose-800 bg-rose-50 hover:bg-rose-100 px-1.5 py-0.5 rounded border border-rose-200 transition-colors"
+                                    >
+                                      Clear
+                                    </button>
+                                  )}
+                                </div>
                               )}
                             </div>
                             <div className="flex flex-wrap gap-1.5">

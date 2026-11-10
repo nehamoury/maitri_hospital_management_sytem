@@ -10,12 +10,12 @@ const (
 	PermDashboardView = "dashboard.view"
 
 	// Patient.
-	PermPatientView    = "patient.view"
-	PermPatientCreate  = "patient.create"
-	PermPatientEdit    = "patient.edit" // legacy alias (Phase 1 routes)
-	PermPatientUpdate  = "patient.update"
-	PermPatientDelete  = "patient.delete"
-	PermPatientExport  = "patient.export"
+	PermPatientView   = "patient.view"
+	PermPatientCreate = "patient.create"
+	PermPatientEdit   = "patient.edit" // legacy alias (Phase 1 routes)
+	PermPatientUpdate = "patient.update"
+	PermPatientDelete = "patient.delete"
+	PermPatientExport = "patient.export"
 
 	// Appointment.
 	PermAppointmentView    = "appointment.view"
@@ -28,32 +28,32 @@ const (
 	PermClinicalView = "clinical.view"
 
 	// Encounter.
-	PermEncounterView    = "encounter.view"
-	PermEncounterCreate  = "encounter.create"
-	PermEncounterUpdate  = "encounter.update"
-	PermEncounterClose   = "encounter.close"
+	PermEncounterView   = "encounter.view"
+	PermEncounterCreate = "encounter.create"
+	PermEncounterUpdate = "encounter.update"
+	PermEncounterClose  = "encounter.close"
 
 	// Consultation.
-	PermConsultationView    = "consultation.view"
-	PermConsultationCreate  = "consultation.create"
-	PermConsultationUpdate  = "consultation.update"
-	PermConsultationPrint   = "consultation.print"
+	PermConsultationView   = "consultation.view"
+	PermConsultationCreate = "consultation.create"
+	PermConsultationUpdate = "consultation.update"
+	PermConsultationPrint  = "consultation.print"
 
 	// Diagnosis.
 	PermDiagnosisCreate = "diagnosis.create"
 
 	// Prescription.
-	PermPrescriptionView    = "prescription.view"
-	PermPrescriptionCreate  = "prescription.create"
-	PermPrescriptionUpdate  = "prescription.update"
-	PermPrescriptionPrint   = "prescription.print"
+	PermPrescriptionView   = "prescription.view"
+	PermPrescriptionCreate = "prescription.create"
+	PermPrescriptionUpdate = "prescription.update"
+	PermPrescriptionPrint  = "prescription.print"
 
 	// Referral.
-	PermReferralView    = "referral.view"
-	PermReferralCreate  = "referral.create"
-	PermReferralUpdate  = "referral.update"
-	PermReferralAccept  = "referral.accept"
-	PermReferralClose   = "referral.close"
+	PermReferralView   = "referral.view"
+	PermReferralCreate = "referral.create"
+	PermReferralUpdate = "referral.update"
+	PermReferralAccept = "referral.accept"
+	PermReferralClose  = "referral.close"
 
 	// Pharmacy.
 	PermPharmacyView     = "pharmacy.view"
@@ -71,50 +71,52 @@ const (
 	PermReceiptPrint   = "receipt.print"
 
 	// Doctor.
-	PermDoctorView    = "doctor.view"
-	PermDoctorCreate  = "doctor.create"
-	PermDoctorUpdate  = "doctor.update"
-	PermDoctorDelete  = "doctor.delete"
-	PermDoctorManage  = "doctor.manage" // legacy alias
+	PermDoctorView   = "doctor.view"
+	PermDoctorCreate = "doctor.create"
+	PermDoctorUpdate = "doctor.update"
+	PermDoctorDelete = "doctor.delete"
+	PermDoctorManage = "doctor.manage" // legacy alias
 
 	// Department.
-	PermDepartmentView    = "department.view"
-	PermDepartmentCreate  = "department.create"
-	PermDepartmentUpdate  = "department.update"
-	PermDepartmentDelete  = "department.delete"
-	PermDepartmentManage  = "department.manage" // legacy alias
+	PermDepartmentView   = "department.view"
+	PermDepartmentCreate = "department.create"
+	PermDepartmentUpdate = "department.update"
+	PermDepartmentDelete = "department.delete"
+	PermDepartmentManage = "department.manage" // legacy alias
 
 	// Users / roles.
-	PermUserView    = "user.view"
-	PermUserCreate  = "user.create"
-	PermUserUpdate  = "user.update"
-	PermUserDelete  = "user.delete"
-	PermUserManage  = "user.manage" // legacy alias
-	PermRoleManage  = "role.manage"
+	PermUserView     = "user.view"
+	PermUserCreate   = "user.create"
+	PermUserUpdate   = "user.update"
+	PermUserDelete   = "user.delete"
+	PermUserManage   = "user.manage" // legacy alias
+	PermRoleManage   = "role.manage"
 	PermConfigManage = "config.manage"
 
 	// Audit & reports.
-	PermAuditView    = "audit.view"
-	PermReportsView  = "reports.view"
+	PermAuditView     = "audit.view"
+	PermReportsView   = "reports.view"
 	PermReportsExport = "reports.export"
 
 	// Treatment (generic procedure engine — Panchakarma is the first category).
-	PermTreatmentView    = "treatment.view"
-	PermTreatmentCreate  = "treatment.create"
-	PermTreatmentUpdate  = "treatment.update"
-	PermTreatmentApprove = "treatment.approve"
-	PermTreatmentSession = "treatment.session" // therapist executes sessions
-	PermTreatmentComplete = "treatment.complete"
+	PermTreatmentView       = "treatment.view"
+	PermTreatmentCreate     = "treatment.create"
+	PermTreatmentUpdate     = "treatment.update"
+	PermTreatmentApprove    = "treatment.approve"
+	PermTreatmentSession    = "treatment.session" // therapist executes sessions
+	PermTreatmentComplete   = "treatment.complete"
+	PermTreatmentAssign     = "treatment.assign" // operational therapist assignment
+	PermTreatmentReschedule = "treatment.reschedule"
 
 	// IPD (wards, beds, admissions).
-	PermWardView    = "ward.view"
-	PermWardManage  = "ward.manage"
-	PermAdmissionView     = "admission.view"
-	PermAdmissionCreate   = "admission.create"
-	PermAdmissionUpdate   = "admission.update"
+	PermWardView           = "ward.view"
+	PermWardManage         = "ward.manage"
+	PermAdmissionView      = "admission.view"
+	PermAdmissionCreate    = "admission.create"
+	PermAdmissionUpdate    = "admission.update"
 	PermAdmissionDischarge = "admission.discharge"
-	PermNoteCreate        = "note.create"
-	PermDietCreate        = "diet.create"
+	PermNoteCreate         = "note.create"
+	PermDietCreate         = "diet.create"
 
 	// Investigation / Lab.
 	PermLabView    = "lab.view"    // View tests, orders, results

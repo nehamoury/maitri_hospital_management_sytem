@@ -29,6 +29,7 @@ export const PAGE_KEYS = {
   roles: 'roles_permissions',
   auditLogs: 'audit_logs',
   patientPortal: 'patient_portal',
+  onlineBooking: 'online_booking',
 } as const
 
 export type PageKey = (typeof PAGE_KEYS)[keyof typeof PAGE_KEYS]
@@ -86,6 +87,39 @@ export function usePageVisibility() {
   const context = useContext(PageVisibilityContext)
   if (!context) throw new Error('usePageVisibility must be used inside PageVisibilityProvider')
   return context
+}
+
+// Module-level cache so list-style surfaces (doctor cards) do not fire one
+// request per instance. Fail-open keeps the public site usable if the API is
+// unreachable, matching the Navbar/Hero/Footer behavior.
+let onlineBookingCache: boolean | null = null
+let onlineBookingRequest: Promise<boolean> | null = null
+
+function fetchOnlineBookingEnabled(): Promise<boolean> {
+  if (onlineBookingCache !== null) return Promise.resolve(onlineBookingCache)
+  onlineBookingRequest ??= api
+    .get<{ data: { pages: Record<string, boolean> } }>('/page-settings/enabled')
+    .then((res) => {
+      onlineBookingCache = res.data.data?.pages?.online_booking !== false
+      return onlineBookingCache
+    })
+    .catch(() => {
+      onlineBookingCache = true
+      return true
+    })
+  return onlineBookingRequest
+}
+
+export function useOnlineBookingEnabled() {
+  const [enabled, setEnabled] = useState(onlineBookingCache ?? true)
+  useEffect(() => {
+    let cancelled = false
+    void fetchOnlineBookingEnabled().then((value) => {
+      if (!cancelled) setEnabled(value)
+    })
+    return () => { cancelled = true }
+  }, [])
+  return enabled
 }
 
 export function PageVisibilityGate({ pageKey, children }: { pageKey: PageKey; children: ReactNode }) {
