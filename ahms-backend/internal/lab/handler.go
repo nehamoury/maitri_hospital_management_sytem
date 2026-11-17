@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/ahms/backend/internal/audit"
 	"github.com/ahms/backend/internal/models"
 	"github.com/ahms/backend/internal/utils"
 	"github.com/gin-gonic/gin"
@@ -15,11 +16,15 @@ import (
 // Handler wires HTTP requests to the lab Service.
 type Handler struct {
 	service Service
+	audit   *audit.Recorder
 }
 
 func NewHandler(service Service) *Handler {
 	return &Handler{service: service}
 }
+
+// SetAuditRecorder attaches the audit recorder.
+func (h *Handler) SetAuditRecorder(r *audit.Recorder) { h.audit = r }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -281,6 +286,9 @@ func (h *Handler) CancelOrder(c *gin.Context) {
 		return
 	}
 	utils.Success(c, http.StatusOK, "order cancelled", nil)
+	if h.audit != nil {
+		_ = h.audit.Log(c, "lab.cancel", "lab_order", id.String())
+	}
 }
 
 // CollectSample godoc
@@ -366,6 +374,9 @@ func (h *Handler) VerifyResults(c *gin.Context) {
 		return
 	}
 	utils.Success(c, http.StatusOK, "results verified", nil)
+	if h.audit != nil {
+		_ = h.audit.Log(c, "lab.verify", "lab_order", id.String())
+	}
 }
 
 // DoctorReview godoc
@@ -390,6 +401,9 @@ func (h *Handler) DoctorReview(c *gin.Context) {
 		return
 	}
 	utils.Success(c, http.StatusOK, "order reviewed", nil)
+	if h.audit != nil {
+		_ = h.audit.Log(c, "lab.review", "lab_order", id.String())
+	}
 }
 
 // PrintReport godoc

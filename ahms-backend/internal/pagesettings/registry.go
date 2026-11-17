@@ -15,6 +15,7 @@ const (
 	PageReferrals         = "referrals"
 	PageTreatmentPlans    = "treatment_plans"
 	PageTreatmentSessions = "treatment_sessions"
+	PageProgressNotes     = "progress_notes"
 	PageIPD               = "ipd_admissions"
 	PageWards             = "wards_beds"
 	PageLaboratory        = "laboratory"
@@ -60,7 +61,8 @@ var Definitions = []Definition{
 	{Key: PagePrescriptions, Name: "Prescriptions", RoutePath: "/admin/encounters/:id/prescriptions", Category: "Clinical", Description: "Prescription creation, review and print."},
 	{Key: PageReferrals, Name: "Referrals", RoutePath: "/admin/referrals", Category: "Clinical", Description: "Inter-department referral workflow."},
 	{Key: PageTreatmentPlans, Name: "Treatment Plans", RoutePath: "/admin/treatment-plans", Category: "Clinical", Description: "Panchakarma and procedure treatment plans."},
-	{Key: PageTreatmentSessions, Name: "Therapist Sessions", RoutePath: "/admin/treatment-sessions", Category: "Clinical", Description: "Daily treatment session execution."},
+	{Key: PageTreatmentSessions, Name: "PT Sessions", RoutePath: "/admin/treatment-sessions", Category: "Clinical", Description: "Physiotherapy and procedure sessions: start, complete and record therapist notes."},
+	{Key: PageProgressNotes, Name: "Progress Notes", RoutePath: "/admin/progress-notes", Category: "Clinical", Description: "Therapist progress notes and session observations across plans."},
 	{Key: PageIPD, Name: "IPD Admissions", RoutePath: "/admin/admissions", Category: "Clinical", Description: "Admissions, clinical chart and discharge workflow."},
 	{Key: PageWards, Name: "Wards & Beds", RoutePath: "/admin/wards", Category: "Clinical", Description: "Ward, room and bed availability management."},
 	{Key: PageLaboratory, Name: "Laboratory", RoutePath: "/admin/lab", Category: "Clinical", Description: "Investigation catalog, orders, samples and reports."},

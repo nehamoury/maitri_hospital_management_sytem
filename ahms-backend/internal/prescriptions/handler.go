@@ -141,18 +141,20 @@ func (h *Handler) Get(c *gin.Context) {
 // List godoc
 // @Summary      List prescriptions for the pharmacy dispensing queue
 // @Description  Returns the latest prescriptions optionally filtered by a
-//               free-text search (patient name or UHID) and status.
+//
+//	free-text search (patient name or UHID) and status.
+//
 // @Tags         prescriptions
 // @Produce      json
 // @Security     BearerAuth
 // @Param        search query string false "Patient name or UHID"
-// @Param        status query string false "PRESCRIBED / PARTIALLY_DISPENSED / DISPENSED"
+// @Param        status query string false "PRESCRIBED / VERIFIED / PARTIALLY_DISPENSED / DISPENSED / CANCELLED"
 // @Param        patient_id query string false "Filter by patient ID"
 // @Success      200 {object} utils.APIResponse{data=[]PrescriptionListItem}
 // @Router       /prescriptions [get]
 func (h *Handler) List(c *gin.Context) {
 	status := c.Query("status")
-	if status != "" && status != models.PrescriptionPrescribed && status != models.PrescriptionPartiallyDispensed && status != models.PrescriptionDispensed {
+	if status != "" && !models.IsValidPrescriptionStatus(status) {
 		utils.Fail(c, http.StatusBadRequest, "invalid status filter")
 		return
 	}
@@ -175,7 +177,9 @@ func (h *Handler) List(c *gin.Context) {
 // Print godoc
 // @Summary      Render a prescription as a printable HTML slip
 // @Description  Returns a browser-printable HTML page with patient/doctor
-//               details, medicine table and signature areas.
+//
+//	details, medicine table and signature areas.
+//
 // @Tags         prescriptions
 // @Produce      html
 // @Security     BearerAuth
@@ -273,8 +277,8 @@ func renderPrescriptionHTML(p *models.Prescription) string {
 </head>
 <body>
   <div class="hdr">
-    <h1>Maitri College of Ayurvedic Medical &amp; Research Institute</h1>
-    <div class="sub">Ayurvedic Hospital &amp; Research Centre (Anjora, Durg, C.G.)</div>
+    <h1>Maitri Ayurvedic Medical College &amp; Hospital</h1>
+    <div class="sub">Anjora, G.E. Road, Durg, Chhattisgarh — 491001 · Ph. +91 788 2623456</div>
     <strong>Prescription</strong>
   </div>
 
@@ -323,9 +327,149 @@ func htmlEscape(s string) string {
 	return r.Replace(s)
 }
 
+// Verify godoc
+// @Summary      Verify a prescription
+// @Description  PRESCRIBED → VERIFIED. Repeated calls are idempotent.
+// @Tags         prescriptions
+// @Produce      json
+// @Security     BearerAuth
+// @Param        id path string true "Prescription ID"
+// @Success      200 {object} utils.APIResponse{data=PrescriptionActionResponse}
+// @Failure      409 {object} utils.APIResponse
+// @Router       /prescriptions/{id}/verify [post]
+func (h *Handler) Verify(c *gin.Context) {
+	id, userID, ok := h.actionIdentity(c)
+	if !ok {
+		return
+	}
+	prescription, duplicate, err := h.service.Verify(id, userID, scopeFromContext(c))
+	if err != nil {
+		h.failTransition(c, err)
+		return
+	}
+	msg := "prescription verified"
+	if duplicate {
+		msg = "prescription already verified"
+	}
+	utils.Success(c, http.StatusOK, msg, PrescriptionActionResponse{
+		Prescription: toResponse(prescription),
+		Duplicate:    duplicate,
+	})
+	if !duplicate && h.audit != nil {
+		_ = h.audit.Log(c, "prescription.verify", "prescription", id.String())
+	}
+}
+
+// Cancel godoc
+// @Summary      Cancel a prescription
+// @Description  PRESCRIBED/VERIFIED/PARTIALLY_DISPENSED → CANCELLED with a
+//
+//	mandatory reason. Dispensed quantities and pharmacy bills are
+//	not reverted; use the medicine-return workflow for that.
+//
+// @Tags         prescriptions
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        id path string true "Prescription ID"
+// @Param        request body CancelPrescriptionRequest true "Cancellation reason"
+// @Success      200 {object} utils.APIResponse{data=PrescriptionActionResponse}
+// @Failure      409 {object} utils.APIResponse
+// @Router       /prescriptions/{id}/cancel [post]
+func (h *Handler) Cancel(c *gin.Context) {
+	id, userID, ok := h.actionIdentity(c)
+	if !ok {
+		return
+	}
+	var req CancelPrescriptionRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.Fail(c, http.StatusBadRequest, "a cancellation reason of at least 3 characters is required")
+		return
+	}
+	prescription, duplicate, err := h.service.Cancel(id, userID, req.Reason, scopeFromContext(c))
+	if err != nil {
+		h.failTransition(c, err)
+		return
+	}
+	msg := "prescription cancelled"
+	if duplicate {
+		msg = "prescription already cancelled"
+	}
+	utils.Success(c, http.StatusOK, msg, PrescriptionActionResponse{
+		Prescription: toResponse(prescription),
+		Duplicate:    duplicate,
+	})
+	if !duplicate && h.audit != nil {
+		_ = h.audit.Log(c, "prescription.cancel", "prescription", id.String())
+	}
+}
+
+// History godoc
+// @Summary      Prescription status history
+// @Description  Immutable transition trail (who, when, from/to, reason).
+// @Tags         prescriptions
+// @Produce      json
+// @Security     BearerAuth
+// @Param        id path string true "Prescription ID"
+// @Success      200 {object} utils.APIResponse{data=[]PrescriptionStatusEvent}
+// @Router       /prescriptions/{id}/history [get]
+func (h *Handler) History(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		utils.Fail(c, http.StatusBadRequest, "invalid prescription id")
+		return
+	}
+	history, err := h.service.StatusHistory(id, scopeFromContext(c))
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			utils.Fail(c, http.StatusNotFound, "prescription not found")
+			return
+		}
+		utils.Fail(c, http.StatusInternalServerError, "failed to fetch prescription history")
+		return
+	}
+	utils.Success(c, http.StatusOK, "prescription history fetched", toStatusEvents(history))
+}
+
+// actionIdentity parses the prescription id and the acting user for the
+// verify/cancel endpoints.
+func (h *Handler) actionIdentity(c *gin.Context) (uuid.UUID, uuid.UUID, bool) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		utils.Fail(c, http.StatusBadRequest, "invalid prescription id")
+		return uuid.Nil, uuid.Nil, false
+	}
+	userID, err := uuid.Parse(c.GetString("user_id"))
+	if err != nil {
+		utils.Fail(c, http.StatusUnauthorized, "invalid user identity")
+		return uuid.Nil, uuid.Nil, false
+	}
+	return id, userID, true
+}
+
+// failTransition maps lifecycle errors onto HTTP status codes.
+func (h *Handler) failTransition(c *gin.Context, err error) {
+	switch {
+	case errors.Is(err, ErrNotFound):
+		utils.Fail(c, http.StatusNotFound, "prescription not found")
+	case errors.Is(err, ErrCancellationReasonRequired):
+		utils.Fail(c, http.StatusBadRequest, "a cancellation reason of at least 3 characters is required")
+	case errors.Is(err, ErrFullyDispensed):
+		utils.Fail(c, http.StatusConflict, "a fully dispensed prescription cannot be cancelled")
+	case errors.Is(err, ErrInvalidTransition):
+		utils.Fail(c, http.StatusConflict, err.Error())
+	default:
+		utils.Fail(c, http.StatusInternalServerError, "failed to update prescription status")
+	}
+}
+
+// UpdateStatus is kept for backwards compatibility; its route has been
+// disabled so lifecycle changes always pass through the state machine.
+//
+// Deprecated: use Verify, Cancel and the dispensing workflow.
 // UpdateStatus godoc
-// @Summary      Update prescription status (dispensing progress)
-// @Description  Marks PRESCRIBED → PARTIALLY_DISPENSED → DISPENSED.
+// @Summary      Update prescription status (disabled)
+// @Description  Deprecated: status changes are managed by verify/cancel/dispensing.
 // @Tags         prescriptions
 // @Accept       json
 // @Produce      json

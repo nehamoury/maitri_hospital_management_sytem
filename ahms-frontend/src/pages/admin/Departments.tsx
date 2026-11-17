@@ -177,9 +177,6 @@ export default function Departments() {
                 {DEPARTMENT_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
               </Select>
             </Field>
-            <Field label="Default Consultation Fee (₹)" hint="Used if practitioner fee is not defined">
-              <Input type="number" min={0} value={formFee} onChange={(e) => setFormFee(e.target.value)} placeholder="500.00" />
-            </Field>
             {editingId && (
               <Field label="Operational Status">
                 <Select
@@ -254,7 +251,7 @@ export default function Departments() {
         ) : processedDepartments.length === 0 ? (
           <EmptyState message="No departments registered" />
         ) : (
-          <Table headers={['Code', 'Name', 'Type', 'Practitioners Assigned', 'Default Fee', 'Status', '']}>
+          <Table headers={['Code', 'Name', 'Type', 'Practitioners Assigned', 'Status', '']}>
             {processedDepartments.map((d) => (
               <tr key={d.id} className="hover:bg-muted/30 transition-colors">
                 <td className="px-4 py-3 text-sm font-semibold text-primary">
@@ -263,7 +260,6 @@ export default function Departments() {
                 <td className="px-4 py-3 font-semibold text-foreground text-sm">{d.name}</td>
                 <td className="px-4 py-3 text-muted-foreground text-sm">{d.type || '—'}</td>
                 <td className="px-4 py-3 text-foreground font-medium text-sm">{d.doctorCount}</td>
-                <td className="px-4 py-3 text-foreground font-semibold text-sm">₹{(d.default_fee || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                 <td className="px-4 py-3">
                   <Badge color={d.is_active ? 'green' : 'red'}>{d.is_active ? 'ACTIVE' : 'INACTIVE'}</Badge>
                 </td>

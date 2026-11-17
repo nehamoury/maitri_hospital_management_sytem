@@ -11,8 +11,23 @@ import (
 
 // PatientLoginRequest is the payload for POST /portal/login.
 type PatientLoginRequest struct {
-	UHID   string `json:"uhid" binding:"required"`
-	Mobile string `json:"mobile" binding:"required,min=10,max=15"`
+	UHID     string `json:"uhid" binding:"required"`
+	Mobile   string `json:"mobile" binding:"required,min=10,max=15"`
+	Password string `json:"password" binding:"required,min=8,max=72"`
+}
+
+// ActivateRequest is the payload for POST /portal/activate. Patients who have
+// never set a portal password use this once to set one.
+type ActivateRequest struct {
+	UHID     string `json:"uhid" binding:"required"`
+	Mobile   string `json:"mobile" binding:"required,min=10,max=15"`
+	Password string `json:"password" binding:"required,min=8,max=72"`
+}
+
+// SetStaffPasswordRequest is the payload for the reception-assisted password
+// set/reset endpoint.
+type SetStaffPasswordRequest struct {
+	Password string `json:"password" binding:"required,min=8,max=72"`
 }
 
 // LoginResponse mirrors the staff auth response so the frontend uses one

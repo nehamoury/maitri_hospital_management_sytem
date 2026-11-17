@@ -12,7 +12,7 @@ export function ReportTable({ table }: ReportTableProps) {
     <Card className="shadow-sm border-border overflow-hidden">
       <CardHeader title={table.title} />
       <div className="p-0">
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto touch-pan-x">
           <table className="w-full text-sm text-left text-foreground">
             <thead className="text-xs text-muted-foreground uppercase bg-muted/40 border-b border-border">
               <tr>

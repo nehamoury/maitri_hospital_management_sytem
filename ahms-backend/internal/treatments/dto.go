@@ -98,6 +98,61 @@ type RequestRescheduleRequest struct {
 	PreferredStartTime string `json:"preferred_start_time"`
 }
 
+// ProgressNoteResponse flattens one therapy session's progress notes with its
+// plan and patient context, powering the physiotherapy "Progress Notes" page.
+type ProgressNoteResponse struct {
+	SessionID         string `json:"session_id"`
+	PlanID            string `json:"plan_id"`
+	PlanNo            string `json:"plan_no"`
+	PatientName       string `json:"patient_name"`
+	PatientUHID       string `json:"patient_uh_id"`
+	ProcedureName     string `json:"procedure_name"`
+	ProcedureCategory string `json:"procedure_category"`
+	TherapistName     string `json:"therapist_name,omitempty"`
+	SessionNumber     int    `json:"session_number"`
+	SessionDate       string `json:"session_date"`
+	Status            string `json:"status"`
+	BeforeCondition   string `json:"before_condition,omitempty"`
+	AfterCondition    string `json:"after_condition,omitempty"`
+	Complications     string `json:"complications,omitempty"`
+	Observations      string `json:"observations,omitempty"`
+	Notes             string `json:"notes,omitempty"`
+	CompletedAt       string `json:"completed_at,omitempty"`
+}
+
+func toProgressNote(p *models.TreatmentPlan, s *models.TreatmentSession) ProgressNoteResponse {
+	therapist := ""
+	if s.TherapistUser != nil {
+		therapist = s.TherapistUser.FullName
+	}
+	if therapist == "" && p.AssignedTherapistUser != nil {
+		therapist = p.AssignedTherapistUser.FullName
+	}
+	completedAt := ""
+	if s.CompletedAt != nil {
+		completedAt = s.CompletedAt.Format(time.RFC3339)
+	}
+	return ProgressNoteResponse{
+		SessionID:         s.ID.String(),
+		PlanID:            p.ID.String(),
+		PlanNo:            p.PlanNo,
+		PatientName:       p.Patient.FullName,
+		PatientUHID:       p.Patient.UHID,
+		ProcedureName:     p.ProcedureType.Name,
+		ProcedureCategory: p.ProcedureType.Category,
+		TherapistName:     therapist,
+		SessionNumber:     s.SessionNumber,
+		SessionDate:       s.SessionDate.Format("2006-01-02"),
+		Status:            s.Status,
+		BeforeCondition:   s.BeforeCondition,
+		AfterCondition:    s.AfterCondition,
+		Complications:     s.Complications,
+		Observations:      s.Observations,
+		Notes:             s.Notes,
+		CompletedAt:       completedAt,
+	}
+}
+
 type SessionResponse struct {
 	ID                       string `json:"id"`
 	PlanID                   string `json:"plan_id"`

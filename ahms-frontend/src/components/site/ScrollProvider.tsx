@@ -24,6 +24,7 @@ export function ScrollProvider({ children }: { children: ReactNode }) {
     });
     
     lenisRef.current = lenis;
+    (window as any).__lenis = lenis;
 
     function raf(time: number) {
       lenis.raf(time);
@@ -35,6 +36,7 @@ export function ScrollProvider({ children }: { children: ReactNode }) {
     return () => {
       lenis.destroy();
       lenisRef.current = null;
+      delete (window as any).__lenis;
     };
   }, []);
 

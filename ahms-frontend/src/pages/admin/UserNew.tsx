@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api, errorMessage } from '../../lib/api'
+import { useCan } from '../../lib/can'
 import { Card, Button, Input, Select, Field } from '../../components/ui'
 import { ArrowLeft, UserPlus } from 'lucide-react'
 import { toast } from 'sonner'
@@ -14,6 +15,7 @@ interface Role {
 
 export default function UserNew() {
   const navigate = useNavigate()
+  const { isSuperAdmin } = useCan()
   const [roles, setRoles] = useState<Role[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -129,11 +131,13 @@ export default function UserNew() {
                 onChange={(e) => setForm({ ...form, role_id: e.target.value })}
               >
                 <option value="">Select Role...</option>
-                {roles.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.display_name || r.name}
-                  </option>
-                ))}
+                {roles
+                  .filter((r) => r.name !== 'PATIENT' && (isSuperAdmin || r.name !== 'SUPER_ADMIN'))
+                  .map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.display_name || r.name}
+                    </option>
+                  ))}
               </Select>
             </Field>
 

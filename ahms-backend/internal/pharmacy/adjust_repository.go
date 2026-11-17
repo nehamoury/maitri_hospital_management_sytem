@@ -2,6 +2,7 @@ package pharmacy
 
 import (
 	"errors"
+	"time"
 
 	"github.com/ahms/backend/internal/models"
 	"github.com/google/uuid"
@@ -45,12 +46,20 @@ func (r *repository) AdjustBatch(batchID uuid.UUID, qty float64, reason string, 
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&med, "id = ?", batch.MedicineID).Error; err != nil {
 			return err
 		}
-		newMedTotal := roundMoney(med.StockQty + applied)
-		if newMedTotal < 0 {
-			newMedTotal = 0
+		// Recompute the cached medicine balance from eligible batches so a
+		// correction (especially on an expired batch) can never leave
+		// medicines.stock_qty out of step with the ledger.
+		var eligible float64
+		if err := tx.Model(&models.MedicineBatch{}).
+			Where("medicine_id = ? AND status = ?", med.ID, models.BatchActive).
+			Where("expiry_date IS NULL OR expiry_date > ?", time.Now()).
+			Select("COALESCE(SUM(remaining_qty), 0)").
+			Scan(&eligible).Error; err != nil {
+			return err
 		}
+		eligible = roundMoney(eligible)
 		if err := tx.Model(&models.Medicine{}).Where("id = ?", med.ID).
-			Update("stock_qty", newMedTotal).Error; err != nil {
+			Update("stock_qty", eligible).Error; err != nil {
 			return err
 		}
 
@@ -63,7 +72,7 @@ func (r *repository) AdjustBatch(batchID uuid.UUID, qty float64, reason string, 
 			BatchID:         &batch.ID,
 			Type:            txType,
 			Quantity:        applied,
-			BalanceAfter:    newMedTotal,
+			BalanceAfter:    eligible,
 			BatchNumber:     batch.BatchNumber,
 			ReferenceID:     batch.ID.String(),
 			Notes:           reason,

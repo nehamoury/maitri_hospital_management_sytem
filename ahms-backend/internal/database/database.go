@@ -82,10 +82,13 @@ func Migrate(db *gorm.DB) error {
 		&models.Appointment{},
 		&models.AuditLog{},
 		&models.Encounter{},
+		&models.RefreshToken{},
+
 		&models.Consultation{},
 		&models.Diagnosis{},
 		&models.Prescription{},
 		&models.PrescriptionItem{},
+		&models.PrescriptionStatusHistory{},
 		&models.Referral{},
 		&models.ReferralCounter{},
 		&models.ReferralAttachment{},
@@ -101,6 +104,7 @@ func Migrate(db *gorm.DB) error {
 		&models.Bill{},
 		&models.BillItem{},
 		&models.BillCounter{},
+		&models.PharmacyBillCounter{},
 		&models.Payment{},
 		&models.ProcedureType{},
 		&models.TreatmentRoom{},
@@ -141,17 +145,36 @@ func Migrate(db *gorm.DB) error {
 		&models.DischargeSummary{},
 		&models.AdmissionCounter{},
 
+		// IPD medication management (orders, MAR, pharmacy issues, documents).
+		&models.IPDMedicationOrder{},
+		&models.IPDMedicationOrderVersion{},
+		&models.IPDMedicationIssue{},
+		&models.IPDMedicationIssueItem{},
+		&models.IPDMedicationIssueBatchAllocation{},
+		&models.IPDMedicationAdministration{},
+		&models.IPDPrescriptionDocument{},
+		&models.IPDMedicationReturn{},
+		&models.IPDMedicationIssueCounter{},
+		&models.IPDMedicationReturnCounter{},
+
 		// Vital Records (Birth & Death)
 		&models.BirthRecord{},
 		&models.BirthRecordCounter{},
 		&models.DeathRecord{},
 		&models.DeathRecordCounter{},
+
+		// Notifications (user-scoped, role-filtered)
+		&models.Notification{},
 	); err != nil {
 		return fmt.Errorf("database: migration failed: %w", err)
 	}
 
 	if err := migrateTreatmentSessionLifecycle(db); err != nil {
 		return fmt.Errorf("database: treatment session lifecycle migration failed: %w", err)
+	}
+
+	if err := hardenConstraints(db); err != nil {
+		return fmt.Errorf("database: schema hardening failed: %w", err)
 	}
 
 	// Diet: migrate legacy meal statuses to the new lifecycle. Historical
@@ -168,7 +191,84 @@ func Migrate(db *gorm.DB) error {
 		return fmt.Errorf("database: failed to backfill opening medicine batches: %w", err)
 	}
 
+	// Tag every historical dispensing-generated bill as a pharmacy bill and
+	// seed the pharmacy counter from the highest existing PHARM- number so the
+	// new separate series never collides. Idempotent: only rows still marked
+	// HOSPITAL that are linked to a dispensing are touched.
+	if err := db.Exec(`
+		UPDATE bills SET bill_type = ?
+		WHERE (bill_type IS NULL OR bill_type = ?)
+		  AND id IN (SELECT bill_id FROM dispensings WHERE bill_id IS NOT NULL)`,
+		models.BillTypePharmacy, models.BillTypeHospital).Error; err != nil {
+		return fmt.Errorf("database: failed to backfill pharmacy bill types: %w", err)
+	}
+	// Any pre-existing bill that is not a pharmacy sale belongs to the hospital
+	// series, even if the new column was added as nullable.
+	if err := db.Exec(`UPDATE bills SET bill_type = ? WHERE bill_type IS NULL`,
+		models.BillTypeHospital).Error; err != nil {
+		return fmt.Errorf("database: failed to backfill hospital bill types: %w", err)
+	}
+
 	log.Println("database: migrations complete")
+	return nil
+}
+
+// hardenConstraints adds the production-critical constraints as idempotent
+// raw SQL. Every statement is safe to re-run on every boot. Failures abort
+// the migration (schema drift is never acceptable in this system).
+func hardenConstraints(db *gorm.DB) error {
+	stmts := []string{
+		// Payment idempotency: same bill + same external reference number +
+		// same amount must never double-charge. Scoped per-bill because real
+		// cashiers reuse short refs like "CASH".
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_payments_bill_ref_unique
+			ON payments (bill_id, reference_number)
+			WHERE reference_number IS NOT NULL AND reference_number <> ''`,
+
+		// Queue token uniqueness (doctor + day + token).
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_encounters_doctor_date_token
+			ON encounters (doctor_id, visit_date, token_number)
+			WHERE token_number > 0`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_appointments_doctor_date_token
+			ON appointments (doctor_id, appointment_date, token_number)
+			WHERE token_number > 0`,
+
+		// Treatment plans may never have duplicate clinical session numbers.
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_treatment_sessions_plan_number
+			ON treatment_sessions (plan_id, session_number)`,
+
+		// Wards may never host two beds with the same number.
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_beds_ward_bed_no
+			ON beds (ward_id, bed_no)
+			WHERE deleted_at IS NULL`,
+
+		// Denormalized reference columns used to be unconstrained, which made
+		// orphaned bills/orders possible. SET NULL preserves the clinical
+		// record if a parent is ever (soft-)deleted.
+		`ALTER TABLE bills DROP CONSTRAINT IF EXISTS fk_bills_encounter_id`,
+		`ALTER TABLE bills ADD CONSTRAINT fk_bills_encounter_id FOREIGN KEY (encounter_id)
+			REFERENCES encounters(id) ON DELETE SET NULL`,
+		`ALTER TABLE bills DROP CONSTRAINT IF EXISTS fk_bills_admission_id`,
+		`ALTER TABLE bills ADD CONSTRAINT fk_bills_admission_id FOREIGN KEY (admission_id)
+			REFERENCES admissions(id) ON DELETE SET NULL`,
+		`ALTER TABLE encounters DROP CONSTRAINT IF EXISTS fk_encounters_admission_id`,
+		`ALTER TABLE encounters ADD CONSTRAINT fk_encounters_admission_id FOREIGN KEY (admission_id)
+			REFERENCES admissions(id) ON DELETE SET NULL`,
+		`ALTER TABLE encounters DROP CONSTRAINT IF EXISTS fk_encounters_referral_id`,
+		`ALTER TABLE encounters ADD CONSTRAINT fk_encounters_referral_id FOREIGN KEY (referral_id)
+			REFERENCES referrals(id) ON DELETE SET NULL`,
+		`ALTER TABLE investigation_orders DROP CONSTRAINT IF EXISTS fk_lab_orders_admission_id`,
+		`ALTER TABLE investigation_orders ADD CONSTRAINT fk_lab_orders_admission_id FOREIGN KEY (admission_id)
+			REFERENCES admissions(id) ON DELETE SET NULL`,
+		`ALTER TABLE investigation_orders DROP CONSTRAINT IF EXISTS fk_lab_orders_department_id`,
+		`ALTER TABLE investigation_orders ADD CONSTRAINT fk_lab_orders_department_id FOREIGN KEY (department_id)
+			REFERENCES departments(id) ON DELETE SET NULL`,
+	}
+	for _, stmt := range stmts {
+		if err := db.Exec(stmt).Error; err != nil {
+			return fmt.Errorf("%w: %s", err, stmt)
+		}
+	}
 	return nil
 }
 
@@ -442,10 +542,13 @@ func SeedPermissions(db *gorm.DB) error {
 		{Name: models.PermDepartmentManage, Description: "Manage departments."},
 		{Name: models.PermDoctorManage, Description: "Manage doctors."},
 		{Name: models.PermUserManage, Description: "Manage staff users."},
+		{Name: models.PermRoleView, Description: "View roles and permissions."},
 		{Name: models.PermRoleManage, Description: "Manage roles and permissions."},
 		{Name: models.PermAuditView, Description: "View audit logs."},
+		{Name: models.PermNotificationView, Description: "View own notifications."},
 		{Name: models.PermDashboardView, Description: "View dashboards."},
 		{Name: models.PermConfigManage, Description: "Manage system configuration."},
+		{Name: models.PermDesignManage, Description: "Manage responsive design settings."},
 
 		// --- Phase-1 granular catalog (built modules) ---
 		{Name: models.PermPatientUpdate, Description: "Update patient records."},
@@ -461,6 +564,8 @@ func SeedPermissions(db *gorm.DB) error {
 		{Name: models.PermConsultationPrint, Description: "Print consultations."},
 		{Name: models.PermPrescriptionUpdate, Description: "Update prescriptions."},
 		{Name: models.PermPrescriptionPrint, Description: "Print prescriptions."},
+		{Name: models.PermPrescriptionVerify, Description: "Verify prescriptions before dispensing."},
+		{Name: models.PermPrescriptionCancel, Description: "Cancel prescriptions with a recorded reason."},
 		{Name: models.PermReferralAccept, Description: "Accept referrals."},
 		{Name: models.PermReferralClose, Description: "Close referrals."},
 		{Name: models.PermPharmacyView, Description: "View pharmacy inventory."},
@@ -519,6 +624,15 @@ func SeedPermissions(db *gorm.DB) error {
 		{Name: models.PermNoteCreate, Description: "Add progress notes and admission orders."},
 		{Name: models.PermDietCreate, Description: "Add diet orders for IPD admissions."},
 
+		// IPD medication management (doctor orders, nurse MAR, pharmacy issue).
+		{Name: models.PermIPDMedicationView, Description: "View IPD medication orders, MAR and issues."},
+		{Name: models.PermIPDMedicationOrder, Description: "Create and modify IPD medication orders."},
+		{Name: models.PermIPDMedicationVerify, Description: "Verify/sign off IPD medication orders."},
+		{Name: models.PermIPDMedicationAdminister, Description: "Record medication administration (nurse MAR)."},
+		{Name: models.PermIPDMedicationDispense, Description: "Issue medicines against verified IPD orders."},
+		{Name: models.PermIPDMedicationUpload, Description: "Upload handwritten prescriptions for IPD admissions."},
+		{Name: models.PermIPDMedicationReturn, Description: "Process IPD medicine returns."},
+
 		// Vital Records (Birth & Death)
 		{Name: models.PermRecordView, Description: "View birth and death records."},
 		{Name: models.PermRecordCreate, Description: "Create birth and death records."},
@@ -566,6 +680,28 @@ func SeedPermissions(db *gorm.DB) error {
 	}
 	treatmentView := []string{models.PermTreatmentView}
 
+	// IPD medication management permission groups. Doctors own the order
+	// lifecycle (create/verify/upload), nurses administer, pharmacists issue
+	// and process returns; everyone clinical can view.
+	ipdMedicationAll := []string{
+		models.PermIPDMedicationView, models.PermIPDMedicationOrder,
+		models.PermIPDMedicationVerify, models.PermIPDMedicationAdminister,
+		models.PermIPDMedicationDispense, models.PermIPDMedicationUpload,
+		models.PermIPDMedicationReturn,
+	}
+	ipdMedicationDoctor := []string{
+		models.PermIPDMedicationView, models.PermIPDMedicationOrder,
+		models.PermIPDMedicationVerify, models.PermIPDMedicationUpload,
+	}
+	ipdMedicationNurse := []string{
+		models.PermIPDMedicationView, models.PermIPDMedicationAdminister,
+		models.PermIPDMedicationUpload,
+	}
+	ipdMedicationPharmacist := []string{
+		models.PermIPDMedicationView, models.PermIPDMedicationDispense,
+		models.PermIPDMedicationReturn,
+	}
+
 	// Map role name -> permission names assigned to that role.
 	rolePerms := map[string][]string{
 		models.RoleSuperAdmin: append([]string{
@@ -576,6 +712,7 @@ func SeedPermissions(db *gorm.DB) error {
 			models.PermEncounterCreate, models.PermEncounterUpdate, models.PermEncounterClose,
 			models.PermConsultationCreate, models.PermConsultationUpdate, models.PermConsultationPrint,
 			models.PermPrescriptionView, models.PermPrescriptionCreate, models.PermPrescriptionUpdate, models.PermPrescriptionPrint,
+			models.PermPrescriptionVerify, models.PermPrescriptionCancel,
 			models.PermReferralView, models.PermReferralCreate, models.PermReferralUpdate, models.PermReferralAccept, models.PermReferralClose,
 			models.PermPharmacyView, models.PermPharmacyDispense, models.PermPharmacyStock, models.PermPharmacyPurchase,
 			models.PermInventoryManage,
@@ -584,7 +721,7 @@ func SeedPermissions(db *gorm.DB) error {
 			models.PermDoctorView, models.PermDoctorCreate, models.PermDoctorUpdate, models.PermDoctorDelete,
 			models.PermDepartmentView, models.PermDepartmentCreate, models.PermDepartmentUpdate, models.PermDepartmentDelete,
 			models.PermUserView, models.PermUserCreate, models.PermUserUpdate, models.PermUserDelete,
-			models.PermRoleManage, models.PermConfigManage,
+			models.PermRoleView, models.PermRoleManage, models.PermConfigManage, models.PermDesignManage,
 			models.PermAuditView, models.PermDashboardView, models.PermReportsView, models.PermReportsExport,
 			models.PermLabView, models.PermLabOrder, models.PermLabCollect, models.PermLabResult,
 			models.PermLabVerify, models.PermLabReview, models.PermLabManage,
@@ -593,16 +730,16 @@ func SeedPermissions(db *gorm.DB) error {
 			models.PermAdmissionView, models.PermAdmissionCreate, models.PermAdmissionUpdate, models.PermAdmissionDischarge,
 			models.PermNoteCreate, models.PermDietCreate,
 			models.PermRecordView, models.PermRecordCreate, models.PermRecordUpdate, models.PermRecordDelete,
-			models.PermRecordView, models.PermRecordCreate, models.PermRecordUpdate, models.PermRecordDelete,
-		}, append(viewClinical, append(treatmentOperations, treatmentView...)...)...),
+		}, append(viewClinical, append(treatmentOperations, append(treatmentView, ipdMedicationAll...)...)...)...),
 		models.RoleHospitalAdmin: append([]string{
 			models.PermPatientView, models.PermPatientCreate, models.PermPatientEdit,
-			models.PermPatientUpdate, models.PermPatientDelete, models.PermPatientExport,
+			models.PermPatientUpdate, models.PermPatientExport,
 			models.PermAppointmentView, models.PermAppointmentCreate, models.PermAppointmentUpdate,
 			models.PermAppointmentCancel, models.PermAppointmentCheckin,
 			models.PermEncounterCreate, models.PermEncounterUpdate, models.PermEncounterClose,
 			models.PermConsultationCreate, models.PermConsultationUpdate, models.PermConsultationPrint,
 			models.PermPrescriptionView, models.PermPrescriptionCreate, models.PermPrescriptionUpdate, models.PermPrescriptionPrint,
+			models.PermPrescriptionVerify, models.PermPrescriptionCancel,
 			models.PermReferralView, models.PermReferralCreate, models.PermReferralUpdate, models.PermReferralAccept, models.PermReferralClose,
 			models.PermPharmacyView, models.PermPharmacyDispense, models.PermPharmacyStock, models.PermPharmacyPurchase,
 			models.PermInventoryManage,
@@ -611,6 +748,7 @@ func SeedPermissions(db *gorm.DB) error {
 			models.PermDoctorView, models.PermDoctorCreate, models.PermDoctorUpdate,
 			models.PermDepartmentView, models.PermDepartmentCreate, models.PermDepartmentUpdate,
 			models.PermUserView, models.PermUserCreate, models.PermUserUpdate,
+			models.PermRoleView, models.PermDesignManage,
 			models.PermAuditView, models.PermDashboardView, models.PermReportsView, models.PermReportsExport,
 			models.PermLabView, models.PermLabOrder, models.PermLabCollect, models.PermLabResult,
 			models.PermLabVerify, models.PermLabReview, models.PermLabManage,
@@ -619,24 +757,28 @@ func SeedPermissions(db *gorm.DB) error {
 			models.PermAdmissionView, models.PermAdmissionCreate, models.PermAdmissionUpdate, models.PermAdmissionDischarge,
 			models.PermNoteCreate, models.PermDietCreate,
 			models.PermRecordView, models.PermRecordCreate, models.PermRecordUpdate,
-		}, append(viewClinical, append(treatmentOperations, treatmentView...)...)...),
-		models.RoleReceptionist: append([]string{
+		}, append(viewClinical, append(treatmentOperations, append(treatmentView, ipdMedicationAll...)...)...)...),
+		models.RoleReceptionist: {
 			models.PermPatientView, models.PermPatientCreate, models.PermPatientUpdate,
 			models.PermAppointmentView, models.PermAppointmentCreate, models.PermAppointmentUpdate,
 			models.PermAppointmentCancel, models.PermAppointmentCheckin,
 			models.PermEncounterView, models.PermEncounterCreate, models.PermEncounterUpdate, models.PermEncounterClose,
-			models.PermPrescriptionView,
+			models.PermClinicalView,
+			models.PermPrescriptionView, models.PermPrescriptionPrint,
 			models.PermDoctorView,
 			models.PermDepartmentView,
-			models.PermBillingView, models.PermDashboardView,
-			models.PermRecordView, models.PermRecordCreate,
-		}, append(viewClinical, models.PermTreatmentView)...),
+			models.PermBillingView, models.PermBillingCreate, models.PermBillingPayment, models.PermBillPrint, models.PermReceiptPrint,
+			models.PermDashboardView,
+		},
 		models.RoleDoctor: append([]string{
 			models.PermPatientView, models.PermPatientUpdate,
 			models.PermAppointmentView,
 			models.PermEncounterCreate, models.PermEncounterUpdate, models.PermEncounterClose,
 			models.PermConsultationCreate, models.PermConsultationUpdate, models.PermConsultationPrint,
 			models.PermPrescriptionCreate, models.PermPrescriptionView, models.PermPrescriptionUpdate, models.PermPrescriptionPrint,
+			// Doctors may cancel their own prescriptions (doctor data scope is
+			// enforced by the repository); verification stays with the pharmacy.
+			models.PermPrescriptionCancel,
 			models.PermReferralCreate, models.PermReferralUpdate, models.PermReferralView, models.PermReferralAccept, models.PermReferralClose,
 			models.PermDoctorView,
 			models.PermPharmacyView,
@@ -646,13 +788,14 @@ func SeedPermissions(db *gorm.DB) error {
 			models.PermWardView, models.PermAdmissionView, models.PermAdmissionCreate, models.PermAdmissionUpdate,
 			models.PermNoteCreate, models.PermDietCreate,
 			models.PermRecordView, models.PermRecordCreate,
-		}, append(viewClinical, append(treatmentClinical, append(treatmentOperations, treatmentView...)...)...)...),
+		}, append(viewClinical, append(treatmentClinical, append(treatmentOperations, append(treatmentView, ipdMedicationDoctor...)...)...)...)...),
 		models.RolePanchakarmaDoctor: append([]string{
 			models.PermPatientView, models.PermPatientUpdate,
 			models.PermAppointmentView,
 			models.PermEncounterCreate, models.PermEncounterUpdate, models.PermEncounterClose,
 			models.PermConsultationCreate, models.PermConsultationUpdate, models.PermConsultationPrint,
 			models.PermPrescriptionCreate, models.PermPrescriptionView, models.PermPrescriptionUpdate, models.PermPrescriptionPrint,
+			models.PermPrescriptionCancel,
 			models.PermReferralCreate, models.PermReferralUpdate, models.PermReferralView, models.PermReferralAccept, models.PermReferralClose,
 			models.PermDoctorView,
 			models.PermPharmacyView,
@@ -662,7 +805,7 @@ func SeedPermissions(db *gorm.DB) error {
 			models.PermWardView, models.PermAdmissionView, models.PermAdmissionCreate, models.PermAdmissionUpdate,
 			models.PermNoteCreate, models.PermDietCreate,
 			models.PermRecordView, models.PermRecordCreate,
-		}, append(viewClinical, append(treatmentClinical, append(treatmentOperations, treatmentView...)...)...)...),
+		}, append(viewClinical, append(treatmentClinical, append(treatmentOperations, append(treatmentView, ipdMedicationDoctor...)...)...)...)...),
 		models.RoleNurse: append([]string{
 			models.PermPatientView,
 			models.PermDashboardView, models.PermDoctorView,
@@ -670,7 +813,7 @@ func SeedPermissions(db *gorm.DB) error {
 			models.PermWardView, models.PermAdmissionView, models.PermAdmissionUpdate,
 			models.PermNoteCreate, models.PermDietCreate,
 			models.PermRecordView, models.PermRecordCreate,
-		}, append(viewClinical, treatmentView...)...),
+		}, append(viewClinical, append(treatmentView, ipdMedicationNurse...)...)...),
 		models.RoleTherapist: append([]string{
 			models.PermPatientView,
 			models.PermDashboardView, models.PermDoctorView,
@@ -679,11 +822,16 @@ func SeedPermissions(db *gorm.DB) error {
 		models.RolePharmacist: append([]string{
 			models.PermPatientView,
 			models.PermPrescriptionView, models.PermPrescriptionPrint,
+			models.PermPrescriptionVerify, models.PermPrescriptionCancel,
 			models.PermPharmacyView, models.PermPharmacyDispense, models.PermPharmacyStock,
 			models.PermInventoryManage,
 			models.PermDoctorView,
 			models.PermBillingView, models.PermBillPrint, models.PermDashboardView,
-		}, models.PermClinicalView, models.PermEncounterView),
+			models.PermBillingPayment, models.PermBillingRefund,
+			// Report viewer is granted so pharmacy stock/sales/purchase reports are
+			// reachable; the UI restricts the pharmacist to those report tabs.
+			models.PermReportsView,
+		}, append([]string{models.PermClinicalView}, ipdMedicationPharmacist...)...),
 		models.RoleBillingAccounts: {
 			models.PermPatientView,
 			models.PermBillingView, models.PermBillingCreate, models.PermBillingPayment,
@@ -692,7 +840,7 @@ func SeedPermissions(db *gorm.DB) error {
 		},
 		models.RoleWardStaff: append([]string{
 			models.PermPatientView, models.PermDoctorView, models.PermDashboardView,
-		}, append(viewClinical, treatmentView...)...),
+		}, append(viewClinical, append(treatmentView, models.PermIPDMedicationView)...)...),
 		models.RoleDietKitchen: append([]string{
 			models.PermPatientView, models.PermDoctorView, models.PermDashboardView,
 			models.PermDietServe, models.PermDietManage,
@@ -704,6 +852,16 @@ func SeedPermissions(db *gorm.DB) error {
 		models.RolePatient: {
 			models.PermPatientView, models.PermPrescriptionView, models.PermBillingView, models.PermEncounterView,
 		},
+	}
+
+	// Every staff role may read its own notification inbox; the event-wise
+	// EVENT_PERMISSION mapping (mirrored in websocket/filter.go) further
+	// restricts which event types each role actually receives.
+	for roleName := range rolePerms {
+		if roleName == models.RolePatient {
+			continue
+		}
+		rolePerms[roleName] = append(rolePerms[roleName], models.PermNotificationView)
 	}
 
 	for roleName, permNames := range rolePerms {
@@ -869,17 +1027,45 @@ func SyncDepartmentMaster(db *gorm.DB) error {
 			}
 		}
 		if target == nil {
-			target = &models.Department{
-				BaseModel:   models.BaseModel{ID: uuid.New()},
-				Code:        m.Code,
-				Name:        m.Name,
-				Type:        m.Type,
-				Description: m.Description,
-				DefaultFee:  m.Fee,
-				IsActive:    true,
-			}
-			if err := db.Create(target).Error; err != nil {
-				return fmt.Errorf("database: failed to create department %s (%s): %w", m.Code, m.Name, err)
+			// The master row may exist but be soft-deleted (e.g. an admin
+			// removed it). The unique index on name/code still sees it, so
+			// reviving it is required — inserting a fresh row would violate
+			// idx_departments_name and abort startup.
+			var revive models.Department
+			reviveErr := db.Unscoped().
+				Where("(code = ? OR name = ?) AND deleted_at IS NOT NULL", m.Code, m.Name).
+				First(&revive).Error
+			switch {
+			case reviveErr == nil:
+				if err := db.Unscoped().
+					Model(&models.Department{}).
+					Where("id = ?", revive.ID).
+					Updates(map[string]interface{}{
+						"deleted_at": nil,
+						"code":       m.Code,
+						"is_active":  true,
+					}).Error; err != nil {
+					return fmt.Errorf("database: failed to revive department %s (%s): %w", m.Code, m.Name, err)
+				}
+				revive.DeletedAt = gorm.DeletedAt{}
+				revive.Code = m.Code
+				revive.IsActive = true
+				target = &revive
+			case errors.Is(reviveErr, gorm.ErrRecordNotFound):
+				target = &models.Department{
+					BaseModel:   models.BaseModel{ID: uuid.New()},
+					Code:        m.Code,
+					Name:        m.Name,
+					Type:        m.Type,
+					Description: m.Description,
+					DefaultFee:  m.Fee,
+					IsActive:    true,
+				}
+				if err := db.Create(target).Error; err != nil {
+					return fmt.Errorf("database: failed to create department %s (%s): %w", m.Code, m.Name, err)
+				}
+			default:
+				return fmt.Errorf("database: failed to look up soft-deleted department %s (%s): %w", m.Code, m.Name, reviveErr)
 			}
 		} else if target.Code != m.Code {
 			// Code migration only (e.g. PANCHA -> PANCH, SHALYA -> SALYA):

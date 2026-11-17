@@ -61,13 +61,13 @@ export function SummaryCards({ summary }: SummaryCardsProps) {
         const Icon = c.icon
         return (
           <Card key={i} className="shadow-sm border-border hover:shadow-md transition-shadow">
-            <div className="p-5 flex flex-col items-start gap-3">
-              <div className={cn('p-3 rounded-xl flex items-center justify-center shrink-0', c.bg, c.color)}>
-                <Icon size={20} />
+            <div className="p-3.5 sm:p-5 flex flex-col items-start gap-2.5 sm:gap-3">
+              <div className={cn('p-2.5 sm:p-3 rounded-xl flex items-center justify-center shrink-0', c.bg, c.color)}>
+                <Icon size={18} className="sm:w-5 sm:h-5" />
               </div>
-              <div className="min-w-0">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{c.title}</p>
-                <p className="text-xl font-bold text-foreground mt-0.5">{c.value}</p>
+              <div className="min-w-0 w-full">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground truncate">{c.title}</p>
+                <p className="text-base sm:text-xl font-bold text-foreground mt-0.5 truncate">{c.value}</p>
               </div>
             </div>
           </Card>

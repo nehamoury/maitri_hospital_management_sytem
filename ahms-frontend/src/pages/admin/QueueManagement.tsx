@@ -348,7 +348,7 @@ export default function QueueManagement() {
         encounter_type: 'OPD',
         visit_type: 'NEW',
         visit_date: todayStr,
-        consultation_fee: 250,
+        consultation_fee: 0,
       })
 
       const newEnc = res.data.data
@@ -480,76 +480,76 @@ export default function QueueManagement() {
       )}
 
       {/* 2. Top 4 KPI Metrics Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {/* Metric 1: Tokens Issued */}
-        <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs flex items-center justify-between">
-          <div>
-            <div className="text-2xl sm:text-3xl font-semibold text-slate-900 dark:text-white font-mono">
+        <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 sm:p-4 shadow-xs flex items-center justify-between">
+          <div className="min-w-0 pr-1">
+            <div className="text-xl sm:text-2xl sm:text-3xl font-semibold text-slate-900 dark:text-white font-mono truncate">
               {totalIssued}
             </div>
-            <div className="text-xs font-medium text-slate-500 dark:text-slate-400 mt-0.5">
+            <div className="text-[11px] sm:text-xs font-medium text-slate-500 dark:text-slate-400 mt-0.5 truncate">
               Tokens Issued
             </div>
-            <div className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 mt-1">
+            <div className="text-[10px] sm:text-[11px] font-bold text-emerald-600 dark:text-emerald-400 mt-0.5 truncate">
               +{totalIssued} Active
             </div>
           </div>
-          <div className="grid h-12 w-12 place-items-center rounded-2xl bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300">
-            <Users className="h-6 w-6" />
+          <div className="grid h-10 w-10 sm:h-12 sm:w-12 shrink-0 place-items-center rounded-2xl bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300">
+            <Users className="h-5 w-5 sm:h-6 sm:w-6" />
           </div>
         </div>
 
         {/* Metric 2: Served */}
-        <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs flex items-center justify-between">
-          <div>
-            <div className="text-2xl sm:text-3xl font-semibold text-slate-900 dark:text-white font-mono">
+        <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 sm:p-4 shadow-xs flex items-center justify-between">
+          <div className="min-w-0 pr-1">
+            <div className="text-xl sm:text-2xl sm:text-3xl font-semibold text-slate-900 dark:text-white font-mono truncate">
               {completedList.length}
             </div>
-            <div className="text-xs font-medium text-slate-500 dark:text-slate-400 mt-0.5">
+            <div className="text-[11px] sm:text-xs font-medium text-slate-500 dark:text-slate-400 mt-0.5 truncate">
               Served (Completed)
             </div>
-            <div className="text-[11px] font-bold text-teal-600 dark:text-teal-400 mt-1">
+            <div className="text-[10px] sm:text-[11px] font-bold text-teal-600 dark:text-teal-400 mt-0.5 truncate">
               {servedPercentage}% of OPD
             </div>
           </div>
-          <div className="grid h-12 w-12 place-items-center rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">
-            <CheckCircle2 className="h-6 w-6" />
+          <div className="grid h-10 w-10 sm:h-12 sm:w-12 shrink-0 place-items-center rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">
+            <CheckCircle2 className="h-5 w-5 sm:h-6 sm:w-6" />
           </div>
         </div>
 
         {/* Metric 3: Waiting Now */}
-        <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs flex items-center justify-between">
-          <div>
-            <div className="text-2xl sm:text-3xl font-semibold text-amber-600 dark:text-amber-400 font-mono">
+        <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 sm:p-4 shadow-xs flex items-center justify-between">
+          <div className="min-w-0 pr-1">
+            <div className="text-xl sm:text-2xl sm:text-3xl font-semibold text-amber-600 dark:text-amber-400 font-mono truncate">
               {waitingList.length}
             </div>
-            <div className="text-xs font-medium text-slate-500 dark:text-slate-400 mt-0.5">
+            <div className="text-[11px] sm:text-xs font-medium text-slate-500 dark:text-slate-400 mt-0.5 truncate">
               Waiting Now
             </div>
-            <div className="text-[11px] font-bold text-amber-600 mt-1">
+            <div className="text-[10px] sm:text-[11px] font-bold text-amber-600 mt-0.5 truncate">
               {skippedCount > 0 ? `${skippedCount} skipped` : 'In Queue'}
             </div>
           </div>
-          <div className="grid h-12 w-12 place-items-center rounded-2xl bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300">
-            <Clock className="h-6 w-6" />
+          <div className="grid h-10 w-10 sm:h-12 sm:w-12 shrink-0 place-items-center rounded-2xl bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300">
+            <Clock className="h-5 w-5 sm:h-6 sm:w-6" />
           </div>
         </div>
 
         {/* Metric 4: Avg Wait */}
-        <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs flex items-center justify-between">
-          <div>
-            <div className="text-2xl sm:text-3xl font-semibold text-blue-600 dark:text-blue-400 font-mono">
+        <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 sm:p-4 shadow-xs flex items-center justify-between">
+          <div className="min-w-0 pr-1">
+            <div className="text-xl sm:text-2xl sm:text-3xl font-semibold text-blue-600 dark:text-blue-400 font-mono truncate">
               ~12 min
             </div>
-            <div className="text-xs font-medium text-slate-500 dark:text-slate-400 mt-0.5">
+            <div className="text-[11px] sm:text-xs font-medium text-slate-500 dark:text-slate-400 mt-0.5 truncate">
               Avg. Wait Time
             </div>
-            <div className="text-[11px] font-bold text-slate-400 mt-1">
+            <div className="text-[10px] sm:text-[11px] font-bold text-slate-400 mt-0.5 truncate">
               Goal 15 min
             </div>
           </div>
-          <div className="grid h-12 w-12 place-items-center rounded-2xl bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300">
-            <Calendar className="h-6 w-6" />
+          <div className="grid h-10 w-10 sm:h-12 sm:w-12 shrink-0 place-items-center rounded-2xl bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300">
+            <Calendar className="h-5 w-5 sm:h-6 sm:w-6" />
           </div>
         </div>
       </div>
@@ -927,7 +927,7 @@ export default function QueueManagement() {
             <span className="text-xs text-slate-400 font-semibold">{doctors.length} Doctors</span>
           </div>
 
-          <div className="space-y-3">
+          <div className="space-y-3 max-h-[520px] overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-slate-200 dark:scrollbar-thumb-slate-700">
             {doctors.map((doc, idx) => (
               <div
                 key={doc.id}

@@ -119,19 +119,19 @@ export default function PortalAppointments() {
   const statusColor = (s: string) => (s === 'COMPLETED' ? 'green' : s === 'CANCELLED' ? 'red' : 'amber')
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-8">
+    <div className="mx-auto max-w-4xl px-3.5 sm:px-4 py-4 sm:py-8">
       {/* Premium Hero Banner */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-emerald-800 to-teal-700 p-6 text-white shadow-lg mb-6">
+      <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-r from-emerald-800 to-teal-700 p-4 sm:p-6 text-white shadow-lg mb-4 sm:mb-6">
         <div className="absolute right-0 top-0 h-32 w-32 rounded-full bg-white/5 blur-2xl"></div>
-        <div className="relative flex items-center justify-between">
+        <div className="relative flex items-center justify-between gap-3">
           <div className="space-y-1">
             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-950/40 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-emerald-200 border border-emerald-700/20">
               Maitri Ayurveda Portal
             </span>
-            <h1 className="text-xl md:text-2xl font-extrabold tracking-tight">My Appointments</h1>
+            <h1 className="text-lg sm:text-xl md:text-2xl font-extrabold tracking-tight">My Appointments</h1>
             <p className="text-emerald-100/70 text-xs md:text-sm">Book and track your consultations</p>
           </div>
-          <Link to="/portal" className="shrink-0 rounded-full bg-white/10 px-4 py-1.5 text-xs font-semibold text-white hover:bg-white/20 transition-colors border border-white/10">
+          <Link to="/portal" className="shrink-0 rounded-full bg-white/10 px-3 sm:px-4 py-1.5 text-xs font-semibold text-white hover:bg-white/20 transition-colors border border-white/10">
             ← Dashboard
           </Link>
         </div>
@@ -140,7 +140,7 @@ export default function PortalAppointments() {
 
       <Card className="mb-6 overflow-visible">
         <CardHeader title="Book New Appointment" />
-        <form onSubmit={book} className="p-6 space-y-6">
+        <form onSubmit={book} className="p-4 sm:p-6 space-y-4 sm:space-y-6">
           <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-4">
             
             {/* Custom Department Dropdown */}

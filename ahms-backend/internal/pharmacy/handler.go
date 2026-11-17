@@ -146,44 +146,62 @@ func (h *Handler) UpdateMedicine(c *gin.Context) {
 }
 
 // AdjustStock godoc
-// @Summary      Adjust medicine stock (purchase / adjustment)
+// @Summary      Legacy stock adjustment (disabled)
+// @Description  Deprecated. Stock receipts must use POST /medicines/{id}/receive so a batch is always created; corrections use POST /batches/{id}/adjust. Keeping this route would let medicines.stock_qty drift from the batch ledger.
+// @Tags         pharmacy
+// @Produce      json
+// @Security     BearerAuth
+// @Param        id path string true "Medicine ID"
+// @Success      400 {object} utils.APIResponse
+// @Router       /medicines/{id}/stock [post]
+// @Deprecated
+func (h *Handler) AdjustStock(c *gin.Context) {
+	if _, err := uuid.Parse(c.Param("id")); err != nil {
+		utils.Fail(c, http.StatusBadRequest, "invalid medicine id")
+		return
+	}
+	utils.Fail(c, http.StatusBadRequest, "stock must be received via POST /medicines/{id}/receive or corrected via POST /batches/{id}/adjust so the batch ledger stays authoritative")
+}
+
+// ReceiveStock godoc
+// @Summary      Receive stock into a batch
+// @Description  Books a physical stock receipt into a batch (created when new) and recomputes the medicine balance from the batch ledger.
 // @Tags         pharmacy
 // @Accept       json
 // @Produce      json
 // @Security     BearerAuth
 // @Param        id path string true "Medicine ID"
-// @Param        request body StockAdjustRequest true "Stock adjustment"
-// @Success      200 {object} utils.APIResponse{data=MedicineResponse}
-// @Router       /medicines/{id}/stock [post]
-func (h *Handler) AdjustStock(c *gin.Context) {
+// @Param        request body ReceiveStockRequest true "Stock receipt"
+// @Success      201 {object} utils.APIResponse{data=BatchResponse}
+// @Router       /medicines/{id}/receive [post]
+func (h *Handler) ReceiveStock(c *gin.Context) {
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
 		utils.Fail(c, http.StatusBadRequest, "invalid medicine id")
 		return
 	}
-	var req StockAdjustRequest
+	var req ReceiveStockRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		utils.Fail(c, http.StatusBadRequest, "invalid request payload: "+err.Error())
 		return
 	}
 	userIDStr, _ := c.Get("user_id")
 	userID, _ := uuid.Parse(userIDStr.(string))
-	m, err := h.service.AdjustStock(id, req, userID)
+	batch, err := h.service.ReceiveIntoBatch(id, req, userID)
 	if err != nil {
-		if errors.Is(err, ErrInsufficientStock) {
-			utils.Fail(c, http.StatusConflict, "stock cannot go negative")
-			return
-		}
-		if errors.Is(err, ErrNotFound) {
+		switch {
+		case errors.Is(err, ErrNotFound):
 			utils.Fail(c, http.StatusNotFound, "medicine not found")
-			return
+		case errors.Is(err, ErrSupplierNotFound):
+			utils.Fail(c, http.StatusNotFound, "supplier not found")
+		default:
+			utils.Fail(c, http.StatusBadRequest, err.Error())
 		}
-		utils.Fail(c, http.StatusBadRequest, err.Error())
 		return
 	}
-	utils.Success(c, http.StatusOK, "stock adjusted", toMedicineResponse(m))
+	utils.Success(c, http.StatusCreated, "stock received", toBatchResponse(batch))
 	if h.audit != nil {
-		_ = h.audit.Log(c, "inventory.adjust", "medicine", id.String())
+		_ = h.audit.Log(c, "inventory.receive", "medicine", id.String())
 	}
 }
 
@@ -297,6 +315,12 @@ func (h *Handler) Dispense(c *gin.Context) {
 			return
 		case errors.Is(err, ErrNoBatchesForMed):
 			utils.Fail(c, http.StatusConflict, "no eligible batches in stock for this medicine")
+			return
+		case errors.Is(err, ErrPrescriptionCancelled):
+			utils.Fail(c, http.StatusConflict, "this prescription has been cancelled and cannot be dispensed")
+			return
+		case errors.Is(err, ErrPrescriptionNotVerified):
+			utils.Fail(c, http.StatusConflict, "this prescription must be verified by the pharmacy before it can be dispensed")
 			return
 		}
 		utils.Fail(c, http.StatusBadRequest, err.Error())

@@ -1,6 +1,7 @@
 package patients
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"github.com/ahms/backend/internal/audit"
 	"github.com/ahms/backend/internal/models"
 	"github.com/ahms/backend/internal/utils"
+	"github.com/ahms/backend/internal/websocket"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 )
@@ -18,6 +20,7 @@ type Handler struct {
 	service   Service
 	audit     *audit.Recorder
 	uploadDir string
+	wsHub     *websocket.Hub
 }
 
 // NewHandler builds a Handler.
@@ -30,6 +33,9 @@ func (h *Handler) SetAuditRecorder(r *audit.Recorder) { h.audit = r }
 
 // SetUploadDir sets the base directory used to persist patient photos.
 func (h *Handler) SetUploadDir(dir string) { h.uploadDir = dir }
+
+// SetWebSocketHub attaches the realtime hub used to push live notifications.
+func (h *Handler) SetWebSocketHub(hub *websocket.Hub) { h.wsHub = hub }
 
 // toResponseWithIDs builds a PatientResponse, exposing full government/
 // other identifiers only when expose is true (see Handler.canExposeIDs).
@@ -275,9 +281,23 @@ func (h *Handler) Create(c *gin.Context) {
 		return
 	}
 
-	utils.Success(c, http.StatusCreated, "patient registered", toResponseWithIDs(patient, h.canExposeIDs(c)))
+	resp := toResponseWithIDs(patient, h.canExposeIDs(c))
+	utils.Success(c, http.StatusCreated, "patient registered", resp)
 	if h.audit != nil {
 		_ = h.audit.Log(c, "patient.create", "patient", patient.ID.String())
+	}
+	if h.wsHub != nil {
+		payload := map[string]interface{}{
+			"type":         "PATIENT_REGISTERED",
+			"patient_id":   resp.ID,
+			"patient_name": resp.FullName,
+			"uhid":         resp.UHID,
+			"gender":       resp.Gender,
+			"age":          resp.Age,
+		}
+		if b, err := json.Marshal(payload); err == nil {
+			h.wsHub.Broadcast(b)
+		}
 	}
 }
 

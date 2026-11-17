@@ -79,7 +79,9 @@ if [ -n "${OFF_SITE_DEST}" ]; then
       && log "off-site copy ok via rsync" \
       || { log "off-site copy FAILED (rsync)"; exit 1; }
   else
-    log "off-site copy SKIPPED (neither rclone nor rsync installed)"
+    log "off-site copy FAILED (OFF_SITE_DEST set but neither rclone nor rsync is installed)"
+    echo "AHMS BACKUP OFF-SITE FAILED: install rclone or rsync, or unset OFF_SITE_DEST" >&2
+    exit 1
   fi
 fi
 

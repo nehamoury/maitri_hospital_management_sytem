@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api, errorMessage, openPrescriptionPrint, openDocPrint, downloadBillPdf } from '../../lib/api'
 import { Can } from '../../lib/can'
-import { Card, Badge, EmptyState, Spinner, Button, Input, Select } from '../../components/ui'
+import { Card, Badge, EmptyState, Spinner, Button, Input, Select, Textarea } from '../../components/ui'
 
 interface RxItem {
   id: string
@@ -27,6 +27,11 @@ interface Prescription {
   patient_uh_id: string
   items: RxItem[]
   created_at: string
+  verified_at?: string
+  verified_by_name?: string
+  cancelled_at?: string
+  cancelled_by_name?: string
+  cancellation_reason?: string
 }
 
 interface Medicine {
@@ -38,6 +43,8 @@ interface Medicine {
   expiry_date: string
   stock_qty: number
   low_stock_threshold: number
+  selling_price: number
+  tax_rate: number
 }
 
 interface DispenseAllocation {
@@ -79,24 +86,67 @@ interface DispenseResult {
 const PAYMENT_METHODS = ['CASH', 'CARD', 'UPI']
 const inr = (n: number) => `₹${(n ?? 0).toFixed(2)}`
 
+const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
+
+// normalizeMedName makes prescription text and master names comparable:
+// "tripla (churna )" and "Tripla Churna" both become "tripla churna".
+const normalizeMedName = (s: string) =>
+  (s || '')
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/[^a-z0-9 ]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+const findMedicine = (list: Medicine[], name: string): Medicine | undefined => {
+  const target = normalizeMedName(name)
+  if (!target) return undefined
+  const exact = list.find((m) => normalizeMedName(m.name) === target)
+  if (exact) return exact
+  const contains = list.find((m) => {
+    const n = normalizeMedName(m.name)
+    return n.startsWith(target) || target.startsWith(n)
+  })
+  if (contains) return contains
+  return list.find((m) => {
+    const n = normalizeMedName(m.name)
+    return n.includes(target) || target.includes(n)
+  })
+}
+
 const STATUS_FILTERS = [
+  { key: '', label: 'All' },
   { key: 'PRESCRIBED', label: 'Prescribed' },
+  { key: 'VERIFIED', label: 'Verified' },
   { key: 'PARTIALLY_DISPENSED', label: 'Partially Dispensed' },
   { key: 'DISPENSED', label: 'Dispensed' },
+  { key: 'CANCELLED', label: 'Cancelled' },
 ]
 
 const statusBadge = (s: string) => {
   if (s === 'DISPENSED') return <Badge color="green">DISPENSED</Badge>
   if (s === 'PARTIALLY_DISPENSED') return <Badge color="amber">PARTIALLY DISPENSED</Badge>
+  if (s === 'VERIFIED') return <Badge color="purple">VERIFIED</Badge>
+  if (s === 'CANCELLED') return <Badge color="red">CANCELLED</Badge>
   return <Badge color="blue">PRESCRIBED</Badge>
+}
+
+// Only verified (or already partially dispensed) prescriptions may be
+// dispensed; the backend enforces the same rule under a row lock.
+const isDispensable = (status: string) => status === 'VERIFIED' || status === 'PARTIALLY_DISPENSED'
+
+interface PrescriptionActionResponse {
+  prescription: Prescription
+  duplicate: boolean
 }
 
 export default function Dispensing() {
   const [list, setList] = useState<Prescription[] | null>(null)
   const [medicines, setMedicines] = useState<Medicine[]>([])
   const [search, setSearch] = useState('')
-  const [status, setStatus] = useState('PRESCRIBED')
+  const [status, setStatus] = useState('')
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
   const [loading, setLoading] = useState(false)
   const [openId, setOpenId] = useState<string | null>(null)
   const [quantities, setQuantities] = useState<Record<string, string>>({})
@@ -107,6 +157,8 @@ export default function Dispensing() {
   const [result, setResult] = useState<DispenseResult | null>(null)
   const [returnOpen, setReturnOpen] = useState(false)
   const [returnReason, setReturnReason] = useState('')
+  const [cancelTarget, setCancelTarget] = useState<Prescription | null>(null)
+  const [cancelReason, setCancelReason] = useState('')
 
   const load = () => {
     const params: Record<string, string> = {}
@@ -120,11 +172,15 @@ export default function Dispensing() {
 
   useEffect(load, [search, status])
 
-  useEffect(() => {
+  const loadMedicines = () => {
     api
       .get<{ data: Medicine[] }>('/medicines')
       .then((res) => setMedicines(res.data.data))
       .catch(() => {})
+  }
+
+  useEffect(() => {
+    loadMedicines()
   }, [])
 
   const remaining = (item: RxItem) => Math.max(0, item.quantity - item.dispensed_qty)
@@ -133,7 +189,7 @@ export default function Dispensing() {
     const map: Record<string, string> = {}
     for (const rx of list ?? []) {
       for (const it of rx.items) {
-        const match = medicines.find((m) => m.name.toLowerCase() === it.medicine.toLowerCase())
+        const match = findMedicine(medicines, it.medicine)
         if (match) map[it.id] = match.id
       }
     }
@@ -189,12 +245,74 @@ export default function Dispensing() {
       setResult(res.data.data)
       setOpenId(null)
       load()
+      loadMedicines()
     } catch (err) {
       setError(errorMessage(err, 'Failed to dispense'))
     } finally {
       setLoading(false)
     }
   }
+
+  const applyAction = (updated: Prescription) => {
+    setList(
+      (prev) =>
+        prev?.map((r) => (r.id === updated.id ? { ...r, ...updated, items: updated.items ?? r.items } : r)) ?? prev,
+    )
+  }
+
+  const verify = async (rx: Prescription) => {
+    setError('')
+    setNotice('')
+    setLoading(true)
+    try {
+      const res = await api.post<{ data: PrescriptionActionResponse }>(`/prescriptions/${rx.id}/verify`)
+      applyAction(res.data.data.prescription)
+      setNotice(
+        res.data.data.duplicate
+          ? 'Prescription was already verified.'
+          : 'Prescription verified — it can now be dispensed.',
+      )
+      load()
+    } catch (err) {
+      setError(errorMessage(err, 'Failed to verify prescription'))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const submitCancel = async () => {
+    if (!cancelTarget) return
+    setError('')
+    setNotice('')
+    const reason = cancelReason.trim()
+    if (reason.length < 3) {
+      setError('Enter a cancellation reason of at least 3 characters')
+      return
+    }
+    setLoading(true)
+    try {
+      const res = await api.post<{ data: PrescriptionActionResponse }>(`/prescriptions/${cancelTarget.id}/cancel`, {
+        reason,
+      })
+      applyAction(res.data.data.prescription)
+      setNotice(
+        res.data.data.duplicate
+          ? 'Prescription was already cancelled.'
+          : 'Prescription cancelled. Already dispensed medicines and their bill are unchanged.',
+      )
+      setCancelTarget(null)
+      setCancelReason('')
+      setOpenId(null)
+      load()
+    } catch (err) {
+      setError(errorMessage(err, 'Failed to cancel prescription'))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const canCancel = (s: string) =>
+    s === 'PRESCRIBED' || s === 'VERIFIED' || s === 'PARTIALLY_DISPENSED'
 
   const returnDispensing = async () => {
     if (!result) return
@@ -212,6 +330,7 @@ export default function Dispensing() {
       setReturnOpen(false)
       setReturnReason('')
       load()
+      loadMedicines()
     } catch (err) {
       setError(errorMessage(err, 'Failed to return dispensing'))
     } finally {
@@ -222,26 +341,38 @@ export default function Dispensing() {
   const medicineOptions = (itemId: string, rxId: string) => {
     const rx = list?.find((r) => r.id === rxId)
     const item = rx?.items.find((i) => i.id === itemId)
-    const name = item?.medicine.toLowerCase() ?? ''
-    const matches = medicines.filter((m) => m.name.toLowerCase().includes(name))
-    const options = matches.length > 0 ? matches : medicines
-    return options
+    const target = normalizeMedName(item?.medicine ?? '')
+    const matches = medicines.filter((m) => {
+      const n = normalizeMedName(m.name)
+      return target !== '' && (n.includes(target) || target.includes(n))
+    })
+    return matches.length > 0 ? matches : medicines
   }
 
   return (
     <div>
       {error && <div className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
+      {notice && <div className="mb-4 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{notice}</div>}
 
       {result && (
         <Card className="mb-6">
           <div className="flex items-center justify-between border-b border-slate-200 p-4">
             <div>
-              <h3 className="font-semibold text-slate-800">
-                {result.status === 'REVERSED'
-                  ? <>Returned <Badge color="slate">REVERSED</Badge></>
-                  : <>Dispensed {result.duplicate ? '(already recorded)' : ''}</>}
+              <h3 className="flex items-center gap-2 font-semibold text-slate-800">
+                {result.status === 'REVERSED' ? (
+                  <>Returned <Badge color="slate">REVERSED</Badge></>
+                ) : (
+                  <>
+                    Dispensed {result.duplicate ? '(already recorded)' : ''}
+                    {result.bill && <Badge color="purple">PHARMACY BILL</Badge>}
+                  </>
+                )}
               </h3>
-              {result.bill && <p className="font-mono text-xs text-slate-500">{result.bill.bill_no}</p>}
+              {result.bill && (
+                <p className="font-mono text-xs text-slate-500">
+                  {result.bill.bill_no} · separate from hospital billing
+                </p>
+              )}
             </div>
             <div className="flex gap-2">
               {result.bill && (
@@ -399,7 +530,29 @@ export default function Dispensing() {
 
                 {openId === rx.id && (
                   <div className="border-t border-slate-100 bg-slate-50/50 px-4 py-4">
-                    {rx.items.length === 0 ? (
+                    <LifecyclePanel
+                      rx={rx}
+                      loading={loading}
+                      onVerify={() => verify(rx)}
+                      onCancel={() => {
+                        setCancelTarget(rx)
+                        setCancelReason('')
+                      }}
+                      canCancel={canCancel(rx.status)}
+                    />
+                    {rx.status === 'CANCELLED' ? (
+                      <p className="mt-3 text-sm text-red-700">
+                        Dispensing is blocked because this prescription was cancelled.
+                      </p>
+                    ) : rx.status === 'DISPENSED' ? (
+                      <p className="mt-3 text-sm text-slate-500">
+                        This prescription is fully dispensed — nothing remains to issue.
+                      </p>
+                    ) : !isDispensable(rx.status) ? (
+                      <p className="mt-3 text-sm text-amber-700">
+                        This prescription must be verified before any medicine can be dispensed.
+                      </p>
+                    ) : rx.items.length === 0 ? (
                       <p className="text-sm text-slate-500">No medicine lines on this prescription.</p>
                     ) : (
                       <div className="space-y-3">
@@ -431,7 +584,9 @@ export default function Dispensing() {
                                   <option value="">No stock link</option>
                                   {medicineOptions(it.id, rx.id).map((m) => (
                                     <option key={m.id} value={m.id}>
-                                      {m.name} ({m.batch_number || 'no batch'} · {m.stock_qty} {m.unit})
+                                      {m.name} ({m.batch_number || 'no batch'} · {m.stock_qty} {m.unit} · ₹
+                                      {(m.selling_price ?? 0).toFixed(2)}
+                                      {m.expiry_date ? ` · exp ${new Date(m.expiry_date).toLocaleDateString('en-IN')}` : ''})
                                     </option>
                                   ))}
                                 </Select>
@@ -453,6 +608,14 @@ export default function Dispensing() {
                             </div>
                           )
                         })}
+                        <BillEstimate
+                          rx={rx}
+                          medicines={medicines}
+                          selections={medSelections}
+                          quantities={quantities}
+                          discount={discount}
+                          amountPaid={amountPaid}
+                        />
                         <div className="grid gap-3 rounded-lg border border-slate-200 bg-white p-3 sm:grid-cols-4 sm:items-end">
                           <div>
                             <label className="mb-1 block text-xs font-medium text-slate-500">Payment Method</label>
@@ -473,12 +636,13 @@ export default function Dispensing() {
                             <Input type="number" min={0} value={amountPaid} onChange={(e) => setAmountPaid(e.target.value)} placeholder="Pay in full" />
                           </div>
                           <p className="text-xs text-slate-400 sm:col-span-1">
-                            Stock is deducted FEFO automatically and a pharmacy bill is generated.
+                            Stock is deducted FEFO automatically. A <strong>separate pharmacy bill</strong> (PHARM
+                            series) is generated — it never touches the hospital bill.
                           </p>
                         </div>
                         <div className="flex justify-end gap-2">
                           <Button variant="secondary" onClick={() => setOpenId(null)}>
-                            Cancel
+                            Close
                           </Button>
                           <Button onClick={() => dispense(rx)} disabled={loading}>
                             {loading ? 'Dispensing...' : 'Dispense'}
@@ -493,6 +657,222 @@ export default function Dispensing() {
           </div>
         )}
       </Card>
+
+      {cancelTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="cancel-prescription-title"
+        >
+          <div className="w-full max-w-lg rounded-xl bg-white shadow-xl">
+            <div className="border-b border-slate-200 p-4">
+              <h3 id="cancel-prescription-title" className="font-semibold text-slate-800">
+                Cancel prescription
+              </h3>
+              <p className="mt-1 text-sm text-slate-500">
+                {cancelTarget.patient_name} · <span className="font-mono text-xs">{cancelTarget.patient_uh_id}</span>
+              </p>
+            </div>
+            <div className="space-y-3 p-4">
+              <p className="text-sm text-slate-600">
+                {cancelTarget.status === 'PARTIALLY_DISPENSED'
+                  ? 'Medicines already dispensed, their stock movements and the pharmacy bill stay intact. Only the remaining quantity is cancelled.'
+                  : 'This prescription will stop being dispensable. The change is permanently recorded in the audit history.'}
+              </p>
+              <div>
+                <label htmlFor="cancel-reason" className="mb-1 block text-xs font-medium text-slate-500">
+                  Cancellation reason (required)
+                </label>
+                <Textarea
+                  id="cancel-reason"
+                  rows={3}
+                  value={cancelReason}
+                  onChange={(e) => setCancelReason(e.target.value)}
+                  placeholder="e.g. Patient refused treatment, duplicate prescription, adverse drug interaction..."
+                  autoFocus
+                />
+                <p className="mt-1 text-xs text-slate-400">Minimum 3 characters.</p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 border-t border-slate-200 p-4">
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setCancelTarget(null)
+                  setCancelReason('')
+                }}
+                disabled={loading}
+              >
+                Keep prescription
+              </Button>
+              <Button variant="danger" onClick={submitCancel} disabled={loading || cancelReason.trim().length < 3}>
+                {loading ? 'Cancelling...' : 'Confirm cancellation'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// LifecyclePanel shows verification/cancellation details and the actions that
+// are valid for the current status. The backend enforces the same rules.
+function LifecyclePanel({
+  rx,
+  loading,
+  onVerify,
+  onCancel,
+  canCancel,
+}: {
+  rx: Prescription
+  loading: boolean
+  onVerify: () => void
+  onCancel: () => void
+  canCancel: boolean
+}) {
+  const verified = rx.status === 'VERIFIED' || !!rx.verified_at
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white p-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1 text-sm">
+          {verified && (
+            <p className="text-slate-600">
+              <span className="font-medium text-purple-700">Verified</span>
+              {rx.verified_by_name ? ` by ${rx.verified_by_name}` : ''}
+              {rx.verified_at ? ` on ${new Date(rx.verified_at).toLocaleString()}` : ''}
+            </p>
+          )}
+          {rx.cancelled_at && (
+            <div className="text-red-700">
+              <p>
+                <span className="font-medium">Cancelled</span>
+                {rx.cancelled_by_name ? ` by ${rx.cancelled_by_name}` : ''}
+                {rx.cancelled_at ? ` on ${new Date(rx.cancelled_at).toLocaleString()}` : ''}
+              </p>
+              {rx.cancellation_reason && <p className="text-sm">Reason: {rx.cancellation_reason}</p>}
+            </div>
+          )}
+          {!verified && !rx.cancelled_at && <p className="text-slate-500">Awaiting pharmacy verification.</p>}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {rx.status === 'PRESCRIBED' && (
+            <Can permission="prescription.verify">
+              <Button onClick={onVerify} disabled={loading}>
+                {loading ? 'Verifying...' : 'Verify Prescription'}
+              </Button>
+            </Can>
+          )}
+          {canCancel && (
+            <Can permission="prescription.cancel">
+              <Button variant="danger" onClick={onCancel} disabled={loading}>
+                Cancel Prescription
+              </Button>
+            </Can>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// BillEstimate shows the pharmacist exactly what the patient will be charged
+// before stock is deducted. Prices come from the medicine master (batch prices
+// can vary slightly, so the final bill is authoritative).
+function BillEstimate({
+  rx,
+  medicines,
+  selections,
+  quantities,
+  discount,
+  amountPaid,
+}: {
+  rx: Prescription
+  medicines: Medicine[]
+  selections: Record<string, string>
+  quantities: Record<string, string>
+  discount: string
+  amountPaid: string
+}) {
+  const lines = rx.items
+    .map((it) => {
+      const med = medicines.find((m) => m.id === selections[it.id])
+      const qty = Number(quantities[it.id]) || 0
+      const price = med?.selling_price ?? 0
+      const taxRate = med?.tax_rate ?? 0
+      const base = round2(qty * price)
+      const tax = round2((base * taxRate) / 100)
+      return { id: it.id, name: it.medicine, qty, base, tax, linked: !!med }
+    })
+    .filter((l) => l.qty > 0)
+
+  const subtotal = round2(lines.reduce((s, l) => s + l.base, 0))
+  const tax = round2(lines.reduce((s, l) => s + l.tax, 0))
+  const disc = Math.min(Math.max(Number(discount) || 0, 0), round2(subtotal + tax))
+  const net = round2(Math.max(0, subtotal + tax - disc))
+  const paid = amountPaid === '' ? net : Math.min(Math.max(Number(amountPaid) || 0, 0), net)
+  const due = round2(net - paid)
+  const unlinked = lines.filter((l) => !l.linked).length
+
+  if (lines.length === 0) {
+    return (
+      <div className="rounded-lg border border-dashed border-slate-300 bg-white p-3 text-sm text-slate-500">
+        Enter a quantity and pick stock for at least one medicine to see the patient bill.
+      </div>
+    )
+  }
+
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white p-3">
+      <div className="mb-2 flex items-center justify-between">
+        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Estimated patient bill</p>
+        <Badge color="purple">PHARMACY ONLY</Badge>
+      </div>
+      <div className="space-y-1 text-sm">
+        {lines.map((l) => (
+          <div key={l.id} className="flex items-center justify-between gap-2">
+            <span className={l.linked ? 'text-slate-700' : 'text-amber-700'}>
+              {l.name} <span className="text-xs text-slate-400">× {l.qty}</span>
+            </span>
+            <span className="text-slate-700">{inr(l.base + l.tax)}</span>
+          </div>
+        ))}
+      </div>
+      <div className="mt-2 space-y-1 border-t border-slate-200 pt-2 text-sm">
+        <div className="flex justify-between text-slate-600">
+          <span>Subtotal</span>
+          <span>{inr(subtotal)}</span>
+        </div>
+        <div className="flex justify-between text-slate-600">
+          <span>Tax</span>
+          <span>{inr(tax)}</span>
+        </div>
+        {disc > 0 && (
+          <div className="flex justify-between text-slate-600">
+            <span>Discount</span>
+            <span>-{inr(disc)}</span>
+          </div>
+        )}
+        <div className="flex justify-between font-semibold text-slate-800">
+          <span>Net payable</span>
+          <span>{inr(net)}</span>
+        </div>
+        <div className="flex justify-between text-emerald-700">
+          <span>Received</span>
+          <span>{inr(paid)}</span>
+        </div>
+        <div className={`flex justify-between font-medium ${due > 0 ? 'text-red-600' : 'text-slate-500'}`}>
+          <span>Balance due</span>
+          <span>{inr(due)}</span>
+        </div>
+      </div>
+      {unlinked > 0 && (
+        <p className="mt-2 text-xs text-amber-700">
+          {unlinked} line{unlinked > 1 ? 's' : ''} has no stock link — select a medicine above or the bill will be
+          incomplete.
+        </p>
+      )}
     </div>
   )
 }

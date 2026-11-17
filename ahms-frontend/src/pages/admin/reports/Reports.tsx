@@ -1,5 +1,6 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
+import { useAuth } from '@/lib/auth'
 import type { ReportFilters as Filters } from '@/lib/api'
 import { reportsApi, api } from '@/lib/api'
 import { ReportFilters } from './components/ReportFilters'
@@ -43,25 +44,46 @@ const TABS = [
   { id: 'pharmacy-valuation', label: 'Stock Valuation', desc: 'Live batch stock valued at weighted cost and retail, with unrealised margin.' },
 ]
 
+// Reports a pharmacist may open. The sidebar hides the rest, and this list
+// keeps a direct URL from rendering a hospital-wide report.
+const PHARMACY_REPORT_IDS = new Set([
+  'pharmacy-dispensing',
+  'pharmacy-stock',
+  'pharmacy-purchase',
+  'pharmacy-sales',
+  'pharmacy-valuation',
+])
+
 export default function Reports() {
   const { reportType } = useParams<{ reportType?: string }>()
   const [searchParams] = useSearchParams()
+  const { user } = useAuth()
+  const isPharmacist = user?.role_name === 'PHARMACIST'
 
-  // Determine active tab from URL param (:reportType) or query (?tab=) or default to 'summary'
+  const tabs = useMemo(
+    () => (isPharmacist ? TABS.filter((t) => PHARMACY_REPORT_IDS.has(t.id)) : TABS),
+    [isPharmacist],
+  )
+  const defaultTab = tabs[0]?.id ?? 'summary'
+
+  // Determine active tab from URL param (:reportType) or query (?tab=) or the
+  // first tab this role is allowed to see.
   const activeTab = useMemo(() => {
-    if (reportType && TABS.some((t) => t.id === reportType)) {
+    if (reportType && tabs.some((t) => t.id === reportType)) {
       return reportType
     }
     const queryTab = searchParams.get('tab')
-    if (queryTab && TABS.some((t) => t.id === queryTab)) {
+    if (queryTab && tabs.some((t) => t.id === queryTab)) {
       return queryTab
     }
-    return 'summary'
-  }, [reportType, searchParams])
+    return defaultTab
+  }, [reportType, searchParams, tabs, defaultTab])
 
   const [loading, setLoading] = useState(false)
   const [reportData, setReportData] = useState<any>(null)
   const [departments, setDepartments] = useState<{ id: string; name: string }[]>([])
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
+  const fetchRef = useRef<(silent?: boolean) => Promise<void>>(async () => {})
 
   // Set default dates: Last 30 days
   const [filters, setFilters] = useState<Filters>(() => {
@@ -100,8 +122,8 @@ export default function Reports() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab, filters.from, filters.to, filters.department_id, filters.group_by, filters.expiry_days])
 
-  const fetchReport = async () => {
-    setLoading(true)
+  const fetchReport = async (silent = false) => {
+    if (!silent) setLoading(true)
     try {
       let data
       switch (activeTab) {
@@ -143,15 +165,38 @@ export default function Reports() {
           break
       }
       setReportData(data?.data || null)
+      setLastUpdated(new Date())
     } catch (err: any) {
-      toast.error('Failed to load report data')
+      if (!silent) toast.error('Failed to load report data')
       console.error(err)
     } finally {
-      setLoading(false)
+      if (!silent) setLoading(false)
     }
   }
 
-  const currentTabInfo = TABS.find((t) => t.id === activeTab) || TABS[0]
+  // Keep the newest fetchReport in a ref so the live-refresh loop below never
+  // captures a stale activeTab / date range.
+  useEffect(() => {
+    fetchRef.current = fetchReport
+  })
+
+  // Live refresh: re-fetch the active report every 20s while the tab is
+  // visible, and immediately when the user returns to the tab/window.
+  useEffect(() => {
+    const refreshIfVisible = () => {
+      if (document.visibilityState === 'visible') void fetchRef.current(true)
+    }
+    const timer = window.setInterval(refreshIfVisible, 20000)
+    window.addEventListener('focus', refreshIfVisible)
+    document.addEventListener('visibilitychange', refreshIfVisible)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', refreshIfVisible)
+      document.removeEventListener('visibilitychange', refreshIfVisible)
+    }
+  }, [])
+
+  const currentTabInfo = tabs.find((t) => t.id === activeTab) || tabs[0] || TABS[0]
 
   return (
     <div className="space-y-6">
@@ -160,8 +205,23 @@ export default function Reports() {
         subtitle={currentTabInfo.desc}
         action={
           <div className="flex items-center gap-2">
+            <span
+              title="Auto-refreshes every 20 seconds while this page is open (and immediately when you return to the tab)"
+              className="flex h-9 items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-xs font-semibold text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-400"
+            >
+              <span className="relative flex h-2 w-2">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-75" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+              </span>
+              <span>Live</span>
+              {lastUpdated && (
+                <span className="font-normal text-emerald-600/80 dark:text-emerald-500/80">
+                  {lastUpdated.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                </span>
+              )}
+            </span>
             <button
-              onClick={fetchReport}
+              onClick={() => fetchReport()}
               disabled={loading}
               className="flex h-9 items-center gap-1.5 px-3 rounded-xl border border-border bg-card hover:bg-muted text-xs font-semibold text-foreground transition-all cursor-pointer shadow-xs disabled:opacity-50"
               title="Refresh Report Data"

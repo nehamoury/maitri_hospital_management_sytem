@@ -243,15 +243,6 @@ export default function DoctorNew() {
                   onChange={(e) => setForm({ ...form, experience_years: e.target.value })}
                 />
               </Field>
-
-              <Field label="Consultation Fee (₹)">
-                <Input
-                  type="number"
-                  min="0"
-                  value={form.consultation_fee}
-                  onChange={(e) => setForm({ ...form, consultation_fee: e.target.value })}
-                />
-              </Field>
             </div>
           </div>
         </Card>

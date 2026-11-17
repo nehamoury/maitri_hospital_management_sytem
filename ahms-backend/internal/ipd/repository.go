@@ -160,7 +160,7 @@ func (r *repository) NextAdmissionNumber(year int) (string, error) {
 	var no string
 	err := r.db.Transaction(func(tx *gorm.DB) error {
 		var counter models.AdmissionCounter
-		if err := tx.Set("gorm:query_option", "FOR UPDATE").
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 			FirstOrCreate(&counter, models.AdmissionCounter{Year: year}).Error; err != nil {
 			return err
 		}
@@ -411,6 +411,15 @@ func (r *repository) Discharge(a *models.Admission, summary *models.DischargeSum
 				return err
 			}
 		}
+		if err := tx.Model(&models.DietPlan{}).
+			Where("admission_id = ? AND is_active = ?", a.ID, true).
+			Updates(map[string]interface{}{
+				"is_active":           false,
+				"cancelled_at":        now,
+				"cancellation_reason": "Patient discharged",
+			}).Error; err != nil {
+			return err
+		}
 		return nil
 	})
 }
@@ -447,13 +456,13 @@ func (r *repository) CreateDiet(d *models.DietOrder) error {
 
 func (r *repository) WardOccupancy() ([]WardOccupancyRow, error) {
 	type agg struct {
-		WardID        string
-		WardName      string
-		Total         int
-		Available     int
-		Occupied      int
-		Reserved      int
-		Maintenance   int
+		WardID      string
+		WardName    string
+		Total       int
+		Available   int
+		Occupied    int
+		Reserved    int
+		Maintenance int
 	}
 	var rows []agg
 	err := r.db.Raw(`

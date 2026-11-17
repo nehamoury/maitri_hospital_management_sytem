@@ -17,10 +17,10 @@ import (
 // Hospital identity used on every printed form. Kept in one place so a
 // change here updates all documents.
 const (
-	HospitalName    = "Maitri College of Ayurvedic Medical & Research Institute"
-	HospitalAddress = "Anjora, Durg, Chhattisgarh — 491001"
-	HospitalContact = "Ph. +91 98765 43210 · contact@maitriyurveda.in"
-	HospitalTagline = "Ayurvedic Hospital & Research Centre"
+	HospitalName    = "MAITRI COLLEGE OF AYURVEDIC MEDICAL & RESEARCH INSTITUTE"
+	HospitalAddress = "G.E. ROAD, ANJORA, DURG (C.G.) 491001"
+	HospitalContact = "Ph. : 0788-0788-2991355, 0788-2998135 · mcdrcmcn@gmail.com"
+	HospitalTagline = "RUN BY : MAITRI EDUCATIONAL SOCIETY"
 	HospitalShort   = "MAITRI"
 )
 

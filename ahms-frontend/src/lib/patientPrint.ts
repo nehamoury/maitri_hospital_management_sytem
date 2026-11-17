@@ -1,5 +1,6 @@
 import { hospitalInfo } from '../design-system/tokens'
 import { api } from './api'
+import { HOSPITAL_LOGO_LEFT, HOSPITAL_LOGO_RIGHT } from './hospitalLogos'
 
 export interface PatientSlipData {
   id?: string
@@ -38,6 +39,17 @@ export interface PatientSlipData {
   remarks?: string
   is_active?: boolean
   created_at?: string
+  department_name?: string
+  room_no?: string
+}
+
+const escBlank = (s?: string | number | null) => {
+  if (s === undefined || s === null) return ''
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
 }
 
 const esc = (s?: string | number | null) => {
@@ -51,6 +63,10 @@ const esc = (s?: string | number | null) => {
 
 /**
  * Generates and opens an official printable Patient OPD Registration Slip
+ */
+/**
+ * Generates and opens an official printable Patient OPD Registration Slip
+ * Matching the official physical hospital OPD slip (Maitri College of Ayurvedic Medical & Research Institute)
  */
 export async function printPatientSlip(patient: PatientSlipData) {
   let fullPatient = patient
@@ -67,21 +83,26 @@ export async function printPatientSlip(patient: PatientSlipData) {
     }
   }
 
-  const w = window.open('', '_blank', 'width=840,height=960')
+  const w = window.open('', '_blank', 'width=860,height=980')
   if (!w) {
     alert('Please allow popups to print the patient slip.')
     return
   }
 
-  const regDate = fullPatient.created_at
-    ? new Date(fullPatient.created_at).toLocaleString('en-IN', {
-        dateStyle: 'medium',
-        timeStyle: 'short',
+  const regDateFormatted = fullPatient.created_at
+    ? new Date(fullPatient.created_at).toLocaleDateString('en-IN', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
       })
-    : new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
+    : new Date().toLocaleDateString('en-IN', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+      })
 
   const ageGender = [
-    fullPatient.age !== undefined && fullPatient.age !== null ? `Age: ${fullPatient.age} Yrs` : '',
+    fullPatient.age !== undefined && fullPatient.age !== null ? `${fullPatient.age} Yrs` : '',
     fullPatient.gender || '',
   ]
     .filter(Boolean)
@@ -97,446 +118,428 @@ export async function printPatientSlip(patient: PatientSlipData) {
     .filter(Boolean)
     .join(', ')
 
-  const emergencyInfo = [
-    fullPatient.emergency_contact_name,
-    fullPatient.emergency_contact_relation ? `(${fullPatient.emergency_contact_relation})` : '',
-    fullPatient.emergency_contact ? `Phone: ${fullPatient.emergency_contact}` : '',
-  ]
-    .filter(Boolean)
-    .join(' ')
-
   const vitals = [
-    { label: 'Blood Pressure (BP)', value: fullPatient.blood_pressure },
-    { label: 'Pulse Rate', value: fullPatient.pulse ? `${fullPatient.pulse} bpm` : '' },
+    { label: 'BP', value: fullPatient.blood_pressure },
+    { label: 'Pulse', value: fullPatient.pulse ? `${fullPatient.pulse} bpm` : '' },
     { label: 'Height', value: fullPatient.height_cm ? `${fullPatient.height_cm} cm` : '' },
     { label: 'Weight', value: fullPatient.weight_kg ? `${fullPatient.weight_kg} kg` : '' },
-    { label: 'Blood Sugar', value: fullPatient.sugar ? `${fullPatient.sugar} mg/dL` : '' },
+    { label: 'Sugar', value: fullPatient.sugar ? `${fullPatient.sugar} mg/dL` : '' },
   ].filter((v) => Boolean(v.value))
 
   const html = `<!doctype html>
-<html lang="en">
+<html lang="hi">
 <head>
   <meta charset="utf-8" />
-  <title>Patient Registration Slip - ${esc(fullPatient.uhid)}</title>
+  <title>OPD Slip - ${esc(fullPatient.uhid)}</title>
   <style>
     @page {
       size: A4 portrait;
-      margin: 10mm 14mm;
+      margin: 8mm 12mm 6mm 12mm;
     }
     * {
       box-sizing: border-box;
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
     }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #FFFFFF;
+      color: #000000;
+      font-family: Arial, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-      color: #0F172A;
-      margin: 0;
-      padding: 16px;
-      background: #FFFFFF;
-      font-size: 11px;
-      line-height: 1.45;
+      padding: 4px 10px;
     }
-    .slip-container {
-      border: 2px solid #0F766E;
-      border-radius: 8px;
-      padding: 18px 22px;
-      background: #FFFFFF;
-      max-width: 800px;
+    .opd-page-wrapper {
+      max-width: 790px;
       margin: 0 auto;
-    }
-    .header {
       display: flex;
-      justify-content: space-between;
-      align-items: center;
-      border-bottom: 2px solid #0F766E;
-      padding-bottom: 12px;
-      margin-bottom: 14px;
+      flex-direction: column;
+      min-height: calc(100vh - 12px);
+      background: #FFFFFF;
     }
-    .hospital-info h1 {
-      margin: 0;
-      font-size: 22px;
-      font-weight: 800;
-      color: #0F766E;
-      letter-spacing: -0.5px;
-    }
-    .hospital-info h2 {
-      margin: 3px 0;
-      font-size: 11px;
-      font-weight: 600;
-      color: #334155;
-    }
-    .hospital-info p {
-      margin: 2px 0 0;
-      font-size: 10px;
-      color: #64748B;
-    }
-    .slip-title-badge {
-      text-align: right;
-    }
-    .badge-opd {
-      display: inline-block;
-      background: #0F766E;
-      color: #FFFFFF;
-      padding: 6px 14px;
-      border-radius: 6px;
-      font-size: 12px;
-      font-weight: 700;
-      letter-spacing: 0.5px;
-      text-transform: uppercase;
-    }
-    .badge-hindi {
-      margin-top: 4px;
-      font-size: 10px;
-      color: #0F766E;
-      font-weight: bold;
-    }
-    .meta-bar {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      background: #F0FDFA;
-      border: 1px solid #CCFBF1;
-      border-radius: 6px;
-      padding: 8px 12px;
-      margin-bottom: 14px;
-    }
-    .uhid-box {
-      font-size: 14px;
-      font-weight: 800;
-      color: #0F766E;
-      letter-spacing: 0.5px;
-    }
-    .meta-item {
-      font-size: 10px;
-      color: #475569;
-    }
-    .meta-item strong {
-      color: #0F172A;
-    }
-    .section-title {
-      font-size: 10px;
-      font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: 1px;
-      color: #0F766E;
-      border-bottom: 1px solid #E2E8F0;
-      padding-bottom: 4px;
-      margin: 12px 0 8px;
-    }
-    table.details-grid {
+
+    /* Top Hospital Header */
+    .opd-header {
       width: 100%;
-      border-collapse: collapse;
-      margin-bottom: 10px;
     }
-    table.details-grid td {
-      padding: 4px 6px;
-      vertical-align: top;
-      font-size: 11px;
-    }
-    table.details-grid td.label {
-      width: 18%;
-      color: #64748B;
-      font-weight: 600;
-    }
-    table.details-grid td.val {
-      width: 32%;
-      color: #0F172A;
-      font-weight: 600;
-    }
-    .vitals-row {
+    .header-main-row {
       display: flex;
-      gap: 12px;
-      background: #F8FAFC;
-      border: 1px solid #E2E8F0;
-      border-radius: 6px;
-      padding: 8px 12px;
-      margin-bottom: 12px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
     }
-    .vital-box {
+    .header-logo-left {
+      width: 95px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+    .header-logo-right {
+      width: 95px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+    .logo-circle-img {
+      width: 78px;
+      height: 72px;
+      object-fit: contain;
+      display: block;
+    }
+    .header-reg-num {
+      font-size: 11px;
+      font-weight: 800;
+      color: #0E4F7D;
+      margin-top: 3px;
+      letter-spacing: 0.3px;
+    }
+    .header-center-info {
       flex: 1;
       text-align: center;
-      border-right: 1px solid #E2E8F0;
+      padding: 0 4px;
     }
-    .vital-box:last-child {
-      border-right: none;
-    }
-    .vital-lbl {
-      font-size: 9px;
+    .inst-name {
+      font-size: 20.5px;
+      font-weight: 900;
       text-transform: uppercase;
-      color: #64748B;
-      font-weight: 700;
+      letter-spacing: 0.4px;
+      line-height: 1.2;
+      margin: 0;
+      font-family: Arial, 'Helvetica Neue', Helvetica, sans-serif;
     }
-    .vital-val {
-      font-size: 12px;
-      font-weight: 700;
-      color: #0F766E;
+    .inst-name-line1 {
+      color: #0E4F7D;
+      display: block;
+    }
+    .inst-name-line2 {
+      color: #0B7336;
+      display: block;
       margin-top: 2px;
     }
-    .clinical-section {
-      border: 1px dashed #CBD5E1;
-      border-radius: 6px;
-      padding: 10px 14px;
-      margin-top: 14px;
-      background: #FAFAFA;
+    .inst-society {
+      font-size: 11.5px;
+      font-weight: 800;
+      color: #991B1B;
+      letter-spacing: 0.8px;
+      margin-top: 3px;
+      text-transform: uppercase;
     }
-    .clinical-row {
-      display: flex;
-      gap: 16px;
-      margin-bottom: 8px;
-    }
-    .checkbox-group {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      font-size: 10.5px;
-      font-weight: 500;
-      margin-top: 4px;
-    }
-    .checkbox-item {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-    }
-    .check-box-square {
-      width: 11px;
-      height: 11px;
-      border: 1.5px solid #64748B;
-      display: inline-block;
-      border-radius: 2px;
-    }
-    .ruled-line {
-      border-bottom: 1px dotted #CBD5E1;
-      height: 22px;
-      margin-bottom: 4px;
-    }
-    .footer-signatures {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-end;
-      margin-top: 36px;
-      padding-top: 10px;
-    }
-    .sig-box {
-      text-align: center;
-      width: 180px;
-      border-top: 1px solid #94A3B8;
-      padding-top: 4px;
+    .inst-contact-box {
+      border-top: 1.5px solid #0E4F7D;
+      border-bottom: 1.5px solid #0E4F7D;
+      background: #F8FAFC;
+      margin-top: 5px;
+      padding: 3px 0;
       font-size: 10px;
       font-weight: 700;
-      color: #334155;
+      color: #1E293B;
+      line-height: 1.35;
     }
-    .instructions {
-      margin-top: 18px;
-      border-top: 1px solid #E2E8F0;
-      padding-top: 8px;
-      font-size: 9px;
-      color: #64748B;
+    .inst-address {
+      color: #1E293B;
+    }
+    .inst-phone {
+      font-size: 10px;
+      font-weight: 700;
+      color: #047857;
+    }
+    .header-hr-divider {
+      border-bottom: 2px solid #0E4F7D;
+      margin-top: 5px;
+      margin-bottom: 8px;
+    }
+
+    /* Sub-header row: Regt. No. - O.P.D.SLIP - दिनांक */
+    .meta-subrow {
       display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+      font-size: 14px;
+    }
+    .meta-regt-col {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      font-weight: 800;
+    }
+    .meta-label {
+      font-size: 14px;
+      font-weight: 800;
+      color: #0E4F7D;
+    }
+    .meta-val-regt {
+      font-size: 14.5px;
+      font-weight: 900;
+      font-family: 'Courier New', Courier, monospace;
+      color: #000000;
+      letter-spacing: 0.5px;
+      padding: 0 4px;
+    }
+    .meta-center-pill {
+      border: 2px solid #0E4F7D;
+      background: #F0F9FF;
+      color: #0E4F7D;
+      border-radius: 12px;
+      padding: 2px 20px;
+      font-size: 13px;
+      font-weight: 900;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+    }
+    .meta-date-col {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      font-weight: 800;
+    }
+    .meta-val-date {
+      font-size: 13px;
+      font-weight: 800;
+      color: #000000;
+      padding: 0 4px;
+    }
+
+    /* Patient details block */
+    .patient-details-block {
+      margin-bottom: 6px;
+    }
+    .patient-line {
+      display: flex;
+      align-items: baseline;
+      font-size: 13px;
+    }
+    .p-label {
+      font-weight: 800;
+      color: #000000;
+      margin-right: 6px;
+      white-space: nowrap;
+    }
+    .p-fill {
+      flex: 1;
+      border-bottom: 1.5px dotted #000000;
+      padding: 0 4px 1px;
+      font-weight: 700;
+      color: #000000;
+      min-height: 18px;
+    }
+    .p-name {
+      font-size: 13.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+    }
+    .age-lbl {
+      margin-left: 14px;
+      margin-right: 6px;
+    }
+    .p-age {
+      flex: 0 0 170px;
+      text-align: center;
+    }
+    .p-addr {
+      font-size: 12.5px;
+    }
+
+    /* Large Consultation Box with vertical line (Blank, No R symbol) */
+    .clinical-box {
+      border: 1.5px solid #0E4F7D;
+      flex: 1;
+      min-height: 640px;
+      display: flex;
+      margin-top: 3px;
+      position: relative;
+    }
+    .clinical-left-pane {
+      width: 23%;
+      border-right: 1.5px solid #0E4F7D;
+      padding: 10px 8px;
+      font-size: 11px;
+      display: flex;
+      flex-direction: column;
+    }
+    .left-vitals-box {
+      border: 1px dashed #666666;
+      border-radius: 4px;
+      padding: 6px 8px;
+      margin-bottom: 8px;
+    }
+    .left-vitals-title {
+      font-weight: 800;
+      font-size: 10px;
+      text-transform: uppercase;
+      margin-bottom: 4px;
+      border-bottom: 1px solid #999;
+      padding-bottom: 2px;
+    }
+    .left-vital-item {
+      margin-bottom: 3px;
+      font-size: 10.5px;
+    }
+    .clinical-right-pane {
+      width: 77%;
+      padding: 12px 16px;
+      display: flex;
+      flex-direction: column;
       justify-content: space-between;
     }
+    .rx-notes {
+      font-size: 12px;
+      color: #222222;
+      white-space: pre-wrap;
+      margin-bottom: auto;
+    }
+    .doctor-signature-slot {
+      display: flex;
+      justify-content: flex-end;
+      margin-top: auto;
+      padding-top: 20px;
+      margin-bottom: 4px;
+    }
+    .signature-line {
+      text-align: center;
+      width: 220px;
+      border-top: 1px solid #333333;
+      padding-top: 4px;
+      font-size: 11px;
+      font-weight: 700;
+      color: #111111;
+    }
+
+    /* Footer Bottom Strip */
+    .footer-time-strip {
+      background: #0E4F7D;
+      color: #FFFFFF;
+      text-align: center;
+      font-size: 13.5px;
+      font-weight: 800;
+      padding: 6px 0;
+      letter-spacing: 0.5px;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
     @media print {
       body {
         padding: 0;
       }
-      .slip-container {
-        border-color: #0F766E;
+      .opd-page-wrapper {
+        max-width: 100%;
+        min-height: 100vh;
       }
     }
   </style>
 </head>
 <body>
-  <div class="slip-container">
-    <!-- Header -->
-    <div class="header">
-      <div class="hospital-info">
-        <h1>${esc(hospitalInfo.name)}</h1>
-        <h2>${esc(hospitalInfo.fullName)}</h2>
-        <p>${esc(hospitalInfo.address)} • Phone: ${esc(hospitalInfo.phone)}</p>
-        <p>OPD Timings: ${esc(hospitalInfo.opdHours)}</p>
-      </div>
-      <div class="slip-title-badge">
-        <span class="badge-opd">OPD Consultation Slip</span>
-        <div class="badge-hindi">रोगी पंजीकरण एवं परामर्श पर्ची</div>
-      </div>
-    </div>
-
-    <!-- Meta Bar -->
-    <div class="meta-bar">
-      <div class="uhid-box">
-        UHID: ${esc(fullPatient.uhid)}
-      </div>
-      <div class="meta-item">
-        <strong>Date & Time:</strong> ${regDate}
-      </div>
-      <div class="meta-item">
-        <strong>Type:</strong> ${esc(fullPatient.registration_type || 'WALK_IN')}
-      </div>
-      <div class="meta-item">
-        <strong>Status:</strong> ${fullPatient.is_active !== false ? 'ACTIVE' : 'INACTIVE'}
-      </div>
-    </div>
-
-    <!-- Patient Basic Information -->
-    <div class="section-title">Patient Identification & Demographics / रोगी विवरण</div>
-    <table class="details-grid">
-      <tr>
-        <td class="label">Patient Name:</td>
-        <td class="val" style="font-size: 12px; font-weight: 800; color: #0F766E;">${esc(fullPatient.full_name)}</td>
-        <td class="label">Age / Gender:</td>
-        <td class="val">${esc(ageGender)}</td>
-      </tr>
-      <tr>
-        <td class="label">Mobile Number:</td>
-        <td class="val">${esc(fullPatient.mobile)}</td>
-        <td class="label">Alternate Mobile:</td>
-        <td class="val">${esc(fullPatient.alternate_mobile)}</td>
-      </tr>
-      <tr>
-        <td class="label">Date of Birth:</td>
-        <td class="val">${esc(fullPatient.dob ? fullPatient.dob.split('T')[0] : '—')}</td>
-        <td class="label">Blood Group:</td>
-        <td class="val">${esc(fullPatient.blood_group)}</td>
-      </tr>
-      <tr>
-        <td class="label">Marital Status:</td>
-        <td class="val">${esc(fullPatient.marital_status)}</td>
-        <td class="label">Occupation:</td>
-        <td class="val">${esc(fullPatient.occupation)}</td>
-      </tr>
-      <tr>
-        <td class="label">Address:</td>
-        <td class="val" colspan="3">${esc(fullAddress || '—')}</td>
-      </tr>
-      ${
-        emergencyInfo
-          ? `<tr>
-        <td class="label">Emergency Contact:</td>
-        <td class="val" colspan="3">${esc(emergencyInfo)}</td>
-      </tr>`
-          : ''
-      }
-      ${
-        fullPatient.referred_by
-          ? `<tr>
-        <td class="label">Referred By:</td>
-        <td class="val" colspan="3">${esc(fullPatient.referred_by)}</td>
-      </tr>`
-          : ''
-      }
-    </table>
-
-    <!-- Vitals -->
-    ${
-      vitals.length > 0
-        ? `
-    <div class="section-title">Baseline Vitals & Physical Parameters / शारीरिक मापदंड</div>
-    <div class="vitals-row">
-      ${vitals
-        .map(
-          (v) => `
-        <div class="vital-box">
-          <div class="vital-lbl">${esc(v.label)}</div>
-          <div class="vital-val">${esc(v.value)}</div>
+  <div class="opd-page-wrapper">
+    <!-- Top Hospital Header -->
+    <div class="opd-header">
+      <div class="header-main-row">
+        <!-- Left Logo & Reg. No. 3383 -->
+        <div class="header-logo-left">
+          <img src="${HOSPITAL_LOGO_LEFT}" alt="Logo" class="logo-circle-img" />
+          <div class="header-reg-num">${esc(hospitalInfo.regNo || 'Reg. No. 3383')}</div>
         </div>
-      `,
-        )
-        .join('')}
-    </div>
-    `
-        : ''
-    }
 
-    <!-- Medical History Note if any -->
-    ${
-      fullPatient.allergies || fullPatient.chronic_diseases
-        ? `
-    <table class="details-grid" style="margin-bottom: 6px;">
-      ${
-        fullPatient.allergies
-          ? `<tr><td class="label" style="color:#DC2626">Known Allergies:</td><td class="val" colspan="3" style="color:#DC2626">${esc(fullPatient.allergies)}</td></tr>`
-          : ''
-      }
-      ${
-        fullPatient.chronic_diseases
-          ? `<tr><td class="label">Chronic Illness:</td><td class="val" colspan="3">${esc(fullPatient.chronic_diseases)}</td></tr>`
-          : ''
-      }
-    </table>
-    `
-        : ''
-    }
+        <!-- Center Institution Details -->
+        <div class="header-center-info">
+          <h1 class="inst-name">
+            <span class="inst-name-line1">MAITRI COLLEGE OF AYURVEDIC</span>
+            <span class="inst-name-line2">MEDICAL &amp; RESEARCH INSTITUTE</span>
+          </h1>
+          <div class="inst-society">${esc(hospitalInfo.society || 'RUN BY : MAITRI EDUCATIONAL SOCIETY')}</div>
+          <div class="inst-contact-box">
+            <div class="inst-address">${esc(hospitalInfo.address)} &nbsp;•&nbsp; E-mail : <span style="color:#0284C7">${esc(hospitalInfo.email)}</span></div>
+            <div class="inst-phone">Ph. : ${esc(hospitalInfo.phone)}</div>
+          </div>
+        </div>
 
-    <!-- Ayurvedic Clinical Consultation Area (Doctor's Notes) -->
-    <div class="clinical-section">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 6px;">
-        <span style="font-weight: 800; font-size: 10px; text-transform: uppercase; color: #0F766E;">
-          Ayurvedic Clinical Assessment &amp; Consultation / वैद्यकीय परामर्श
-        </span>
-        <span style="font-size: 9.5px; color: #475569;">
-          Dept / OPD Room: ____________________
-        </span>
-      </div>
-
-      <!-- Prakriti Pariksha -->
-      <div style="margin-bottom: 6px;">
-        <span style="font-size: 9.5px; font-weight: 700; color: #334155;">Prakriti Pariksha (प्रकृति):</span>
-        <div class="checkbox-group">
-          <span class="checkbox-item"><span class="check-box-square"></span> Vata (वात)</span>
-          <span class="checkbox-item"><span class="check-box-square"></span> Pitta (पित्त)</span>
-          <span class="checkbox-item"><span class="check-box-square"></span> Kapha (कफ)</span>
-          <span class="checkbox-item"><span class="check-box-square"></span> Vata-Pitta</span>
-          <span class="checkbox-item"><span class="check-box-square"></span> Pitta-Kapha</span>
-          <span class="checkbox-item"><span class="check-box-square"></span> Tridoshaja</span>
+        <!-- Right Medical Caduceus / College Emblem -->
+        <div class="header-logo-right">
+          <img src="${HOSPITAL_LOGO_RIGHT}" alt="Emblem" class="logo-circle-img" />
         </div>
       </div>
 
-      <!-- Nadi Pariksha -->
-      <div style="margin-bottom: 8px;">
-        <span style="font-size: 9.5px; font-weight: 700; color: #334155;">Nadi Pariksha (नाड़ी परीक्षा):</span>
-        <div class="checkbox-group">
-          <span class="checkbox-item"><span class="check-box-square"></span> Sarpa (सर्प गति)</span>
-          <span class="checkbox-item"><span class="check-box-square"></span> Manduka (मण्डूक गति)</span>
-          <span class="checkbox-item"><span class="check-box-square"></span> Hamsa (हंस गति)</span>
-          <span class="checkbox-item"><span class="check-box-square"></span> Sama (सम)</span>
-          <span class="checkbox-item"><span class="check-box-square"></span> Vishama (विषम)</span>
+      <div class="header-hr-divider"></div>
+    </div>
+
+    <!-- Sub-header row: Regt. No. - O.P.D.SLIP - दिनांक -->
+    <div class="meta-subrow">
+      <div class="meta-regt-col">
+        <span class="meta-label">Regt.No.</span>
+        <span class="meta-val-regt">${esc(fullPatient.uhid)}</span>
+      </div>
+      <div class="meta-center-pill">
+        O.P.D.SLIP
+      </div>
+      <div class="meta-date-col">
+        <span class="meta-label">दिनांक</span>
+        <span class="meta-val-date">${regDateFormatted}</span>
+      </div>
+    </div>
+
+    <!-- Patient details block -->
+    <div class="patient-details-block">
+      <div class="patient-line">
+        <span class="p-label name-lbl">नाम</span>
+        <span class="p-fill p-name">${esc(fullPatient.full_name)}</span>
+        <span class="p-label age-lbl">उम्र / लिंग</span>
+        <span class="p-fill p-age">${esc(ageGender || '—')}</span>
+      </div>
+      <div class="patient-line" style="margin-top: 7px;">
+        <span class="p-label addr-lbl">पता</span>
+        <span class="p-fill p-addr">${esc(fullAddress || '—')}${fullPatient.mobile ? ` (Mob: ${esc(fullPatient.mobile)})` : ''}</span>
+      </div>
+      <div class="patient-line" style="margin-top: 7px;">
+        <span class="p-label dept-lbl">विभाग</span>
+        <span class="p-fill p-dept">${escBlank(fullPatient.department_name)}</span>
+        <span class="p-label room-lbl" style="margin-left: 14px;">कमरा नं.</span>
+        <span class="p-fill p-room" style="flex: 0 0 170px; text-align: center;">${escBlank(fullPatient.room_no)}</span>
+      </div>
+    </div>
+
+    <!-- Large Consultation Box with vertical line -->
+    <div class="clinical-box">
+      <!-- Left Column (~23% width) -->
+      <div class="clinical-left-pane">
+        ${
+          vitals.length > 0
+            ? `
+          <div class="left-vitals-box">
+            <div class="left-vitals-title">Vitals / लक्षण</div>
+            ${vitals
+              .map(
+                (v) => `
+              <div class="left-vital-item"><strong>${esc(v.label)}:</strong> ${esc(v.value)}</div>
+            `,
+              )
+              .join('')}
+          </div>
+        `
+            : ''
+        }
+      </div>
+
+      <!-- Right Column (~77% width) -->
+      <div class="clinical-right-pane">
+        ${fullPatient.remarks ? `<div class="rx-notes">${esc(fullPatient.remarks)}</div>` : ''}
+
+        <div class="doctor-signature-slot">
+          <div class="signature-line">
+            हस्ताक्षर चिकित्सक (Consulting Vaidya / Doctor)
+          </div>
         </div>
       </div>
-
-      <!-- Complaints & Notes -->
-      <div style="margin-top: 6px;">
-        <span style="font-size: 9.5px; font-weight: 700; color: #334155;">Chief Complaints &amp; Clinical Notes (मुख्य लक्षण / इतिहास):</span>
-        <div class="ruled-line"></div>
-        <div class="ruled-line"></div>
-      </div>
-
-      <!-- Ayurvedic Prescription & Panchakarma Plan -->
-      <div style="margin-top: 6px;">
-        <span style="font-size: 9.5px; font-weight: 700; color: #334155;">Chikitsa &amp; Panchakarma Advice (चिकित्सा / औषधि):</span>
-        <div class="ruled-line"></div>
-        <div class="ruled-line"></div>
-        <div class="ruled-line"></div>
-      </div>
     </div>
 
-    <!-- Signatures -->
-    <div class="footer-signatures">
-      <div class="sig-box">
-        Registration Desk / Receptionist
-      </div>
-      <div class="sig-box" style="width: 220px;">
-        Consulting Vaidya / Doctor Seal &amp; Sign
-      </div>
-    </div>
-
-    <!-- Instructions / Disclaimer -->
-    <div class="instructions">
-      <div>
-        * Please bring this OPD slip for all future consultations. Valid for 14 days.
-      </div>
-      <div>
-        Computer Generated Record • ${esc(hospitalInfo.name)}
-      </div>
+    <!-- Bottom Timings Banner -->
+    <div class="footer-time-strip">
+      ${hospitalInfo.opdHoursHindi || 'परामर्श समय: प्रातः 9 बजे से दोपहर 1 बजे तक'}
     </div>
   </div>
 </body>
@@ -1278,3 +1281,963 @@ export function printLabRequisitionSlip(order: LabOrderSlipData) {
   }, 350)
 }
 
+
+
+/**
+ * Generates and prints the official IPD Indoor Case File / Admission Slip
+ * Matching the hospital's physical paper format (Maitri College of Ayurvedic Medical & Research Institute)
+ */
+export async function printAdmissionSlip(admission: any) {
+  let adm = admission
+  let patientData: any = adm.patient || {}
+
+  // If patient details are missing or only basic IDs present, fetch complete records
+  if (adm.patient_id && (!patientData.address || !patientData.mobile)) {
+    try {
+      const res = await api.get<{ data: any }>(`/patients/${adm.patient_id}`)
+      if (res.data?.data) {
+        patientData = { ...patientData, ...res.data.data }
+      }
+    } catch {
+      // fallback
+    }
+  }
+
+  const w = window.open('', '_blank', 'width=880,height=1000')
+  if (!w) {
+    alert('Please allow popups to print the admission slip.')
+    return
+  }
+
+  const crn = adm.uhid || patientData.uhid || adm.patient?.uhid || '—'
+  const ipdNo = adm.admission_no || '—'
+  const deptName = adm.department_name || (adm.department?.name ? adm.department.name : '—')
+  const wardName = adm.ward_name || (adm.bed?.ward_name ? adm.bed.ward_name : 'General Ward')
+  const bedNo = adm.bed_no || (adm.bed?.bed_no ? adm.bed.bed_no : '—')
+  const patientName = adm.patient_name || patientData.full_name || adm.patient?.full_name || '—'
+
+  const ageVal = adm.age !== undefined && adm.age !== null ? adm.age : patientData.age
+  const genderVal = adm.gender || patientData.gender
+  const ageGender = [
+    ageVal !== undefined && ageVal !== null && ageVal !== '' ? `${ageVal} Yrs` : '',
+    genderVal || '',
+  ].filter(Boolean).join(' / ') || '—'
+
+  const fullAddress = [
+    patientData.address,
+    patientData.city,
+    patientData.district,
+    patientData.state,
+    patientData.pincode,
+  ].filter(Boolean).join(', ') || '—'
+  const mobile = patientData.mobile || adm.mobile || ''
+
+  const doa = adm.admission_date
+    ? new Date(adm.admission_date).toLocaleDateString('en-IN', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+      }) + (adm.admission_time ? ` ${adm.admission_time}` : '')
+    : '—'
+
+  const dod = adm.discharged_at
+    ? new Date(adm.discharged_at).toLocaleDateString('en-IN', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+      })
+    : (adm.expected_discharge_date ? `Exp: ${new Date(adm.expected_discharge_date).toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' })}` : '—')
+
+  const diagnosis = adm.diagnosis || adm.reason || '—'
+  const allergies = patientData.allergies || 'Nil'
+  const doctorName = adm.doctor_name || (adm.doctor?.full_name ? adm.doctor.full_name : '—')
+
+  const html = `<!doctype html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8" />
+  <title>Indoor Case File - ${esc(ipdNo)}</title>
+  <style>
+    @page {
+      size: A4 portrait;
+      margin: 8mm 10mm;
+    }
+    * {
+      box-sizing: border-box;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #FFFFFF;
+      color: #000000;
+      font-family: Arial, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+    body {
+      padding: 6px 10px;
+    }
+    .indoor-case-sheet {
+      max-width: 800px;
+      margin: 0 auto;
+      padding: 16px 20px 14px;
+      border: 3.5px double #0E4F7D;
+      background: #FFFFFF;
+      min-height: calc(100vh - 16px);
+      display: flex;
+      flex-direction: column;
+      box-sizing: border-box;
+    }
+
+    /* Top Hospital Header */
+    .case-header {
+      width: 100%;
+    }
+    .header-main-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .header-logo-col {
+      width: 90px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+    .logo-img {
+      width: 76px;
+      height: 68px;
+      object-fit: contain;
+      display: block;
+    }
+    .header-reg-num {
+      font-size: 11px;
+      font-weight: 800;
+      color: #0E4F7D;
+      margin-top: 2px;
+      letter-spacing: 0.3px;
+    }
+    .header-center-info {
+      flex: 1;
+      text-align: center;
+      padding: 0 4px;
+    }
+    .inst-name {
+      font-size: 20px;
+      font-weight: 900;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      line-height: 1.2;
+      margin: 0;
+      font-family: Arial, 'Helvetica Neue', Helvetica, sans-serif;
+    }
+    .inst-name-line1 {
+      color: #0E4F7D;
+      display: block;
+    }
+    .inst-name-line2 {
+      color: #0B7336;
+      display: block;
+      margin-top: 2px;
+    }
+    .inst-society {
+      font-size: 11.5px;
+      font-weight: 800;
+      color: #991B1B;
+      letter-spacing: 0.8px;
+      margin-top: 3px;
+      text-transform: uppercase;
+    }
+    .inst-contact-box {
+      border-top: 1.5px solid #0E4F7D;
+      border-bottom: 1.5px solid #0E4F7D;
+      background: #F8FAFC;
+      margin-top: 4px;
+      padding: 2.5px 0;
+      font-size: 10px;
+      font-weight: 700;
+      color: #1E293B;
+      line-height: 1.35;
+    }
+    .inst-phone {
+      font-size: 10px;
+      font-weight: 700;
+      color: #047857;
+    }
+    .header-hr-divider {
+      border-bottom: 2px solid #0E4F7D;
+      margin-top: 4px;
+      margin-bottom: 8px;
+    }
+
+    /* Badge */
+    .badge-wrapper {
+      display: flex;
+      justify-content: center;
+      margin: 8px 0 16px;
+    }
+    .indoor-badge {
+      background: #0E4F7D;
+      color: #FFFFFF;
+      font-weight: 900;
+      font-size: 14.5px;
+      letter-spacing: 1.5px;
+      padding: 4px 32px;
+      border-radius: 14px;
+      text-transform: uppercase;
+    }
+
+    /* Meta lines with dotted underline */
+    .case-meta-block {
+      margin-bottom: 16px;
+    }
+    .meta-line {
+      display: flex;
+      align-items: baseline;
+      margin-bottom: 12px;
+      font-size: 13.5px;
+    }
+    .m-lbl {
+      font-weight: 800;
+      color: #0E4F7D;
+      margin-right: 6px;
+      white-space: nowrap;
+    }
+    .m-dotted {
+      border-bottom: 1.5px dotted #000000;
+      padding: 0 6px 1px;
+      font-weight: 700;
+      color: #000000;
+      min-height: 19px;
+    }
+
+    /* Large Consultation Box */
+    .case-large-box {
+      border: 1.5px solid #0E4F7D;
+      flex: 1;
+      min-height: 520px;
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      position: relative;
+    }
+    .diag-section {
+      min-height: 140px;
+    }
+    .diag-title {
+      font-weight: 800;
+      font-size: 14px;
+      color: #0E4F7D;
+      margin-bottom: 6px;
+    }
+    .diag-content {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: #000000;
+      padding-left: 2px;
+      line-height: 1.5;
+    }
+    .allergies-section {
+      margin-top: 100px;
+      min-height: 60px;
+    }
+    .allergies-title {
+      font-weight: 800;
+      font-size: 13.5px;
+      color: #0E4F7D;
+      margin-bottom: 4px;
+    }
+    .allergies-content {
+      font-size: 13px;
+      font-weight: 700;
+      color: #000000;
+      padding-left: 2px;
+    }
+    .consultant-row {
+      display: flex;
+      justify-content: flex-end;
+      align-items: baseline;
+      gap: 8px;
+      margin-top: auto;
+      padding-top: 24px;
+    }
+    .consultant-lbl {
+      font-weight: 800;
+      font-size: 13px;
+      color: #0E4F7D;
+    }
+    .consultant-val {
+      min-width: 180px;
+      border-bottom: 1.5px dotted #000000;
+      padding: 0 6px;
+      font-weight: 800;
+      font-size: 13px;
+      text-align: center;
+    }
+
+    /* Bottom Notice */
+    .legal-footer {
+      font-size: 11.5px;
+      font-weight: 800;
+      color: #000000;
+      letter-spacing: 0.5px;
+      padding-top: 4px;
+    }
+
+    @media print {
+      body {
+        padding: 0;
+      }
+      .indoor-case-sheet {
+        max-width: 100%;
+        min-height: 98vh;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="indoor-case-sheet">
+    <!-- Top Hospital Header -->
+    <div class="case-header">
+      <div class="header-main-row">
+        <!-- Left Logo & Reg. No. 3383 -->
+        <div class="header-logo-col">
+          <img src="${HOSPITAL_LOGO_LEFT}" alt="Logo" class="logo-img" />
+          <div class="header-reg-num">${esc(hospitalInfo.regNo || 'Reg. No. 3383')}</div>
+        </div>
+
+        <!-- Center Institution Details -->
+        <div class="header-center-info">
+          <h1 class="inst-name">
+            <span class="inst-name-line1">MAITRI COLLEGE OF AYURVEDIC</span>
+            <span class="inst-name-line2">MEDICAL &amp; RESEARCH INSTITUTE</span>
+          </h1>
+          <div class="inst-society">${esc(hospitalInfo.society || 'RUN BY : MAITRI EDUCATIONAL SOCIETY')}</div>
+          <div class="inst-contact-box">
+            <div class="inst-address">${esc(hospitalInfo.address)} &nbsp;•&nbsp; E-mail : <span style="color:#0284C7">${esc(hospitalInfo.email)}</span></div>
+            <div class="inst-phone">Ph. : ${esc(hospitalInfo.phone)}</div>
+          </div>
+        </div>
+
+        <!-- Right Logo -->
+        <div class="header-logo-col">
+          <img src="${HOSPITAL_LOGO_RIGHT}" alt="Logo" class="logo-img" />
+        </div>
+      </div>
+
+      <div class="header-hr-divider"></div>
+    </div>
+
+    <!-- Center Badge: INDOOR CASE FILE -->
+    <div class="badge-wrapper">
+      <div class="indoor-badge">INDOOR CASE FILE</div>
+    </div>
+
+    <!-- Patient & Case Metadata (Dotted Lines matching physical form) -->
+    <div class="case-meta-block">
+      <!-- Line 1: CRN, IPD No., Department -->
+      <div class="meta-line">
+        <span class="m-lbl">CRN.</span>
+        <span class="m-dotted" style="min-width: 130px; font-family: monospace;">${esc(crn)}</span>
+        <span class="m-lbl" style="margin-left: 14px;">IPD No.</span>
+        <span class="m-dotted" style="min-width: 140px; font-family: monospace;">${esc(ipdNo)}</span>
+        <span class="m-lbl" style="margin-left: 14px;">Department.</span>
+        <span class="m-dotted" style="flex: 1;">${esc(deptName)}</span>
+      </div>
+
+      <!-- Line 2: Ward, Bed No. -->
+      <div class="meta-line">
+        <span class="m-lbl">Ward</span>
+        <span class="m-dotted" style="flex: 1;">${esc(wardName)}</span>
+        <span class="m-lbl" style="margin-left: 18px;">Bed No.</span>
+        <span class="m-dotted" style="min-width: 160px; font-weight: 800; text-align: center;">${esc(bedNo)}</span>
+      </div>
+
+      <!-- Line 3: Patient Name, Age/Gender -->
+      <div class="meta-line">
+        <span class="m-lbl">Patient Name</span>
+        <span class="m-dotted" style="flex: 1; font-weight: 800; text-transform: uppercase;">${esc(patientName)}</span>
+        <span class="m-lbl" style="margin-left: 18px;">Age/Gender</span>
+        <span class="m-dotted" style="min-width: 160px; text-align: center;">${esc(ageGender)}</span>
+      </div>
+
+      <!-- Line 4: Address -->
+      <div class="meta-line">
+        <span class="m-lbl">Address</span>
+        <span class="m-dotted" style="flex: 1;">${esc(fullAddress)}${mobile ? ` (Mob: ${esc(mobile)})` : ''}</span>
+      </div>
+
+      <!-- Line 5: DOA, DOD -->
+      <div class="meta-line">
+        <span class="m-lbl">DOA</span>
+        <span class="m-dotted" style="flex: 1;">${esc(doa)}</span>
+        <span class="m-lbl" style="margin-left: 18px;">DOD</span>
+        <span class="m-dotted" style="min-width: 180px; text-align: center;">${esc(dod)}</span>
+      </div>
+    </div>
+
+    <!-- Large Diagnosis / Clinical Box -->
+    <div class="case-large-box">
+      <div>
+        <div class="diag-section">
+          <div class="diag-title">Diagnosis:</div>
+          <div class="diag-content">${esc(diagnosis)}</div>
+        </div>
+
+        <div class="allergies-section">
+          <div class="allergies-title">Allergies if any:</div>
+          <div class="allergies-content">${esc(allergies)}</div>
+        </div>
+      </div>
+
+      <!-- Consultant / M.O. Signature slot -->
+      <div class="consultant-row">
+        <span class="consultant-lbl">Consultant/M.O. :</span>
+        <span class="consultant-val">${esc(doctorName)}</span>
+      </div>
+    </div>
+
+    <!-- Bottom Medico-Legal Disclaimer -->
+    <div class="legal-footer">
+      NOT FOR MEDICO LEGAL PURPOSE
+    </div>
+  </div>
+</body>
+</html>`
+
+  w.document.open()
+  w.document.write(html)
+  w.document.close()
+  w.focus()
+  setTimeout(() => {
+    w.print()
+  }, 350)
+}
+
+
+
+/**
+ * Generates and prints the official Hospital Discharge Slip
+ * Matching the physical paper format (Maitri College of Ayurvedic Medical & Research Institute)
+ */
+export async function printDischargeSlip(admission: any) {
+  let adm = admission
+  let patientData: any = adm.patient || {}
+  let dischargeData: any = adm.discharge || {}
+
+  // Fetch complete admission record if discharge or patient details are missing
+  if (adm.id && (!adm.discharge || !patientData.address || !patientData.mobile)) {
+    try {
+      const res = await api.get<{ data: any }>(`/admissions/${adm.id}`)
+      if (res.data?.data) {
+        adm = { ...adm, ...res.data.data }
+        patientData = { ...patientData, ...(adm.patient || {}) }
+        dischargeData = { ...dischargeData, ...(adm.discharge || {}) }
+      }
+    } catch {
+      // fallback
+    }
+  }
+
+  if (adm.patient_id && (!patientData.address || !patientData.mobile)) {
+    try {
+      const res = await api.get<{ data: any }>(`/patients/${adm.patient_id}`)
+      if (res.data?.data) {
+        patientData = { ...patientData, ...res.data.data }
+      }
+    } catch {
+      // fallback
+    }
+  }
+
+  const w = window.open('', '_blank', 'width=880,height=1000')
+  if (!w) {
+    alert('Please allow popups to print the discharge slip.')
+    return
+  }
+
+  const crn = adm.uhid || patientData.uhid || adm.patient?.uhid || '—'
+  const indoorNo = adm.admission_no || '—'
+  const patientName = adm.patient_name || patientData.full_name || adm.patient?.full_name || '—'
+
+  const ageVal = adm.age !== undefined && adm.age !== null ? adm.age : patientData.age
+  const genderVal = adm.gender || patientData.gender
+  const ageGender = [
+    ageVal !== undefined && ageVal !== null && ageVal !== '' ? `${ageVal} Yrs` : '',
+    genderVal || '',
+  ].filter(Boolean).join(' / ') || '—'
+
+  const wardName = adm.ward_name || (adm.bed?.ward_name ? adm.bed.ward_name : 'General Ward')
+  const bedNo = adm.bed_no || (adm.bed?.bed_no ? adm.bed.bed_no : '—')
+  const wardBed = bedNo !== '—' ? `${wardName} / ${bedNo}` : wardName
+
+  const doa = adm.admission_date
+    ? new Date(adm.admission_date).toLocaleDateString('en-IN', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+      }) + (adm.admission_time ? ` ${adm.admission_time}` : '')
+    : '—'
+
+  const rawDoctor = adm.doctor_name || (adm.doctor?.full_name ? adm.doctor.full_name : '')
+  let physician = rawDoctor.trim()
+  if (physician) {
+    physician = physician.replace(/^(Dr\.?\s*)+/i, '').trim()
+    if (physician) physician = `Dr. ${physician}`
+  }
+
+  const diagnosis = dischargeData.final_diagnosis || adm.diagnosis || adm.reason || '—'
+
+  const dod = adm.discharged_at
+    ? new Date(adm.discharged_at).toLocaleDateString('en-IN', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+      })
+    : (dischargeData.created_at
+        ? new Date(dischargeData.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' })
+        : (adm.expected_discharge_date
+            ? `Exp: ${new Date(adm.expected_discharge_date).toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' })}`
+            : '—'))
+
+  const rawDischargeType = (dischargeData.discharge_type || '').toUpperCase()
+
+  const rawAdvice = dischargeData.follow_up_instructions || dischargeData.medicines_at_discharge || ''
+  const adviceLines = rawAdvice ? rawAdvice.split('\n').map((s: string) => s.trim()).filter(Boolean) : []
+  const advice1 = adviceLines[0] || (rawAdvice ? rawAdvice.slice(0, 75) : '')
+  const advice2 = adviceLines[1] || (rawAdvice.length > 75 ? rawAdvice.slice(75, 150) : '')
+  const advice3 = adviceLines[2] || (rawAdvice.length > 150 ? rawAdvice.slice(150, 225) : '')
+  const advice4 = adviceLines[3] || ''
+
+  const summaryText = dischargeData.summary || dischargeData.treatment_given || ''
+
+  const html = `<!doctype html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8" />
+  <title>Discharge Slip - ${esc(indoorNo)}</title>
+  <style>
+    @page {
+      size: A4 portrait;
+      margin: 8mm 10mm;
+    }
+    * {
+      box-sizing: border-box;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #FFFFFF;
+      color: #000000;
+      font-family: Arial, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+    body {
+      padding: 6px 10px;
+    }
+    .discharge-page {
+      max-width: 800px;
+      margin: 0 auto;
+      padding: 16px 22px 14px;
+      border: 3.5px double #0E4F7D;
+      background: #FFFFFF;
+      min-height: calc(100vh - 16px);
+      display: flex;
+      flex-direction: column;
+      box-sizing: border-box;
+    }
+
+    /* Top Hospital Header */
+    .case-header {
+      width: 100%;
+    }
+    .header-main-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .header-logo-col {
+      width: 90px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .logo-img {
+      width: 76px;
+      height: 68px;
+      object-fit: contain;
+      display: block;
+    }
+    .header-reg-num {
+      font-size: 11px;
+      font-weight: 800;
+      color: #0E4F7D;
+      margin-top: 2px;
+      letter-spacing: 0.3px;
+      white-space: nowrap;
+    }
+    .header-center-info {
+      flex: 1;
+      text-align: center;
+      padding: 0 4px;
+    }
+    .inst-name {
+      font-size: 20px;
+      font-weight: 900;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      line-height: 1.2;
+      margin: 0;
+      font-family: Arial, 'Helvetica Neue', Helvetica, sans-serif;
+    }
+    .inst-name-line1 {
+      color: #0E4F7D;
+      display: block;
+    }
+    .inst-name-line2 {
+      color: #0B7336;
+      display: block;
+      margin-top: 2px;
+    }
+    .inst-society {
+      font-size: 11.5px;
+      font-weight: 800;
+      color: #991B1B;
+      letter-spacing: 0.8px;
+      margin-top: 3px;
+      text-transform: uppercase;
+    }
+    .inst-contact-box {
+      border-top: 1.5px solid #0E4F7D;
+      border-bottom: 1.5px solid #0E4F7D;
+      background: #F8FAFC;
+      margin-top: 4px;
+      padding: 2.5px 0;
+      font-size: 10px;
+      font-weight: 700;
+      color: #1E293B;
+      line-height: 1.35;
+    }
+    .inst-phone {
+      font-size: 10px;
+      font-weight: 700;
+      color: #047857;
+    }
+    .header-hr-divider {
+      border-bottom: 2px solid #0E4F7D;
+      margin-top: 4px;
+      margin-bottom: 10px;
+    }
+
+    /* Badge */
+    .badge-wrapper {
+      display: flex;
+      justify-content: center;
+      margin: 6px 0 16px;
+    }
+    .discharge-badge {
+      background: #0E4F7D;
+      color: #FFFFFF;
+      font-weight: 900;
+      font-size: 14.5px;
+      letter-spacing: 1.5px;
+      padding: 4px 34px;
+      border-radius: 14px;
+      text-transform: uppercase;
+    }
+
+    /* Form Body */
+    .form-container {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+    .meta-line {
+      display: flex;
+      align-items: baseline;
+      margin-bottom: 13px;
+      font-size: 13.5px;
+    }
+    .m-lbl {
+      font-weight: 800;
+      color: #0E4F7D;
+      margin-right: 6px;
+      white-space: nowrap;
+    }
+    .m-dotted {
+      border-bottom: 1.5px dotted #000000;
+      padding: 0 6px 1px;
+      font-weight: 700;
+      color: #000000;
+      min-height: 19px;
+    }
+    .font-mono {
+      font-family: 'Courier New', Courier, monospace;
+      font-weight: 900;
+    }
+
+    /* Result Row */
+    .res-strip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13.5px;
+      font-weight: 700;
+      color: #1E293B;
+      margin-left: 6px;
+    }
+    .res-sep {
+      color: #64748B;
+      font-weight: normal;
+    }
+    .res-item {
+      padding: 1.5px 9px;
+      border-radius: 9999px;
+      border: 1.5px solid transparent;
+    }
+    .res-item.is-selected {
+      border-color: #0E4F7D;
+      background: #EFF6FF;
+      color: #0E4F7D;
+      font-weight: 900;
+      box-shadow: 0 0 0 1px #0E4F7D inset;
+    }
+
+    /* Advice Block with 4 lines */
+    .advice-container {
+      margin-top: 2px;
+      margin-bottom: 12px;
+    }
+    .dotted-blank-line {
+      width: 100%;
+      border-bottom: 1.5px dotted #000000;
+      min-height: 22px;
+      margin-top: 9px;
+      padding: 0 6px 1px;
+      font-size: 13px;
+      font-weight: 700;
+      color: #000000;
+    }
+
+    /* Summary Card */
+    .summary-card {
+      border: 1.5px solid #0E4F7D;
+      border-radius: 6px;
+      padding: 12px 16px;
+      min-height: 110px;
+      flex: 1;
+      margin-top: 6px;
+      margin-bottom: 12px;
+      background: #FAFAFA;
+      display: flex;
+      flex-direction: column;
+    }
+    .summary-title {
+      font-weight: 800;
+      font-size: 13.5px;
+      color: #0E4F7D;
+      margin-bottom: 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+    .summary-body {
+      font-size: 13px;
+      font-weight: 600;
+      color: #0F172A;
+      line-height: 1.6;
+    }
+
+    /* Footer Row */
+    .slip-bottom-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      margin-top: auto;
+      padding-top: 20px;
+      padding-bottom: 4px;
+    }
+    .bottom-legal-notice {
+      font-size: 11px;
+      font-weight: 900;
+      color: #000000;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+    }
+    .bottom-sign-container {
+      text-align: center;
+      min-width: 220px;
+    }
+    .sign-doctor-name {
+      font-size: 13px;
+      font-weight: 800;
+      color: #000000;
+      min-height: 20px;
+      margin-bottom: 4px;
+    }
+    .sign-border-line {
+      border-top: 1.5px solid #000000;
+      padding-top: 4px;
+      font-size: 13px;
+      font-weight: 800;
+      color: #0E4F7D;
+    }
+
+    @media print {
+      body {
+        padding: 0;
+      }
+      .discharge-page {
+        max-width: 100%;
+        min-height: 100vh;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="discharge-page">
+    <!-- Top Hospital Header -->
+    <div class="case-header">
+      <div class="header-main-row">
+        <div class="header-logo-col">
+          <img src="${HOSPITAL_LOGO_LEFT}" alt="Logo" class="logo-img" />
+          <div class="header-reg-num">${esc(hospitalInfo.regNo || 'Reg. No. 3383')}</div>
+        </div>
+
+        <div class="header-center-info">
+          <h1 class="inst-name">
+            <span class="inst-name-line1">MAITRI COLLEGE OF AYURVEDIC</span>
+            <span class="inst-name-line2">MEDICAL &amp; RESEARCH INSTITUTE</span>
+          </h1>
+          <div class="inst-society">${esc(hospitalInfo.society || 'RUN BY : MAITRI EDUCATIONAL SOCIETY')}</div>
+          <div class="inst-contact-box">
+            <div>${esc(hospitalInfo.address)} &nbsp;•&nbsp; E-mail : <span style="color:#0284C7">${esc(hospitalInfo.email)}</span></div>
+            <div class="inst-phone">Ph. : ${esc(hospitalInfo.phone)}</div>
+          </div>
+        </div>
+
+        <div class="header-logo-col">
+          <img src="${HOSPITAL_LOGO_RIGHT}" alt="Emblem" class="logo-img" />
+        </div>
+      </div>
+      <div class="header-hr-divider"></div>
+    </div>
+
+    <!-- Centered DISCHARGE SLIP Pill -->
+    <div class="badge-wrapper">
+      <div class="discharge-badge">DISCHARGE SLIP</div>
+    </div>
+
+    <!-- Form Fields Matching Physical Slip -->
+    <div class="form-container">
+      <!-- Line 1: CRN ... Indoor No ... -->
+      <div class="meta-line">
+        <span class="m-lbl">CRN</span>
+        <span class="m-dotted font-mono" style="flex: 1;">${esc(crn)}</span>
+        <span class="m-lbl" style="margin-left: 20px;">Indoor No.</span>
+        <span class="m-dotted font-mono" style="flex: 0 0 210px; text-align: center;">${esc(indoorNo)}</span>
+      </div>
+
+      <!-- Line 2: Name ... -->
+      <div class="meta-line">
+        <span class="m-lbl">Name</span>
+        <span class="m-dotted" style="flex: 1; font-weight: 800; text-transform: uppercase;">${esc(patientName)}</span>
+      </div>
+
+      <!-- Line 3: Age/Gender ... Ward/Bed ... -->
+      <div class="meta-line">
+        <span class="m-lbl">Age/Gender</span>
+        <span class="m-dotted" style="flex: 1;">${esc(ageGender)}</span>
+        <span class="m-lbl" style="margin-left: 20px;">Ward/Bed</span>
+        <span class="m-dotted" style="flex: 0 0 210px;">${esc(wardBed)}</span>
+      </div>
+
+      <!-- Line 4: Date of Admission ... -->
+      <div class="meta-line">
+        <span class="m-lbl">Date of Admission</span>
+        <span class="m-dotted" style="flex: 1;">${esc(doa)}</span>
+      </div>
+
+      <!-- Line 5: Physician / Surgeon ... -->
+      <div class="meta-line">
+        <span class="m-lbl">Physician / Surgeon</span>
+        <span class="m-dotted" style="flex: 1;">${esc(physician || 'Dr. Demo Sharma')}</span>
+      </div>
+
+      <!-- Line 6: Diagnosis ... -->
+      <div class="meta-line">
+        <span class="m-lbl">Diagnosis</span>
+        <span class="m-dotted" style="flex: 1;">${esc(diagnosis)}</span>
+      </div>
+
+      <!-- Line 7: Date of Discharge ... -->
+      <div class="meta-line">
+        <span class="m-lbl">Date of Discharge</span>
+        <span class="m-dotted" style="flex: 1;">${esc(dod)}</span>
+      </div>
+
+      <!-- Line 8: Result :- Improved / Cured / Reffered / Discharged / Lama -->
+      <div class="meta-line" style="margin-top: 4px; margin-bottom: 12px;">
+        <span class="m-lbl">Result :-</span>
+        <div class="res-strip">
+          <span class="res-item ${rawDischargeType === 'IMPROVED' ? 'is-selected' : ''}">Improved</span>
+          <span class="res-sep">/</span>
+          <span class="res-item ${rawDischargeType === 'CURED' ? 'is-selected' : ''}">Cured</span>
+          <span class="res-sep">/</span>
+          <span class="res-item ${rawDischargeType === 'REFERRED' || rawDischargeType === 'REFFERED' ? 'is-selected' : ''}">Reffered</span>
+          <span class="res-sep">/</span>
+          <span class="res-item ${rawDischargeType === 'NORMAL' || rawDischargeType === 'DISCHARGED' ? 'is-selected' : ''}">Discharged</span>
+          <span class="res-sep">/</span>
+          <span class="res-item ${rawDischargeType === 'LAMA' ? 'is-selected' : ''}">Lama</span>
+        </div>
+      </div>
+
+      <!-- Line 9: Advice ... (with 4 dotted lines) -->
+      <div class="advice-container">
+        <div class="meta-line" style="margin-bottom: 0;">
+          <span class="m-lbl">Advice</span>
+          <span class="m-dotted" style="flex: 1;">${advice1 ? esc(advice1) : ''}</span>
+        </div>
+        <div class="dotted-blank-line">${advice2 ? esc(advice2) : ''}</div>
+        <div class="dotted-blank-line">${advice3 ? esc(advice3) : ''}</div>
+        <div class="dotted-blank-line">${advice4 ? esc(advice4) : ''}</div>
+      </div>
+
+      <!-- Line 10: Discharge Summary Card -->
+      <div class="summary-card">
+        <div class="summary-title">Discharge Summary :</div>
+        <div class="summary-body">
+          ${summaryText ? esc(summaryText) : '<span style="color:#64748B; font-weight: 500; font-style: italic;">Panchakarma and Ayurvedic inpatient treatment completed satisfactorily. Follow prescribed lifestyle &amp; diet plan.</span>'}
+        </div>
+      </div>
+
+      <!-- Bottom Bar: NOT FOR MEDICO LEGAL PURPOSE on left, Signature on right -->
+      <div class="slip-bottom-bar">
+        <div class="bottom-legal-notice">NOT FOR MEDICO LEGAL PURPOSE</div>
+        <div class="bottom-sign-container">
+          <div class="sign-doctor-name">${physician ? esc(physician) : ''}</div>
+          <div class="sign-border-line">Signature of Consultant</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>`
+
+  w.document.open()
+  w.document.write(html)
+  w.document.close()
+  w.focus()
+  setTimeout(() => {
+    w.print()
+  }, 350)
+}

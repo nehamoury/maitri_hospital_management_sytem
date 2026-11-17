@@ -11,22 +11,24 @@ import { SectionTitle, Section } from '../../design-system/Layout'
 import { AutoScrollCarousel } from '../../design-system/Carousel'
 import { LinkButton } from '../../design-system/Buttons'
 import { blogs, testimonials } from '../../lib/site-data'
-import { fetchDoctors, fetchDepartments, fetchTreatments, type PublicTreatment } from '../../lib/public-site'
+import {
+  fetchDoctors,
+  fetchDepartments,
+  fetchTreatments,
+  type PublicTreatment,
+  type PublicDoctor,
+} from '../../lib/public-site'
 import { useOnlineBookingEnabled } from '../../lib/pageVisibility'
 import herbsImg from '../../assets/herbs.jpg'
 import blogHerbs from '../../assets/blog_herbs.jpg'
 import panchakarmaImg from '../../assets/panchakarma.jpg'
 import blogYoga from '../../assets/blog_yoga.jpg'
 
-
-interface Doctor {
-  id: string; full_name: string; department_name: string
-  specialization: string; qualification?: string
-  experience_years: number; consultation_fee: number; is_active: boolean
-  bio?: string; availability?: string; rating?: number; image?: string; slug?: string
-}
 interface Department {
-  id: string; name: string; description: string; is_active: boolean
+  id: string
+  name: string
+  description: string
+  is_active: boolean
 }
 
 // Fallback when backend has no data yet
@@ -37,11 +39,13 @@ const fallbackDepts: Department[] = [
   { id: 'f4', name: 'Prasuti & Stri Roga', description: "Women's health, obstetrics and gynecology through Ayurvedic principles.", is_active: true },
   { id: 'f5', name: 'Kaumarabhritya', description: 'Pediatric Ayurvedic care from neonatal wellness to adolescent health.', is_active: true },
   { id: 'f6', name: 'Rasayana & Rejuvenation', description: 'Anti-aging, immunity and vitality using traditional Rasayana herbs.', is_active: true },
+  { id: 'f7', name: 'Shalakya Tantra', description: 'Ophthalmology, ENT, and head & neck disorders through traditional Ayurvedic therapies.', is_active: true },
+  { id: 'f8', name: 'Agad Tantra & Toxicology', description: 'Ayurvedic toxicology, medical jurisprudence and purification from environmental toxins.', is_active: true },
 ]
 
 export default function Home() {
   const [departments, setDepartments] = useState<Department[] | null>(null)
-  const [doctors, setDoctors] = useState<Doctor[] | null>(null)
+  const [doctors, setDoctors] = useState<PublicDoctor[] | null>(null)
   const [treatments, setTreatments] = useState<PublicTreatment[]>([])
   const onlineBookingEnabled = useOnlineBookingEnabled()
 
@@ -50,23 +54,7 @@ export default function Home() {
     Promise.all([fetchDoctors(), fetchDepartments(), fetchTreatments()])
       .then(([docList, deptList, treatmentList]) => {
         if (!active) return
-        setDoctors(
-          docList.slice(0, 8).map((d) => ({
-            id: d.id || d.slug,
-            full_name: d.name,
-            department_name: d.department,
-            specialization: d.title,
-            qualification: (d as any).qualification || d.title,
-            experience_years: d.experience,
-            consultation_fee: d.fee,
-            is_active: true,
-            bio: d.bio,
-            availability: d.availability,
-            rating: d.rating,
-            image: d.image,
-            slug: d.slug,
-          }))
-        )
+        setDoctors(docList)
         setDepartments(
           deptList.length > 0
             ? deptList.slice(0, 8).map((d) => ({
@@ -135,22 +123,24 @@ export default function Home() {
         </div>
       </Section>
 
-      <Section bg="ivory">
-        <SectionTitle
-          tag="Patient Stories"
-          title="Real Healing, Real Lives"
-          subtitle="Hear from patients whose lives have been transformed through authentic Ayurvedic care."
-        />
-        <div className="-mx-4 sm:-mx-8">
-          <AutoScrollCarousel speed="normal" gap="gap-6" className="py-8">
+      <section className="rd-section py-12 md:py-16 lg:py-20 bg-slate-50/50 dark:bg-slate-950/40 border-b border-slate-100 dark:border-slate-800/40 overflow-x-clip">
+        <div className="rd-container mx-auto max-w-[96%] px-4 sm:px-6 lg:px-12">
+          <SectionTitle
+            tag="Patient Stories"
+            title="Real Healing, Real Lives"
+            subtitle="Hear from patients whose lives have been transformed through authentic Ayurvedic care."
+          />
+        </div>
+        <div className="w-full">
+          <AutoScrollCarousel speed="normal" gap="gap-6" className="py-4">
             {testimonials.map((t) => (
-              <div key={t.name} className="w-[320px] sm:w-[400px]">
+              <div key={t.name} className="w-[300px] sm:w-[390px]">
                 <TestimonialCard name={t.name} city={t.city} quote={t.text} rating={5} treatment="" />
               </div>
             ))}
           </AutoScrollCarousel>
         </div>
-      </Section>
+      </section>
 
       {/* Blog Section */}
       <Section bg="white">

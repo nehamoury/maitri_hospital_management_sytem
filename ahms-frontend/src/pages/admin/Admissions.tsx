@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useState, useMemo } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { api, errorMessage } from '../../lib/api'
 import { Can } from '../../lib/can'
 import { Card, CardHeader, Badge, Table, Spinner, PageHeader, Button, Select, Input, Field } from '../../components/ui'
+import { PatientCombobox } from '../../components/PatientCombobox'
 import { PlusCircle, HelpCircle, ClipboardList } from 'lucide-react'
 
 interface Admission {
@@ -36,6 +37,9 @@ interface Patient {
 interface Doctor {
   id: string
   full_name: string
+  department_id?: string
+  department_name?: string
+  specialization?: string
 }
 
 interface Department {
@@ -68,16 +72,19 @@ const statusColor = (s: string) => {
 }
 
 export default function Admissions() {
+  const [searchParams] = useSearchParams()
+  const prefillPatientId = searchParams.get('patient_id')
+
   const [admissions, setAdmissions] = useState<Admission[] | null>(null)
   const [patients, setPatients] = useState<Patient[]>([])
   const [doctors, setDoctors] = useState<Doctor[]>([])
   const [departments, setDepartments] = useState<Department[]>([])
   const [beds, setBeds] = useState<Bed[]>([])
   const [error, setError] = useState('')
-  const [showForm, setShowForm] = useState(false)
+  const [showForm, setShowForm] = useState(Boolean(prefillPatientId))
   const [loading, setLoading] = useState(false)
   const [form, setForm] = useState({
-    patient_id: '',
+    patient_id: prefillPatientId || '',
     department_id: '',
     doctor_id: '',
     bed_id: '',
@@ -89,6 +96,13 @@ export default function Admissions() {
     notes: '',
     expected_discharge_date: '',
   })
+
+  useEffect(() => {
+    if (prefillPatientId) {
+      setForm((prev) => ({ ...prev, patient_id: prefillPatientId }))
+      setShowForm(true)
+    }
+  }, [prefillPatientId])
 
   const load = () => {
     api
@@ -105,7 +119,39 @@ export default function Admissions() {
     api.get<{ data: Bed[] }>('/beds').then((res) => setBeds(res.data.data)).catch(() => {})
   }, [])
 
-  const availableBeds = beds.filter((b) => b.status === 'AVAILABLE')
+  // Filter departments for IPD: Remove 'Casualty' and 'Rasashastra & Bhaishajya Kalpana'
+  const ipdDepartments = useMemo(() => {
+    return departments.filter((d) => {
+      const n = (d.name || '').toLowerCase()
+      return (
+        !n.includes('casualty') &&
+        !n.includes('rasashastra') &&
+        !n.includes('bhaishajya')
+      )
+    })
+  }, [departments])
+
+  // Doctors filtered by selected department in admission form
+  const filteredDoctors = useMemo(() => {
+    if (!form.department_id) return doctors
+    return doctors.filter((d) => d.department_id === form.department_id)
+  }, [doctors, form.department_id])
+
+  // Track bed IDs currently occupied by ADMITTED patients
+  const occupiedBedIds = useMemo(() => {
+    return new Set(
+      (admissions || [])
+        .filter((a) => a.status === 'ADMITTED' && a.bed_id)
+        .map((a) => a.bed_id)
+    )
+  }, [admissions])
+
+  // Only show beds that are AVAILABLE and not currently allocated to an admitted patient
+  const availableBeds = useMemo(() => {
+    return beds.filter(
+      (b) => (b.status === 'AVAILABLE' || !b.status) && !occupiedBedIds.has(b.id)
+    )
+  }, [beds, occupiedBedIds])
 
   const admit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -159,35 +205,81 @@ export default function Admissions() {
         <Card className="mb-6 animate-in fade-in slide-in-from-top-2 duration-150">
           <CardHeader title="New Inpatient Admission" />
           <form onSubmit={admit} className="grid gap-4 p-6 sm:grid-cols-2">
-            <Field label="Patient Name *">
-              <Select value={form.patient_id} onChange={(e) => setForm({ ...form, patient_id: e.target.value })} required>
-                <option value="">Select a registered patient</option>
-                {patients.map((p) => (
-                  <option key={p.id} value={p.id}>{p.full_name} ({p.uhid})</option>
-                ))}
-              </Select>
-            </Field>
+            <div className="sm:col-span-2">
+              <PatientCombobox
+                patients={patients}
+                value={form.patient_id}
+                onChange={(patientId) => setForm({ ...form, patient_id: patientId })}
+                required
+                label="Select Patient"
+                hint="Instant search by Name, UHID, or Mobile"
+                placeholder="Search patient by Name, UHID, or Mobile..."
+              />
+            </div>
             <Field label="Department *">
-              <Select value={form.department_id} onChange={(e) => setForm({ ...form, department_id: e.target.value })} required>
+              <Select
+                value={form.department_id}
+                onChange={(e) => {
+                  const newDeptId = e.target.value
+                  setForm((prev) => {
+                    const stillValid = doctors.some(
+                      (d) => d.id === prev.doctor_id && d.department_id === newDeptId
+                    )
+                    return {
+                      ...prev,
+                      department_id: newDeptId,
+                      doctor_id: stillValid ? prev.doctor_id : '',
+                    }
+                  })
+                }}
+                required
+              >
                 <option value="">Select department</option>
-                {departments.map((d) => (
+                {ipdDepartments.map((d) => (
                   <option key={d.id} value={d.id}>{d.name}</option>
                 ))}
               </Select>
             </Field>
             <Field label="Doctor *">
-              <Select value={form.doctor_id} onChange={(e) => setForm({ ...form, doctor_id: e.target.value })} required>
-                <option value="">Select doctor</option>
-                {doctors.map((d) => (
-                  <option key={d.id} value={d.id}>{d.full_name}</option>
-                ))}
+              <Select
+                value={form.doctor_id}
+                onChange={(e) => {
+                  const selectedDocId = e.target.value
+                  const doc = doctors.find((d) => d.id === selectedDocId)
+                  setForm((prev) => ({
+                    ...prev,
+                    doctor_id: selectedDocId,
+                    department_id: prev.department_id || (doc?.department_id ?? prev.department_id),
+                  }))
+                }}
+                required
+              >
+                <option value="">
+                  {form.department_id
+                    ? filteredDoctors.length > 0
+                      ? `Select doctor (${filteredDoctors.length} available)`
+                      : 'No doctor in this department'
+                    : 'Select doctor (or choose department first)'}
+                </option>
+                {filteredDoctors.map((d) => {
+                  const cleanName = d.full_name.startsWith('Dr.') || d.full_name.startsWith('Dr ')
+                    ? d.full_name
+                    : `Dr. ${d.full_name}`
+                  return (
+                    <option key={d.id} value={d.id}>
+                      {cleanName}
+                      {!form.department_id && d.department_name ? ` · ${d.department_name}` : ''}
+                      {d.specialization ? ` (${d.specialization})` : ''}
+                    </option>
+                  )
+                })}
               </Select>
             </Field>
             <Field label="Allocate Bed (available)">
               <Select value={form.bed_id} onChange={(e) => setForm({ ...form, bed_id: e.target.value })}>
                 <option value="">Allocate later</option>
                 {availableBeds.map((b) => (
-                  <option key={b.id} value={b.id}>{b.bed_no} — {b.ward_name || 'Ward'}</option>
+                  <option key={b.id} value={b.id}>{b.bed_no} — {b.ward_name || 'Ward'} ({b.bed_type || 'General'})</option>
                 ))}
               </Select>
             </Field>
@@ -203,8 +295,27 @@ export default function Admissions() {
             <Field label="Admission Time">
               <Input type="time" value={form.admission_time} onChange={(e) => setForm({ ...form, admission_time: e.target.value })} />
             </Field>
-            <Field label="Expected Discharge Date">
-              <Input type="date" value={form.expected_discharge_date} onChange={(e) => setForm({ ...form, expected_discharge_date: e.target.value })} />
+            <Field label="Expected Discharge Date (Optional — तय न हो तो खाली रखें)">
+              <div className="relative flex items-center">
+                <Input
+                  type="date"
+                  value={form.expected_discharge_date}
+                  onChange={(e) => setForm({ ...form, expected_discharge_date: e.target.value })}
+                />
+                {form.expected_discharge_date && (
+                  <button
+                    type="button"
+                    onClick={() => setForm({ ...form, expected_discharge_date: '' })}
+                    className="absolute right-9 text-xs text-slate-400 hover:text-rose-500 font-semibold px-1.5 py-0.5 rounded"
+                    title="Clear date"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+              <span className="text-[11px] text-slate-500 mt-0.5 block">
+                तय न होने पर इसे खाली छोड़ दें। मरीज़ का इलाज पूरा होने पर बाद में डिस्चार्ज किया जाता है।
+              </span>
             </Field>
             <Field label="Reason for Admission">
               <Input value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} placeholder="e.g. Severe vata disorder, needs Panchakarma" />
@@ -255,7 +366,13 @@ export default function Admissions() {
                 </td>
                 <td className="px-4 py-3 text-muted-foreground text-xs">{a.department_name}</td>
                 <td className="px-4 py-3 text-muted-foreground text-xs">{a.doctor_name}</td>
-                <td className="px-4 py-3 text-muted-foreground text-xs">{a.bed_no ? `${a.bed_no}${a.ward_name ? ` (${a.ward_name})` : ''}` : '—'}</td>
+                <td className="px-4 py-3 text-muted-foreground text-xs">
+                  {a.bed_no
+                    ? (a.status === 'DISCHARGED' || a.status === 'CANCELLED'
+                        ? <span className="text-slate-400">{a.bed_no} (Released)</span>
+                        : `${a.bed_no}${a.ward_name ? ` (${a.ward_name})` : ''}`)
+                    : '—'}
+                </td>
                 <td className="px-4 py-3 text-muted-foreground text-xs font-semibold">{a.admission_type}</td>
                 <td className="px-4 py-3 text-muted-foreground text-xs">{new Date(a.admission_date).toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' })}</td>
                 <td className="px-4 py-3">

@@ -220,6 +220,9 @@ func (s *service) UpdateDietPlan(id uuid.UUID, req UpdateDietPlanRequest, userID
 	if err != nil {
 		return nil, ErrNotFound
 	}
+	if adm, err := s.repo.GetAdmissionByID(plan.AdmissionID); err != nil || (adm.Status != models.AdmissionAdmitted && adm.Status != models.AdmissionTransferred) {
+		return nil, ErrNotAdmitted
+	}
 	sd, err := time.Parse("2006-01-02", req.StartDate)
 	if err != nil {
 		return nil, errors.New("invalid start_date format, use YYYY-MM-DD")
@@ -257,6 +260,9 @@ func (s *service) RenewDietPlan(id uuid.UUID, req RenewDietPlanRequest, userID u
 	}
 	if !plan.IsActive {
 		return nil, errors.New("cannot renew an inactive diet plan")
+	}
+	if adm, err := s.repo.GetAdmissionByID(plan.AdmissionID); err != nil || (adm.Status != models.AdmissionAdmitted && adm.Status != models.AdmissionTransferred) {
+		return nil, ErrNotAdmitted
 	}
 	ed, err := time.Parse("2006-01-02", req.EndDate)
 	if err != nil {
@@ -1158,6 +1164,9 @@ func (s *service) SaveDietPlanMenu(planID uuid.UUID, req SaveDietPlanMenuRequest
 	}
 	if !plan.IsActive {
 		return nil, ErrPlanNotActive
+	}
+	if adm, err := s.repo.GetAdmissionByID(plan.AdmissionID); err != nil || (adm.Status != models.AdmissionAdmitted && adm.Status != models.AdmissionTransferred) {
+		return nil, ErrNotAdmitted
 	}
 	maxDay := planDayNumber(plan.StartDate, plan.EndDate)
 	if maxDay < 1 {

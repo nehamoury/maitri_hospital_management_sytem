@@ -137,9 +137,11 @@ export default function TokenBoard() {
               </Button>
             </Can>
           ) : (
-            <Link to={`/admin/encounters/${e.id}/consultation`} className="whitespace-nowrap text-xs font-semibold text-emerald-700 hover:underline">
-              View
-            </Link>
+            <Can permission="consultation.view">
+              <Link to={`/admin/encounters/${e.id}/consultation`} className="whitespace-nowrap text-xs font-semibold text-emerald-700 hover:underline">
+                View
+              </Link>
+            </Can>
           )}
         </div>
       )}

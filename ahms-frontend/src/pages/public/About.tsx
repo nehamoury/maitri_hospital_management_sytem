@@ -144,15 +144,15 @@ export default function About() {
                 How the campus grew
               </h2>
             </Reveal>
-            <div className="border-l-2 border-border mt-14 pl-8 ml-4 md:ml-0">
+            <div className="border-l-2 border-border mt-8 sm:mt-14 pl-6 sm:pl-8 ml-3 sm:ml-4 md:ml-0">
               {timeline.map((t, i) => (
                 <Reveal key={t.year} delay={i * 70}>
-                  <div className="relative pb-12">
-                    <span className="absolute top-1.5 -left-[41px] h-4 w-4 rounded-full bg-teal-600 ring-4 ring-white" />
-                    <p className="text-xl font-bold text-primary" style={{ fontFamily: "'Poppins', sans-serif" }}>
+                  <div className="relative pb-8 sm:pb-12">
+                    <span className="absolute top-1.5 -left-[33px] sm:-left-[41px] h-4 w-4 rounded-full bg-teal-600 ring-4 ring-white dark:ring-card" />
+                    <p className="text-lg sm:text-xl font-bold text-primary" style={{ fontFamily: "'Poppins', sans-serif" }}>
                       {t.year}
                     </p>
-                    <p className="mt-2 max-w-2xl text-muted-foreground leading-relaxed text-lg">
+                    <p className="mt-1.5 sm:mt-2 max-w-2xl text-muted-foreground leading-relaxed text-sm sm:text-base md:text-lg">
                       {t.text}
                     </p>
                   </div>
@@ -160,13 +160,12 @@ export default function About() {
               ))}
             </div>
           </div>
-          <Reveal delay={150} className="lg:sticky lg:top-24 mt-8 lg:mt-0">
+          <Reveal delay={150} className="lg:sticky lg:top-24 mt-6 lg:mt-0">
             <img
               src={campusGrowthImg}
               alt="Maitri Ayurveda Campus"
               loading="lazy"
-              className="w-full rounded-[2.5rem] object-cover shadow-xl hover:-translate-y-2 transition-transform duration-500 border border-border"
-              style={{ aspectRatio: '3/4', maxHeight: '680px' }}
+              className="w-full rounded-2xl sm:rounded-3xl lg:rounded-[2.5rem] object-cover shadow-xl hover:-translate-y-1 transition-transform duration-500 border border-border aspect-[4/3] md:aspect-[3/4] max-h-[420px] md:max-h-[680px]"
             />
           </Reveal>
         </div>
@@ -174,14 +173,14 @@ export default function About() {
 
       <Section>
         <Reveal>
-          <div className="bg-card shadow-md border border-border rounded-[2.5rem] p-8 md:p-14 relative overflow-hidden">
-            <div className="absolute top-0 right-0 w-64 h-64 bg-teal-50 rounded-full opacity-50 -translate-y-1/2 translate-x-1/3" />
-            <Quote className="text-[#C8A14D] h-12 w-12 relative z-10" />
-            <blockquote className="mt-8 max-w-4xl text-2xl leading-relaxed text-foreground relative z-10" style={{ fontFamily: "'Poppins', sans-serif" }}>
+          <div className="bg-card shadow-md border border-border rounded-2xl sm:rounded-3xl md:rounded-[2.5rem] p-5 sm:p-8 md:p-14 relative overflow-hidden">
+            <div className="absolute top-0 right-0 w-64 h-64 bg-teal-50 dark:bg-teal-950/20 rounded-full opacity-50 -translate-y-1/2 translate-x-1/3 pointer-events-none" />
+            <Quote className="text-[#C8A14D] h-8 w-8 sm:h-12 sm:w-12 relative z-10" />
+            <blockquote className="mt-5 sm:mt-8 max-w-4xl text-base sm:text-xl md:text-2xl leading-relaxed text-foreground relative z-10 font-medium" style={{ fontFamily: "'Poppins', sans-serif" }}>
               “We never wanted the largest hospital. We wanted the one where a patient is remembered
               by name ten years after discharge. That is still the measure we hold ourselves to.”
             </blockquote>
-            <p className="mt-8 text-sm text-muted-foreground relative z-10">
+            <p className="mt-5 sm:mt-8 text-xs sm:text-sm text-muted-foreground relative z-10">
               <span className="font-bold text-foreground">Dr. Nandini Sharma</span> · Chairperson
               &amp; Managing Trustee
             </p>

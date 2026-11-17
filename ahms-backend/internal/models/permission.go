@@ -47,6 +47,10 @@ const (
 	PermPrescriptionCreate = "prescription.create"
 	PermPrescriptionUpdate = "prescription.update"
 	PermPrescriptionPrint  = "prescription.print"
+	// Prescription lifecycle (verification / cancellation are separate from
+	// writing, so the pharmacy can confirm without being able to author).
+	PermPrescriptionVerify = "prescription.verify"
+	PermPrescriptionCancel = "prescription.cancel"
 
 	// Referral.
 	PermReferralView   = "referral.view"
@@ -90,13 +94,16 @@ const (
 	PermUserUpdate   = "user.update"
 	PermUserDelete   = "user.delete"
 	PermUserManage   = "user.manage" // legacy alias
+	PermRoleView     = "role.view"
 	PermRoleManage   = "role.manage"
 	PermConfigManage = "config.manage"
+	PermDesignManage = "design.manage"
 
 	// Audit & reports.
-	PermAuditView     = "audit.view"
-	PermReportsView   = "reports.view"
-	PermReportsExport = "reports.export"
+	PermAuditView        = "audit.view"
+	PermReportsView      = "reports.view"
+	PermNotificationView = "notification.view"
+	PermReportsExport    = "reports.export"
 
 	// Treatment (generic procedure engine — Panchakarma is the first category).
 	PermTreatmentView       = "treatment.view"
@@ -137,6 +144,15 @@ const (
 	PermRecordCreate = "record.create"
 	PermRecordUpdate = "record.update"
 	PermRecordDelete = "record.delete"
+
+	// IPD medication management (doctor orders, nurse MAR, pharmacy issue).
+	PermIPDMedicationView       = "ipd.medication.view"       // view orders / MAR / issues
+	PermIPDMedicationOrder      = "ipd.medication.order"      // create / modify / discontinue orders
+	PermIPDMedicationVerify     = "ipd.medication.verify"     // clinical sign-off of an order
+	PermIPDMedicationAdminister = "ipd.medication.administer" // record MAR (nurse)
+	PermIPDMedicationDispense   = "ipd.medication.dispense"   // issue medicines against IPD orders
+	PermIPDMedicationUpload     = "ipd.medication.upload"     // upload handwritten prescriptions
+	PermIPDMedicationReturn     = "ipd.medication.return"     // process IPD medicine returns
 )
 
 // Permission represents a single fine-grained capability (e.g.

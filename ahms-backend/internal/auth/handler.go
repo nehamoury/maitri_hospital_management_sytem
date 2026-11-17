@@ -3,6 +3,7 @@ package auth
 import (
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/ahms/backend/internal/audit"
 	"github.com/ahms/backend/internal/utils"
@@ -58,6 +59,11 @@ func (h *Handler) Login(c *gin.Context) {
 		}
 	}
 
+	if strings.EqualFold(result.User.RoleName, "PATIENT") {
+		utils.SetPortalAuthCookies(c, result.AccessToken, result.RefreshToken, 3600, 7*24*3600)
+	} else {
+		utils.SetAuthCookies(c, result.AccessToken, result.RefreshToken, 3600, 7*24*3600)
+	}
 	utils.Success(c, http.StatusOK, "login successful", result)
 }
 
@@ -73,7 +79,20 @@ func (h *Handler) Login(c *gin.Context) {
 func (h *Handler) Refresh(c *gin.Context) {
 	var req RefreshRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		utils.Fail(c, http.StatusBadRequest, "invalid request payload: "+err.Error())
+		// Empty body is expected with HttpOnly cookies — that's fine.
+		_ = err
+	}
+	// Fall back to the refresh cookie when the body has no token.
+	if req.RefreshToken == "" {
+		for _, name := range []string{"ahms_refresh", "ahms_portal_refresh"} {
+			if v, err := c.Cookie(name); err == nil && v != "" {
+				req.RefreshToken = v
+				break
+			}
+		}
+	}
+	if req.RefreshToken == "" {
+		utils.Fail(c, http.StatusUnauthorized, "missing refresh token")
 		return
 	}
 
@@ -83,6 +102,11 @@ func (h *Handler) Refresh(c *gin.Context) {
 		return
 	}
 
+	if strings.EqualFold(result.User.RoleName, "PATIENT") {
+		utils.SetPortalAuthCookies(c, result.AccessToken, result.RefreshToken, 3600, 7*24*3600)
+	} else {
+		utils.SetAuthCookies(c, result.AccessToken, result.RefreshToken, 3600, 7*24*3600)
+	}
 	utils.Success(c, http.StatusOK, "token refreshed", result)
 }
 
@@ -95,11 +119,22 @@ func (h *Handler) Refresh(c *gin.Context) {
 // @Success      200 {object} utils.APIResponse
 // @Router       /auth/logout [post]
 func (h *Handler) Logout(c *gin.Context) {
-	header := c.GetHeader("Authorization")
-	if header != "" && len(header) > 7 {
-		token := header[7:]
-		h.service.Logout(token)
+	// The body is optional for backwards compatibility with the existing
+	// frontend. When refresh_token is supplied we revoke exactly that session;
+	// when absent we revoke every session for the user.
+	var req struct {
+		RefreshToken string `json:"refresh_token"`
 	}
+	_ = c.ShouldBindJSON(&req)
+	header := c.GetHeader("Authorization")
+	accessToken := ""
+	if header != "" && len(header) > 7 {
+		accessToken = header[7:]
+	} else if v, err := c.Cookie("ahms_access"); err == nil {
+		accessToken = v
+	}
+	h.service.Logout(accessToken, req.RefreshToken)
+	utils.ClearAuthCookies(c)
 	utils.Success(c, http.StatusOK, "logged out successfully", nil)
 }
 

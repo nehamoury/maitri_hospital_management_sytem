@@ -139,6 +139,39 @@ services:
           memory: 128M
           cpus: "0.5"
 
+  backup:
+    image: postgres:16-alpine
+    container_name: ahms_prod_backup
+    restart: unless-stopped
+    user: root
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_USER: ${DB_SUPERUSER}
+      DB_PASSWORD: ${DB_SUPERUSER_PASSWORD}
+      DB_NAME: ${DB_NAME}
+      BACKUP_DIR: /backups
+      BACKUP_RETENTION: ${BACKUP_RETENTION:-14}
+      BACKUP_PREFIX: ${BACKUP_PREFIX:-ahms_db}
+      PG_DUMP: pg_dump
+      PSQL: psql
+    volumes:
+      - ahms_backups:/backups
+      - ./backup:/app/backup:ro
+    # Daily at 02:00 IST; weekly on Sundays a full snapshot is kept by retention.
+    command: >
+      sh -c 'apk add --no-cache rclone >/tmp/rclone-install.log 2>&1 || echo "rclone unavailable (off-site copy disabled)"; printf "0 2 * * * sh /app/backup/backup.sh >> /backups/backup.log 2>&1\\n" > /etc/crontabs/root; crond -f -l 8'
+    depends_on:
+      postgres:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: "0.5"
+
   caddy:
     image: caddy:2-alpine
     container_name: ahms_prod_caddy
@@ -167,3 +200,4 @@ volumes:
   ahms_uploads_data:
   ahms_caddy_data:
   ahms_caddy_config:
+  ahms_backups:

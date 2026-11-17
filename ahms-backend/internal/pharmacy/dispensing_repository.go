@@ -14,10 +14,15 @@ import (
 
 // Phase 3 sentinels.
 var (
-	ErrOverDispense      = errors.New("dispensing more than the remaining prescribed quantity")
-	ErrBatchNotEligible  = errors.New("selected batch is not eligible for this medicine")
-	ErrNoMedicineLink    = errors.New("prescription item is not linked to a medicine")
-	ErrNoBatchesForMed   = errors.New("no eligible batches in stock for this medicine")
+	ErrOverDispense     = errors.New("dispensing more than the remaining prescribed quantity")
+	ErrBatchNotEligible = errors.New("selected batch is not eligible for this medicine")
+	ErrNoMedicineLink   = errors.New("prescription item is not linked to a medicine")
+	ErrNoBatchesForMed  = errors.New("no eligible batches in stock for this medicine")
+
+	// Lifecycle guards: medicines may only be issued against a prescription the
+	// pharmacy has verified, and never against a cancelled one.
+	ErrPrescriptionNotVerified = errors.New("prescription must be verified before dispensing")
+	ErrPrescriptionCancelled   = errors.New("prescription is cancelled")
 )
 
 // dispenseLine is one parsed dispensing instruction.
@@ -65,6 +70,31 @@ func (r *repository) CreateDispensing(rx *models.Prescription, lines []dispenseL
 			return err
 		}
 
+		// Re-check idempotency now that we hold the row lock. Two concurrent
+		// submits with the same key both miss the pre-lock lookup; the loser
+		// blocks here until the winner commits, then returns the existing
+		// dispensing instead of failing the lifecycle guard below.
+		if opts.IdempotencyKey != "" {
+			var existing models.Dispensing
+			if err := tx.Where("idempotency_key = ?", opts.IdempotencyKey).First(&existing).Error; err == nil {
+				createdID = existing.ID
+				duplicate = true
+				return nil
+			} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+				return err
+			}
+		}
+
+		// Lifecycle guard. Re-read from the locked row rather than trusting the
+		// snapshot in rx: a cancellation may have committed since the service
+		// loaded it.
+		switch {
+		case locked.Status == models.PrescriptionCancelled:
+			return ErrPrescriptionCancelled
+		case !models.PrescriptionIsDispensable(locked.Status):
+			return ErrPrescriptionNotVerified
+		}
+
 		var enc models.Encounter
 		if err := tx.First(&enc, "id = ?", rx.EncounterID).Error; err != nil {
 			return err
@@ -72,14 +102,14 @@ func (r *repository) CreateDispensing(rx *models.Prescription, lines []dispenseL
 
 		now := time.Now()
 		disp := models.Dispensing{
-			PrescriptionID:    rx.ID,
-			EncounterID:       rx.EncounterID,
-			PatientID:         enc.PatientID,
-			Status:            models.DispensingCompleted,
-			IdempotencyKey:    opts.IdempotencyKey,
-			DispensedAt:       now,
-			Notes:             opts.Notes,
-			CreatedByUserID:   userID,
+			PrescriptionID:  rx.ID,
+			EncounterID:     rx.EncounterID,
+			PatientID:       enc.PatientID,
+			Status:          models.DispensingCompleted,
+			IdempotencyKey:  opts.IdempotencyKey,
+			DispensedAt:     now,
+			Notes:           opts.Notes,
+			CreatedByUserID: userID,
 		}
 		if err := tx.Create(&disp).Error; err != nil {
 			return err
@@ -169,14 +199,14 @@ func (r *repository) CreateDispensing(rx *models.Prescription, lines []dispenseL
 				}
 				if err := tx.Create(&models.InventoryTransaction{
 					MedicineID:      med.ID,
-					BatchID:           &al.BatchID,
-					Type:              models.InventoryDispense,
-					Quantity:          -al.Qty,
-					BalanceAfter:     newMedTotal,
-					BatchNumber:      al.BatchNumber,
-					ReferenceID:      disp.ID.String(),
-					Notes:            "dispensed against prescription",
-					CreatedByUserID:  userID,
+					BatchID:         &al.BatchID,
+					Type:            models.InventoryDispense,
+					Quantity:        -al.Qty,
+					BalanceAfter:    newMedTotal,
+					BatchNumber:     al.BatchNumber,
+					ReferenceID:     disp.ID.String(),
+					Notes:           "dispensed against prescription",
+					CreatedByUserID: userID,
 				}).Error; err != nil {
 					return err
 				}
@@ -201,7 +231,7 @@ func (r *repository) CreateDispensing(rx *models.Prescription, lines []dispenseL
 		}
 
 		// Recompute prescription status from stored quantities.
-		if err := r.recomputePrescriptionStatus(tx, rx.ID); err != nil {
+		if err := r.recomputePrescriptionStatus(tx, rx.ID, userID, "Medicines dispensed"); err != nil {
 			return err
 		}
 
@@ -228,21 +258,22 @@ func (r *repository) CreateDispensing(rx *models.Prescription, lines []dispenseL
 			method = "CASH"
 		}
 
-		billNo, err := nextBillNumber(tx, now.Year())
+		billNo, err := nextPharmacyBillNumber(tx, now.Year())
 		if err != nil {
 			return err
 		}
 		bill := models.Bill{
-			BillNo:        billNo,
-			PatientID:     enc.PatientID,
-			EncounterID:   &rx.EncounterID,
-			TotalAmount:   subtotal,
-			Discount:      discount,
-			TaxAmount:     taxTotal,
-			NetAmount:     net,
-			PaidAmount:    paid,
-			DueAmount:     roundMoney(net - paid),
-			PaymentStatus: paymentStatusFor(paid, net),
+			BillNo:         billNo,
+			BillType:       models.BillTypePharmacy,
+			PatientID:      enc.PatientID,
+			EncounterID:    &rx.EncounterID,
+			TotalAmount:    subtotal,
+			Discount:       discount,
+			TaxAmount:      taxTotal,
+			NetAmount:      net,
+			PaidAmount:     paid,
+			DueAmount:      roundMoney(net - paid),
+			PaymentStatus:  paymentStatusFor(paid, net),
 			BilledByUserID: userID,
 		}
 		if err := tx.Create(&bill).Error; err != nil {
@@ -332,7 +363,19 @@ func (r *repository) allocateBatches(tx *gorm.DB, medicineID uuid.UUID, ln dispe
 	return allocs, nil
 }
 
-func (r *repository) recomputePrescriptionStatus(tx *gorm.DB, rxID uuid.UUID) error {
+// recomputePrescriptionStatus derives the prescription status from the stored
+// dispensed quantities and appends an audit row when the status actually
+// changes. CANCELLED is terminal — issuing or returning medicines must never
+// resurrect a cancelled prescription.
+func (r *repository) recomputePrescriptionStatus(tx *gorm.DB, rxID uuid.UUID, userID uuid.UUID, reason string) error {
+	var rx models.Prescription
+	if err := tx.Select("id", "status").First(&rx, "id = ?", rxID).Error; err != nil {
+		return err
+	}
+	if rx.Status == models.PrescriptionCancelled {
+		return nil
+	}
+
 	var items []models.PrescriptionItem
 	if err := tx.Where("prescription_id = ?", rxID).Find(&items).Error; err != nil {
 		return err
@@ -350,11 +393,27 @@ func (r *repository) recomputePrescriptionStatus(tx *gorm.DB, rxID uuid.UUID) er
 		status = models.PrescriptionDispensed
 	}
 	// Nothing outstanding — e.g. every dispensing has been returned — so the
-	// prescription reverts to its original prescribed state.
+	// prescription drops back to VERIFIED (not PRESCRIBED) and can be dispensed
+	// again without re-verification.
 	if totalDispensed == 0 {
-		status = models.PrescriptionPrescribed
+		if rx.Status == models.PrescriptionPrescribed || rx.Status == models.PrescriptionVerified {
+			return nil
+		}
+		status = models.PrescriptionVerified
 	}
-	return tx.Model(&models.Prescription{}).Where("id = ?", rxID).Update("status", status).Error
+	if status == rx.Status {
+		return nil
+	}
+	if err := tx.Model(&models.Prescription{}).Where("id = ?", rxID).Update("status", status).Error; err != nil {
+		return err
+	}
+	return tx.Create(&models.PrescriptionStatusHistory{
+		PrescriptionID:  rxID,
+		FromStatus:      rx.Status,
+		ToStatus:        status,
+		Reason:          reason,
+		ChangedByUserID: userID,
+	}).Error
 }
 
 func (r *repository) loadDispensing(id uuid.UUID) (*models.Dispensing, error) {
@@ -376,8 +435,8 @@ func safeDiv(a, b float64) float64 {
 }
 
 // nextBillNumber increments the shared yearly BILL counter inside the given
-// transaction so the pharmacy bill number is generated atomically with the
-// dispensing itself. Mirrors the billing package's format (BILL-YYYY-NNNNNN).
+// transaction. Used for IPD medication charges, which are billed to the
+// admission and belong to the hospital invoice series.
 func nextBillNumber(tx *gorm.DB, year int) (string, error) {
 	var counter models.BillCounter
 	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
@@ -389,6 +448,23 @@ func nextBillNumber(tx *gorm.DB, year int) (string, error) {
 		return "", err
 	}
 	return "BILL-" + strconv.Itoa(year) + "-" + padBill(counter.LastNumber), nil
+}
+
+// nextPharmacyBillNumber increments the pharmacy-only yearly counter inside the
+// given transaction so the medicine invoice number is generated atomically with
+// the dispensing itself. Pharmacy sales use their own series
+// (PHARM-YYYY-NNNNNN) so they never mix with hospital bills.
+func nextPharmacyBillNumber(tx *gorm.DB, year int) (string, error) {
+	var counter models.PharmacyBillCounter
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+		FirstOrCreate(&counter, models.PharmacyBillCounter{Year: year}).Error; err != nil {
+		return "", err
+	}
+	counter.LastNumber++
+	if err := tx.Save(&counter).Error; err != nil {
+		return "", err
+	}
+	return "PHARM-" + strconv.Itoa(year) + "-" + padBill(counter.LastNumber), nil
 }
 
 func padBill(n int) string {

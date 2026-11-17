@@ -95,8 +95,8 @@ export default function PortalPrescriptions() {
                   >
                     <Printer className="h-3.5 w-3.5" /> Print
                   </button>
-                  <Badge color={rx.status === 'DISPENSED' ? 'green' : rx.status === 'PARTIALLY_DISPENSED' ? 'amber' : 'blue'}>
-                    {rx.status}
+                  <Badge color={rx.status === 'DISPENSED' ? 'green' : rx.status === 'PARTIALLY_DISPENSED' ? 'amber' : rx.status === 'VERIFIED' ? 'purple' : rx.status === 'CANCELLED' ? 'red' : 'blue'}>
+                    {rx.status.replace('_', ' ')}
                   </Badge>
                 </div>
               </div>

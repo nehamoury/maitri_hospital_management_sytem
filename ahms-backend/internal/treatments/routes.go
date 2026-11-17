@@ -27,6 +27,7 @@ func RegisterRoutes(rg *gin.RouterGroup, handler *Handler, authMW *middleware.Au
 		group.GET("/treatment-plans/:id/reassign-therapist/preview", pageGate(pagesettings.PageTreatmentPlans), permMW.RequirePermission(models.PermTreatmentAssign), handler.ReassignTherapistPreview)
 		group.POST("/treatment-plans/:id/reassign-therapist", pageGate(pagesettings.PageTreatmentPlans), permMW.RequirePermission(models.PermTreatmentAssign), handler.ReassignTherapist)
 
+		group.GET("/treatment-sessions/notes", pageGate(pagesettings.PageProgressNotes), permMW.RequirePermission(models.PermTreatmentView), handler.ProgressNotes)
 		group.GET("/treatment-sessions/today", pageGate(pagesettings.PageTreatmentSessions), permMW.RequirePermission(models.PermTreatmentSession), handler.TodaySessions)
 		group.GET("/treatment-sessions/dashboard", pageGate(pagesettings.PageTreatmentSessions), permMW.RequirePermission(models.PermTreatmentView), handler.TherapistDashboard)
 		group.POST("/treatment-sessions/:id/start", pageGate(pagesettings.PageTreatmentSessions), permMW.RequirePermission(models.PermTreatmentSession), handler.StartSession)

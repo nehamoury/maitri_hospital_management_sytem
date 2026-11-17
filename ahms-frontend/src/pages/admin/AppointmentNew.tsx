@@ -2,6 +2,7 @@ import { useEffect, useState, useMemo } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, errorMessage } from '../../lib/api'
 import { Card, Button, Input, Select, Field } from '../../components/ui'
+import { PatientCombobox } from '../../components/PatientCombobox'
 import { Calendar, ArrowLeft, Stethoscope, User } from 'lucide-react'
 import { toast } from 'sonner'
 
@@ -29,6 +30,7 @@ export default function AppointmentNew() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const preselectedDoctorId = searchParams.get('doctor_id') || ''
+  const preselectedPatientId = searchParams.get('patient_id') || ''
 
   const [patients, setPatients] = useState<Patient[]>([])
   const [doctors, setDoctors] = useState<Doctor[]>([])
@@ -39,7 +41,7 @@ export default function AppointmentNew() {
   const todayStr = new Date().toISOString().split('T')[0]
 
   const [form, setForm] = useState({
-    patient_id: '',
+    patient_id: preselectedPatientId,
     department_id: '',
     doctor_id: preselectedDoctorId,
     appointment_date: todayStr,
@@ -149,27 +151,22 @@ export default function AppointmentNew() {
       )}
 
       <form onSubmit={handleSubmit} className="space-y-6">
-        <Card className="p-6">
+        <Card className="p-4 sm:p-6">
           <h2 className="text-base font-semibold text-slate-700 dark:text-slate-200 mb-4 pb-2 border-b border-border flex items-center gap-2">
             <User className="h-5 w-5 text-primary" />
             Patient Information
           </h2>
 
           <div className="space-y-4">
-            <Field label="Select Registered Patient *" hint="Search by full name, UHID, or mobile">
-              <Select
-                required
-                value={form.patient_id}
-                onChange={(e) => setForm({ ...form, patient_id: e.target.value })}
-              >
-                <option value="">-- Choose patient from directory --</option>
-                {patients.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.full_name} ({p.uhid}) {p.mobile ? `· ${p.mobile}` : ''}
-                  </option>
-                ))}
-              </Select>
-            </Field>
+            <PatientCombobox
+              patients={patients}
+              value={form.patient_id}
+              onChange={(patientId) => setForm({ ...form, patient_id: patientId })}
+              required
+              label="Select Registered Patient"
+              hint="Instant search by Name, UHID, or Mobile"
+              placeholder="Search by Patient Name, UHID, or 10-digit mobile..."
+            />
 
             <p className="text-xs text-muted-foreground">
               Patient not registered in hospital records yet?{' '}
@@ -180,7 +177,7 @@ export default function AppointmentNew() {
           </div>
         </Card>
 
-        <Card className="p-6">
+        <Card className="p-4 sm:p-6">
           <h2 className="text-base font-semibold text-slate-700 dark:text-slate-200 mb-4 pb-2 border-b border-border flex items-center gap-2">
             <Stethoscope className="h-5 w-5 text-primary" />
             Doctor & Specialty Department
@@ -270,11 +267,11 @@ export default function AppointmentNew() {
         </Card>
 
         {/* Submit Actions */}
-        <div className="flex items-center justify-end gap-3 pt-4">
-          <Button type="button" variant="secondary" onClick={() => navigate('/admin/appointments')}>
+        <div className="flex flex-col-reverse sm:flex-row items-center justify-end gap-3 pt-4">
+          <Button type="button" variant="secondary" onClick={() => navigate('/admin/appointments')} className="w-full sm:w-auto justify-center">
             Cancel
           </Button>
-          <Button type="submit" disabled={loading} className="px-6 py-2.5 font-semibold">
+          <Button type="submit" disabled={loading} className="w-full sm:w-auto justify-center px-6 py-2.5 font-semibold">
             {loading ? 'Booking Appointment...' : 'Confirm & Generate Queue Token'}
           </Button>
         </div>

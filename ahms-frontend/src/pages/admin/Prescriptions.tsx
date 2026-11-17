@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { api, errorMessage, openPrescriptionPrint } from '../../lib/api'
-import { Can } from '../../lib/can'
+import { Can, useCan } from '../../lib/can'
 import { Card, CardHeader, Badge, EmptyState, Spinner, PageHeader, Button, Input, Field } from '../../components/ui'
 import { Stethoscope, FileText, ChevronRight, ArrowLeftRight, Printer, Plus } from 'lucide-react'
 
@@ -42,6 +42,8 @@ const emptyItem = (): Omit<RxItem, 'dispensed_qty'> => ({
 
 export default function Prescriptions() {
   const { id } = useParams()
+  const { can } = useCan()
+  const canWrite = can('prescription.create')
   const [prescription, setPrescription] = useState<Prescription | null>(null)
   const [loaded, setLoaded] = useState(false)
   const [error, setError] = useState('')
@@ -98,11 +100,13 @@ export default function Prescriptions() {
         subtitle={`Encounter ${id?.slice(0, 8)}`}
         action={
           <div className="flex flex-wrap items-center gap-2 print:hidden">
-            <Link to={`/admin/encounters/${id}/consultation`}>
-              <Button variant="secondary" className="inline-flex items-center gap-1.5">
-                <Stethoscope className="w-4 h-4 text-teal-600" /> Consultation
-              </Button>
-            </Link>
+            <Can permission="consultation.view">
+              <Link to={`/admin/encounters/${id}/consultation`}>
+                <Button variant="secondary" className="inline-flex items-center gap-1.5">
+                  <Stethoscope className="w-4 h-4 text-teal-600" /> Consultation
+                </Button>
+              </Link>
+            </Can>
             <Can permission="prescription.print">
               <Button
                 variant="secondary"
@@ -128,32 +132,44 @@ export default function Prescriptions() {
                 <Plus className="w-4 h-4" /> {showForm ? 'Close Form' : '+ Write Prescription'}
               </Button>
             </Can>
+            {!canWrite && (
+              <span
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-3 py-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400"
+                title="Prescriptions can only be written by the consulting doctor"
+              >
+                Read-only
+              </span>
+            )}
           </div>
         }
       />
 
       {/* Clinical Workflow Stepper Bar */}
       <div className="mb-5 flex flex-wrap items-center gap-2 bg-slate-100 dark:bg-slate-800/60 p-2 rounded-2xl text-xs font-semibold border border-slate-200/80 dark:border-slate-800 print:hidden">
-        <Link
-          to={`/admin/encounters/${id}/consultation`}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-slate-600 dark:text-slate-400 hover:text-teal-700 hover:bg-white/80 dark:hover:bg-slate-800 transition-all"
-        >
-          <Stethoscope className="w-3.5 h-3.5 text-teal-600" />
-          <span>1. Consultation & Vitals</span>
-        </Link>
-        <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+        <Can permission="consultation.view">
+          <Link
+            to={`/admin/encounters/${id}/consultation`}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-slate-600 dark:text-slate-400 hover:text-teal-700 hover:bg-white/80 dark:hover:bg-slate-800 transition-all"
+          >
+            <Stethoscope className="w-3.5 h-3.5 text-teal-600" />
+            <span>1. Consultation & Vitals</span>
+          </Link>
+          <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+        </Can>
         <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 shadow-2xs">
           <FileText className="w-3.5 h-3.5 text-indigo-600" />
           <span>2. Prescriptions (Rx) (Current)</span>
         </div>
-        <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-        <Link
-          to={`/admin/referrals?tab=create&encounter_id=${id}`}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-slate-600 dark:text-slate-400 hover:text-amber-600 hover:bg-white/80 dark:hover:bg-slate-800 transition-all"
-        >
-          <ArrowLeftRight className="w-3.5 h-3.5 text-amber-600" />
-          <span>3. Department Referral</span>
-        </Link>
+        <Can permission="referral.create">
+          <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+          <Link
+            to={`/admin/referrals?tab=create&encounter_id=${id}`}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-slate-600 dark:text-slate-400 hover:text-amber-600 hover:bg-white/80 dark:hover:bg-slate-800 transition-all"
+          >
+            <ArrowLeftRight className="w-3.5 h-3.5 text-amber-600" />
+            <span>3. Department Referral</span>
+          </Link>
+        </Can>
       </div>
       {error && <div className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
 
@@ -234,7 +250,13 @@ export default function Prescriptions() {
         <Spinner label="Loading prescriptions..." />
       ) : !prescription ? (
         <Card>
-          <EmptyState message="No prescription for this encounter" />
+          <EmptyState
+            message={
+              canWrite
+                ? 'No prescription for this encounter yet'
+                : 'No prescription for this encounter yet. Only the consulting doctor can write one.'
+            }
+          />
         </Card>
       ) : (
         <Card key={prescription.id}>
@@ -242,8 +264,8 @@ export default function Prescriptions() {
             title={`By ${prescription.doctor_name}`}
             subtitle={new Date(prescription.created_at).toLocaleString()}
             action={
-              <Badge color={prescription.status === 'DISPENSED' ? 'green' : prescription.status === 'PARTIALLY_DISPENSED' ? 'amber' : 'blue'}>
-                {prescription.status}
+              <Badge color={prescription.status === 'DISPENSED' ? 'green' : prescription.status === 'PARTIALLY_DISPENSED' ? 'amber' : prescription.status === 'VERIFIED' ? 'purple' : prescription.status === 'CANCELLED' ? 'red' : 'blue'}>
+                {prescription.status.replace('_', ' ')}
               </Badge>
             }
           />

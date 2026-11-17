@@ -92,21 +92,21 @@ export default function PageManagement() {
         <Card>
           <Table headers={['Page / Module', 'Route', 'Category', 'Status', 'Last Updated', 'Toggle']}>
             {filtered.map((s) => (
-              <tr key={s.page_key} className="hover:bg-slate-50">
+              <tr key={s.page_key} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
                 <td className="px-4 py-3">
-                  <div className="font-medium text-slate-800">{s.page_name}</div>
-                  <div className="font-mono text-[11px] text-slate-400">{s.page_key}</div>
-                  {s.description && <div className="mt-1 text-xs text-slate-500">{s.description}</div>}
+                  <div className="font-medium text-slate-800 dark:text-slate-100">{s.page_name}</div>
+                  <div className="font-mono text-[11px] text-slate-400 dark:text-slate-500">{s.page_key}</div>
+                  {s.description && <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">{s.description}</div>}
                 </td>
-                <td className="px-4 py-3 font-mono text-xs text-slate-600">{s.route_path}</td>
+                <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-300">{s.route_path}</td>
                 <td className="px-4 py-3">
                   <Badge color="blue">{s.category}</Badge>
                 </td>
                 <td className="px-4 py-3">
                   <Badge color={s.enabled ? 'green' : 'red'}>{s.enabled ? 'Enabled' : 'Disabled'}</Badge>
                 </td>
-                <td className="px-4 py-3 text-xs text-slate-500">
-                  {s.last_updated_by && <div className="font-medium text-slate-700">{s.last_updated_by}</div>}
+                <td className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400">
+                  {s.last_updated_by && <div className="font-medium text-slate-700 dark:text-slate-200">{s.last_updated_by}</div>}
                   <div>{new Date(s.last_updated_at).toLocaleString()}</div>
                 </td>
                 <td className="px-4 py-3">

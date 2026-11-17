@@ -110,7 +110,7 @@ func (r *repository) CreateWithToken(appt *models.Appointment) error {
 		// token counter per doctor per day.
 		var encMax int
 		encRow := tx.Raw(
-			"SELECT COALESCE(MAX(token_number), 0) FROM encounters WHERE doctor_id = ? AND visit_date >= ? AND visit_date < ?",
+			"SELECT COALESCE(MAX(token_number), 0) FROM encounters WHERE doctor_id = ? AND visit_date >= ? AND visit_date < ? AND deleted_at IS NULL",
 			appt.DoctorID, dayStart, dayEnd).Row()
 		if err := encRow.Scan(&encMax); err != nil {
 			return err

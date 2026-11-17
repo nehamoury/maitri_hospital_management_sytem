@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, errorMessage } from '../../lib/api'
+import { Can } from '../../lib/can'
 import { Card, CardHeader, Badge, Table, EmptyState, Spinner } from '../../components/ui'
 
 interface LowStockAlert {
@@ -30,7 +31,7 @@ interface StockAlerts {
   near_expiry: ExpiryAlert[]
 }
 
-export default function PharmacyAlerts() {
+export default function PharmacyAlerts({ onReceive }: { onReceive?: (medicineId: string) => void }) {
   const [alerts, setAlerts] = useState<StockAlerts | null>(null)
   const [error, setError] = useState('')
 
@@ -67,7 +68,7 @@ export default function PharmacyAlerts() {
           {(alerts.out_of_stock.length > 0 || alerts.low_stock.length > 0) && (
             <Card>
               <CardHeader title="Stock Alerts" subtitle="Medicines at or below their threshold" />
-              <Table headers={['Medicine', 'In Stock', 'Min Stock', 'Reorder Level', 'Status']}>
+              <Table headers={['Medicine', 'In Stock', 'Min Stock', 'Reorder Level', 'Status', 'Action']}>
                 {[...alerts.out_of_stock, ...alerts.low_stock].map((m) => (
                   <tr key={m.medicine_id} className="hover:bg-slate-50">
                     <td className="px-4 py-3 font-medium text-slate-800">{m.medicine_name}</td>
@@ -78,6 +79,15 @@ export default function PharmacyAlerts() {
                     <td className="px-4 py-3 text-slate-600">{m.reorder_level || '—'}</td>
                     <td className="px-4 py-3">
                       <Badge color={m.out_of_stock ? 'red' : 'amber'}>{m.out_of_stock ? 'OUT OF STOCK' : 'LOW'}</Badge>
+                    </td>
+                    <td className="px-4 py-3">
+                      {onReceive && (
+                        <Can permission="pharmacy.stock">
+                          <button onClick={() => onReceive(m.medicine_id)} className="text-sm font-medium text-emerald-700 hover:underline">
+                            + Add stock
+                          </button>
+                        </Can>
+                      )}
                     </td>
                   </tr>
                 ))}

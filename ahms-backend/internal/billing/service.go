@@ -2,6 +2,7 @@ package billing
 
 import (
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/ahms/backend/internal/models"
@@ -14,7 +15,9 @@ type Service interface {
 	GetBill(id uuid.UUID, scope *models.DataScope) (*models.Bill, error)
 	GetBillByNo(no string, scope *models.DataScope) (*models.Bill, error)
 	ListBills(status, query string, scope *models.DataScope) ([]models.Bill, error)
+	ListBillsByType(billType, status, query string, scope *models.DataScope) ([]models.Bill, error)
 	ListBillsByPatient(patientID uuid.UUID, scope *models.DataScope) ([]models.Bill, error)
+	ListBillsByPatientType(patientID uuid.UUID, billType string, scope *models.DataScope) ([]models.Bill, error)
 	AddPayment(id uuid.UUID, req PaymentRequest, userID uuid.UUID) (*models.Bill, error)
 	RefundPayment(id uuid.UUID, req RefundRequest, userID uuid.UUID) (*models.Bill, error)
 }
@@ -34,14 +37,15 @@ func (s *service) CreateBill(req CreateBillRequest, userID uuid.UUID) (*models.B
 		return nil, err
 	}
 	items := make([]models.BillItem, 0, len(req.Items))
-	total := 0.0
+	var totalCents int64
 	for _, in := range req.Items {
 		serviceType := in.ServiceType
 		if serviceType == "" {
 			serviceType = models.BillServiceOPD
 		}
-		amount := in.Rate * float64(in.Quantity)
-		total += amount
+		amountCents := cents(in.Rate) * int64(in.Quantity)
+		amount := fromCents(amountCents)
+		totalCents += amountCents
 		items = append(items, models.BillItem{
 			Description: in.Description,
 			Quantity:    in.Quantity,
@@ -50,6 +54,9 @@ func (s *service) CreateBill(req CreateBillRequest, userID uuid.UUID) (*models.B
 			ServiceType: serviceType,
 		})
 	}
+	if cents(req.Discount) < 0 {
+		return nil, fmt.Errorf("discount must be non-negative")
+	}
 
 	year := time.Now().Year()
 	no, err := s.repo.NextBillNumber(year)
@@ -57,23 +64,27 @@ func (s *service) CreateBill(req CreateBillRequest, userID uuid.UUID) (*models.B
 		return nil, err
 	}
 
-	net := total - req.Discount
-	if net < 0 {
-		net = 0
+	discountCents := cents(req.Discount)
+	netCents := totalCents - discountCents
+	if netCents < 0 {
+		netCents = 0
 	}
+	net := fromCents(netCents)
+	total := fromCents(totalCents)
 	status := models.BillUnpaid
-	if net <= 0 {
+	if netCents <= 0 {
 		status = models.BillPaid
 	}
 	bill := &models.Bill{
-		BillNo:        no,
-		PatientID:     patientID,
-		TotalAmount:   total,
-		Discount:      req.Discount,
-		NetAmount:     net,
-		PaidAmount:    0,
-		DueAmount:     net,
-		PaymentStatus: status,
+		BillNo:         no,
+		BillType:       models.BillTypeHospital,
+		PatientID:      patientID,
+		TotalAmount:    total,
+		Discount:       fromCents(discountCents),
+		NetAmount:      net,
+		PaidAmount:     0,
+		DueAmount:      net,
+		PaymentStatus:  status,
 		BilledByUserID: userID,
 	}
 	if req.EncounterID != "" {
@@ -105,12 +116,34 @@ func (s *service) ListBills(status, query string, scope *models.DataScope) ([]mo
 	return s.repo.ListBills(BillFilter{Status: status, Query: query}, scope)
 }
 
+// ListBillsByType lists one bill series (HOSPITAL or PHARMACY) so the pharmacy
+// counter and the hospital billing desk keep separate ledgers.
+func (s *service) ListBillsByType(billType, status, query string, scope *models.DataScope) ([]models.Bill, error) {
+	return s.repo.ListBills(BillFilter{Status: status, Query: query, Type: billType}, scope)
+}
+
 func (s *service) ListBillsByPatient(patientID uuid.UUID, scope *models.DataScope) ([]models.Bill, error) {
 	return s.repo.ListBills(BillFilter{PatientID: patientID.String()}, scope)
 }
 
+// ListBillsByPatientType lists one bill series for a single patient. The
+// pharmacist patient view uses this to show pharmacy billing history without
+// pulling hospital invoices into the response.
+func (s *service) ListBillsByPatientType(patientID uuid.UUID, billType string, scope *models.DataScope) ([]models.Bill, error) {
+	return s.repo.ListBills(BillFilter{PatientID: patientID.String(), Type: billType}, scope)
+}
+
 func (s *service) AddPayment(id uuid.UUID, req PaymentRequest, userID uuid.UUID) (*models.Bill, error) {
-	return s.repo.ApplyPayment(id, *req.Amount, req.Method, req.Reference, userID)
+	bill, err := s.repo.ApplyPayment(id, *req.Amount, req.Method, req.Reference, userID)
+	if err != nil {
+		// Idempotency: replaying the same (bill, reference, amount) is a
+		// no-op success — return the current bill and tell the client nothing.
+		if errors.Is(err, ErrIdempotentReplay) {
+			return s.repo.FindBillByID(id, nil)
+		}
+		return nil, err
+	}
+	return bill, nil
 }
 
 // RefundPayment validates the refund amount and reverses a collection.

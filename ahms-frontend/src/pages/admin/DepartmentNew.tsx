@@ -15,7 +15,7 @@ export default function DepartmentNew() {
     code: '',
     type: 'CLINICAL',
     description: '',
-    consultation_fee: '300',
+    consultation_fee: '0',
     is_active: true,
   })
 
@@ -61,14 +61,18 @@ export default function DepartmentNew() {
             Add Hospital Department
           </h1>
           <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-            Configure new specialty Ayurvedic wing, consultation charges, and wing category.
+            Configure new specialty Ayurvedic wing and clinical category.
           </p>
         </div>
 
-        <Button variant="secondary" onClick={() => navigate('/admin/departments')} className="self-start sm:self-auto">
-          <ArrowLeft className="h-4 w-4 mr-1.5" />
-          Back to Departments
-        </Button>
+        <button
+          type="button"
+          onClick={() => navigate('/admin/departments')}
+          className="group self-start sm:self-auto inline-flex items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 shadow-xs transition-all hover:border-primary/40 hover:bg-primary/5 hover:text-primary active:scale-[0.98] cursor-pointer"
+        >
+          <ArrowLeft className="h-3.5 w-3.5 transition-transform duration-150 group-hover:-translate-x-0.5" />
+          <span>Back to Departments</span>
+        </button>
       </div>
 
       {error && (
@@ -107,16 +111,6 @@ export default function DepartmentNew() {
                 <option value="NON_CLINICAL">Non-Clinical Support</option>
                 <option value="ADMINISTRATIVE">Hospital Administration</option>
               </Select>
-            </Field>
-
-            <Field label="Default Consultation Fee (₹)">
-              <Input
-                type="number"
-                min="0"
-                value={form.consultation_fee}
-                onChange={(e) => setForm({ ...form, consultation_fee: e.target.value })}
-                placeholder="300"
-              />
             </Field>
 
             <div className="md:col-span-2">

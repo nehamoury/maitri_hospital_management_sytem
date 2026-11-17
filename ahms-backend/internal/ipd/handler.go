@@ -1,6 +1,7 @@
 package ipd
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -9,6 +10,7 @@ import (
 	"github.com/ahms/backend/internal/audit"
 	"github.com/ahms/backend/internal/models"
 	"github.com/ahms/backend/internal/utils"
+	"github.com/ahms/backend/internal/websocket"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 )
@@ -17,6 +19,7 @@ import (
 type Handler struct {
 	service Service
 	audit   *audit.Recorder
+	wsHub   *websocket.Hub
 }
 
 // NewHandler builds a Handler.
@@ -26,6 +29,34 @@ func NewHandler(service Service) *Handler {
 
 // SetAuditRecorder attaches the audit recorder used to log data changes.
 func (h *Handler) SetAuditRecorder(r *audit.Recorder) { h.audit = r }
+
+// SetWebSocketHub attaches the realtime hub used to push live notifications.
+func (h *Handler) SetWebSocketHub(hub *websocket.Hub) { h.wsHub = hub }
+
+// broadcastAdmission pushes an admission lifecycle event (OPD -> IPD shift,
+// bed transfer, discharge) to every connected staff session.
+func (h *Handler) broadcastAdmission(eventType string, a AdmissionResponse) {
+	if h.wsHub == nil {
+		return
+	}
+	payload := map[string]interface{}{
+		"type":            eventType,
+		"admission_id":    a.ID,
+		"admission_no":    a.AdmissionNo,
+		"patient_id":      a.PatientID,
+		"patient_name":    a.PatientName,
+		"uhid":            a.UHID,
+		"bed_no":          a.BedNo,
+		"ward_name":       a.WardName,
+		"department_name": a.DepartmentName,
+		"doctor_name":     a.DoctorName,
+		"status":          a.Status,
+		"admission_date":  a.AdmissionDate,
+	}
+	if b, err := json.Marshal(payload); err == nil {
+		h.wsHub.Broadcast(b)
+	}
+}
 
 func currentUserID(c *gin.Context) (uuid.UUID, error) {
 	raw, _ := c.Get("user_id")
@@ -82,12 +113,12 @@ func toBedResponse(b *models.Bed) BedResponse {
 
 func toWardResponse(w *models.Ward, withBeds bool) WardResponse {
 	resp := WardResponse{
-		ID:         w.ID.String(),
-		Code:       w.Code,
-		Name:       w.Name,
-		Location:   w.Location,
-		IsActive:   w.IsActive,
-		TotalBeds:  len(w.Beds),
+		ID:        w.ID.String(),
+		Code:      w.Code,
+		Name:      w.Name,
+		Location:  w.Location,
+		IsActive:  w.IsActive,
+		TotalBeds: len(w.Beds),
 	}
 	if w.DepartmentID != nil {
 		did := w.DepartmentID.String()
@@ -127,22 +158,22 @@ func ageStr(p models.Patient) string {
 
 func toAdmissionItem(a *models.Admission) AdmissionItemResponse {
 	resp := AdmissionItemResponse{
-		ID:            a.ID.String(),
-		AdmissionNo:   a.AdmissionNo,
-		PatientID:     a.PatientID.String(),
-		UHID:          a.Patient.UHID,
-		PatientName:   a.Patient.FullName,
-		Gender:        a.Patient.Gender,
-		Age:           ageStr(a.Patient),
-		DepartmentID:  a.DepartmentID.String(),
+		ID:             a.ID.String(),
+		AdmissionNo:    a.AdmissionNo,
+		PatientID:      a.PatientID.String(),
+		UHID:           a.Patient.UHID,
+		PatientName:    a.Patient.FullName,
+		Gender:         a.Patient.Gender,
+		Age:            ageStr(a.Patient),
+		DepartmentID:   a.DepartmentID.String(),
 		DepartmentName: a.Department.Name,
-		DoctorID:      a.DoctorID.String(),
-		DoctorName:    a.Doctor.User.FullName,
-		AdmissionType: a.AdmissionType,
-		AdmissionDate: a.AdmissionDate.Format("2006-01-02"),
-		Reason:        a.Reason,
-		Status:        a.Status,
-		CreatedAt:     fmtTime(a.CreatedAt),
+		DoctorID:       a.DoctorID.String(),
+		DoctorName:     a.Doctor.User.FullName,
+		AdmissionType:  a.AdmissionType,
+		AdmissionDate:  a.AdmissionDate.Format("2006-01-02"),
+		Reason:         a.Reason,
+		Status:         a.Status,
+		CreatedAt:      fmtTime(a.CreatedAt),
 	}
 	if a.Bed != nil {
 		resp.BedID = a.BedID.String()
@@ -232,28 +263,28 @@ func toDischargeResponse(d *models.DischargeSummary) *DischargeResponse {
 
 func toAdmissionResponse(a *models.Admission) AdmissionResponse {
 	resp := AdmissionResponse{
-		ID:                   a.ID.String(),
-		AdmissionNo:          a.AdmissionNo,
-		PatientID:            a.PatientID.String(),
-		UHID:                 a.Patient.UHID,
-		PatientName:          a.Patient.FullName,
-		Gender:               a.Patient.Gender,
-		Age:                  ageStr(a.Patient),
-		DepartmentID:         a.DepartmentID.String(),
-		DepartmentName:       a.Department.Name,
-		DoctorID:             a.DoctorID.String(),
-		DoctorName:           a.Doctor.User.FullName,
-		AdmissionType:        a.AdmissionType,
-		AdmissionDate:        a.AdmissionDate.Format("2006-01-02"),
-		AdmissionTime:        a.AdmissionTime,
-		Reason:               a.Reason,
-		Diagnosis:            a.Diagnosis,
-		Notes:                a.Notes,
+		ID:                    a.ID.String(),
+		AdmissionNo:           a.AdmissionNo,
+		PatientID:             a.PatientID.String(),
+		UHID:                  a.Patient.UHID,
+		PatientName:           a.Patient.FullName,
+		Gender:                a.Patient.Gender,
+		Age:                   ageStr(a.Patient),
+		DepartmentID:          a.DepartmentID.String(),
+		DepartmentName:        a.Department.Name,
+		DoctorID:              a.DoctorID.String(),
+		DoctorName:            a.Doctor.User.FullName,
+		AdmissionType:         a.AdmissionType,
+		AdmissionDate:         a.AdmissionDate.Format("2006-01-02"),
+		AdmissionTime:         a.AdmissionTime,
+		Reason:                a.Reason,
+		Diagnosis:             a.Diagnosis,
+		Notes:                 a.Notes,
 		ExpectedDischargeDate: fmtDate(a.ExpectedDischargeDate),
-		Status:               a.Status,
-		AdmittedBy:           a.AdmittedBy.FullName,
-		CreatedAt:            fmtTime(a.CreatedAt),
-		Discharge:            toDischargeResponse(a.Discharge),
+		Status:                a.Status,
+		AdmittedBy:            a.AdmittedBy.FullName,
+		CreatedAt:             fmtTime(a.CreatedAt),
+		Discharge:             toDischargeResponse(a.Discharge),
 	}
 	if a.Bed != nil {
 		resp.BedID = a.BedID.String()
@@ -522,8 +553,10 @@ func (h *Handler) Admit(c *gin.Context) {
 		serverErr(c, "failed to admit patient", err)
 		return
 	}
-	utils.Success(c, http.StatusCreated, "patient admitted", toAdmissionResponse(a))
+	resp := toAdmissionResponse(a)
+	utils.Success(c, http.StatusCreated, "patient admitted", resp)
 	h.logAudit(c, "admission.create", "admission", a.ID.String())
+	h.broadcastAdmission("PATIENT_ADMITTED", resp)
 }
 
 // UpdateAdmission godoc
@@ -547,8 +580,10 @@ func (h *Handler) UpdateAdmission(c *gin.Context) {
 		serverErr(c, "failed to update admission", err)
 		return
 	}
-	utils.Success(c, http.StatusOK, "admission updated", toAdmissionResponse(a))
+	resp := toAdmissionResponse(a)
+	utils.Success(c, http.StatusOK, "admission updated", resp)
 	h.logAudit(c, "admission.update", "admission", a.ID.String())
+	h.broadcastAdmission("ADMISSION_UPDATED", resp)
 }
 
 // TransferBed godoc
@@ -572,8 +607,10 @@ func (h *Handler) TransferBed(c *gin.Context) {
 		serverErr(c, "failed to transfer bed", err)
 		return
 	}
-	utils.Success(c, http.StatusOK, "bed transferred", toAdmissionResponse(a))
+	resp := toAdmissionResponse(a)
+	utils.Success(c, http.StatusOK, "bed transferred", resp)
 	h.logAudit(c, "admission.transfer", "admission", a.ID.String())
+	h.broadcastAdmission("BED_TRANSFERRED", resp)
 }
 
 // AddNote godoc
@@ -693,8 +730,10 @@ func (h *Handler) Discharge(c *gin.Context) {
 		serverErr(c, "failed to discharge patient", err)
 		return
 	}
-	utils.Success(c, http.StatusOK, "patient discharged", toAdmissionResponse(a))
+	resp := toAdmissionResponse(a)
+	utils.Success(c, http.StatusOK, "patient discharged", resp)
 	h.logAudit(c, "admission.discharge", "admission", a.ID.String())
+	h.broadcastAdmission("PATIENT_DISCHARGED", resp)
 }
 
 func (h *Handler) logAudit(c *gin.Context, action, entityType, entityID string) {

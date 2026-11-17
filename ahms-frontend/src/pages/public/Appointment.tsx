@@ -312,20 +312,20 @@ export default function Appointment() {
       <Section bg="ivory">
         <div className="max-w-6xl mx-auto">
           {/* Progress Indicator */}
-          <ol className="flex items-center gap-2 overflow-x-auto pb-3 mb-8 md:grid md:grid-cols-5 md:gap-3 scrollbar-none">
+          <ol className="flex items-center gap-2.5 overflow-x-auto pb-3 mb-6 sm:mb-8 md:grid md:grid-cols-5 md:gap-3 scrollbar-none snap-x -mx-2 px-2 sm:mx-0 sm:px-0">
             {STEPS.map((s, i) => (
-              <li key={s} className="flex items-center gap-2">
+              <li key={s} className="flex items-center gap-2 shrink-0 snap-start bg-card/60 sm:bg-transparent px-3 py-1.5 sm:p-0 rounded-full sm:rounded-none border sm:border-0 border-border/70">
                 <span
-                  className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-xs font-bold transition-colors ${i < step
+                  className={`grid h-7 w-7 sm:h-8 sm:w-8 shrink-0 place-items-center rounded-full text-xs font-bold transition-colors ${i < step
                     ? 'bg-teal-700 text-white'
                     : i === step
                       ? 'bg-teal-600 text-white shadow-md'
                       : 'bg-card border border-border text-muted-foreground'
                     }`}
                 >
-                  {i < step ? <Check className="h-4 w-4" /> : i + 1}
+                  {i < step ? <Check className="h-3.5 w-3.5" /> : i + 1}
                 </span>
-                <span className={`text-xs font-semibold ${i === step ? 'text-foreground' : 'text-muted-foreground'}`}>
+                <span className={`text-xs font-semibold whitespace-nowrap ${i === step ? 'text-foreground' : 'text-muted-foreground'}`}>
                   {s}
                 </span>
               </li>
@@ -333,7 +333,7 @@ export default function Appointment() {
           </ol>
 
           {/* Form Card Container */}
-          <div className="bg-card border border-border rounded-3xl p-4 sm:p-8 md:p-12 shadow-[0_8px_40px_rgba(15,118,110,0.06)]">
+          <div className="bg-card border border-border rounded-2xl sm:rounded-3xl p-4 sm:p-8 md:p-12 shadow-[0_8px_40px_rgba(15,118,110,0.06)]">
             {error && (
               <div className="mb-6 rounded-2xl bg-red-50 border border-red-100 px-4 py-3 text-sm text-red-700 flex items-center gap-2">
                 <span>⚠️</span> {error}
@@ -411,7 +411,6 @@ export default function Appointment() {
                             <span className="text-[11px] font-semibold text-slate-400">Checking status...</span>
                           )}
                         </div>
-                        <p className="text-primary mt-4 text-xs font-semibold">Consultation: ₹{d.consultation_fee}</p>
                       </button>
                     ))
                   )}
@@ -590,15 +589,11 @@ export default function Appointment() {
 
                   <div className="p-6 rounded-2xl bg-teal-50/30 border border-teal-100 flex flex-col justify-center">
                     <p className="flex items-center gap-2 text-sm font-bold text-primary">
-                      <CreditCard className="h-4 w-4" /> Consultation Fee
+                      <CreditCard className="h-4 w-4" /> Billing Policy
                     </p>
                     <p className="text-muted-foreground mt-3 text-xs leading-relaxed">
-                      Consultation fee is collected at the reception counter or via a secure payment link sent with your confirmation SMS.
+                      Doctor &amp; department consultations are complimentary. Charges apply only for prescribed medicines or therapy consumables.
                     </p>
-                    <div className="mt-5 flex justify-between items-center bg-card p-4 border border-teal-100/50 rounded-xl">
-                      <span className="text-sm font-semibold text-muted-foreground">Amount Due</span>
-                      <span className="text-lg font-bold text-primary">₹{selectedDoctor?.consultation_fee || 0}</span>
-                    </div>
                   </div>
                 </motion.div>
               )}

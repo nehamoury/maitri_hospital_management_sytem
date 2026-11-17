@@ -187,14 +187,6 @@ export default function DoctorAdminDetail() {
               <span>{doctor.experience_years} Years Practice</span>
             </div>
           </div>
-
-          <div className="p-4 sm:p-5">
-            <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider block">Consultation Fee</span>
-            <div className="text-sm font-extrabold text-foreground flex items-center gap-1.5 mt-1">
-              <span className="text-teal-700 dark:text-teal-400">₹{doctor.consultation_fee.toLocaleString('en-IN', { minimumFractionDigits: 0 })}</span>
-              <span className="text-xs text-muted-foreground font-normal">/ Visit</span>
-            </div>
-          </div>
         </div>
       </Card>
 

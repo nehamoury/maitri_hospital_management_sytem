@@ -4,7 +4,7 @@ import { Menu, Phone, X, Leaf, ChevronDown, Stethoscope, Building2, FlaskConical
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { ThemeToggle } from '../ThemeToggle'
-import { getPortalToken, clearPortalAuth, api } from '@/lib/api'
+import { getPortalUser, clearPortalAuth, api, portalApi } from '@/lib/api'
 
 // ─── All links for mobile drawer ─────────────────────────────────────────────
 const allLinks = [
@@ -220,10 +220,12 @@ export function Navbar() {
   const isPortalInside = location.pathname.startsWith('/portal') && location.pathname !== '/portal/login'
   const scrolled = hasScrolled || isPortalInside
   
-  const isLoggedIn = !!getPortalToken()
+  const isLoggedIn = !!getPortalUser()
 
   const handleLogout = (e: React.MouseEvent) => {
     e.preventDefault()
+    // Tell the backend to revoke this session before clearing local state.
+    portalApi.post('/portal/logout', {}).catch(() => {})
     clearPortalAuth()
     setOpen(false)
     navigate('/')
@@ -428,26 +430,27 @@ export function Navbar() {
         </div>
 
         {/* Mobile Hamburger */}
-        <div className="flex md:hidden items-center gap-1.5">
+        <div className="flex md:hidden items-center gap-1">
           <a
             href="tel:+911800123456"
-            className="p-1.5 transition-colors text-red-500 hover:text-red-600"
+            aria-label="Emergency call"
+            className="p-2 transition-colors text-red-500 hover:text-red-600 flex items-center justify-center"
           >
             <Phone className="h-4 w-4" />
           </a>
+          <ThemeToggle />
           <Button
             variant="ghost"
             size="icon"
             className={cn(
-              "h-10 w-10 min-w-10 flex items-center justify-center p-2 rounded-xl",
+              "h-10 w-10 min-w-10 flex items-center justify-center p-2 rounded-xl cursor-pointer",
               scrolled ? "text-foreground" : "text-white hover:bg-card/10"
             )}
             aria-label="Toggle menu"
             onClick={() => setOpen(v => !v)}
           >
-            {open ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+            {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </Button>
-          <ThemeToggle />
         </div>
       </div>
 
@@ -459,20 +462,20 @@ export function Navbar() {
 
       {/* Mobile + Tablet Drawer */}
       {open && (
-        <div className="lg:hidden glass-panel max-w-[96%] mx-auto mt-2 rounded-2xl p-3 grid gap-1">
+        <div className="lg:hidden glass-panel max-w-[96%] mx-auto mt-2 rounded-2xl p-3 grid gap-1.5 max-h-[calc(100vh-5rem)] overflow-y-auto shadow-2xl bg-card/95 backdrop-blur-xl">
           {/* Book Appointment CTA */}
           {appointmentsEnabled && (
             <Link
               to="/appointment"
               onClick={() => setOpen(false)}
-              className="flex items-center justify-center gap-2 bg-primary text-primary-foreground rounded-xl px-4 py-2.5 text-sm font-semibold mb-1"
+              className="flex items-center justify-center gap-2 bg-primary text-primary-foreground rounded-xl px-4 py-3 text-sm font-semibold mb-1 shadow-sm active:scale-[0.99] transition-transform"
             >
               Book Appointment
             </Link>
           )}
 
-          {/* All nav links in 2-column grid on tablet */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
+          {/* All nav links in 2-column grid on tablet, 1-col on phone */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 py-1">
             {allLinks.map((l) => (
               <NavLink
                 key={l.to}
@@ -481,9 +484,9 @@ export function Navbar() {
                 onClick={() => setOpen(false)}
                 className={({ isActive }) =>
                   cn(
-                    'flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors',
+                    'flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors min-h-[42px]',
                     isActive
-                      ? 'bg-primary/10 text-primary'
+                      ? 'bg-primary/10 text-primary font-semibold'
                       : 'text-muted-foreground hover:bg-muted hover:text-foreground',
                   )
                 }
@@ -503,7 +506,7 @@ export function Navbar() {
             <Link
               to="/portal/login"
               onClick={() => setOpen(false)}
-              className="flex items-center justify-center gap-2 rounded-xl border border-teal-600/30 bg-teal-50 px-4 py-2.5 text-sm font-semibold text-teal-700 hover:bg-teal-100 transition-colors mt-1"
+              className="flex items-center justify-center gap-2 rounded-xl border border-teal-600/30 bg-teal-50 dark:bg-teal-950/40 px-4 py-2.5 text-sm font-semibold text-teal-700 dark:text-teal-300 hover:bg-teal-100 transition-colors mt-1 min-h-[42px]"
             >
               <UserCircle2 className="h-4 w-4" /> Patient Portal
             </Link>
@@ -512,7 +515,7 @@ export function Navbar() {
           {/* Emergency */}
           <a
             href="tel:+911800123456"
-            className="mt-1 flex items-center justify-center gap-2 text-destructive border border-destructive/30 rounded-xl px-4 py-2 text-xs font-semibold tracking-wide uppercase"
+            className="mt-1 flex items-center justify-center gap-2 text-destructive border border-destructive/30 rounded-xl px-4 py-2.5 text-xs font-semibold tracking-wide uppercase min-h-[40px] bg-red-500/5 hover:bg-red-500/10 transition-colors"
           >
             <Phone className="h-3.5 w-3.5" /> Emergency: 1800 123 456
           </a>

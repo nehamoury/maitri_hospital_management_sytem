@@ -9,6 +9,7 @@ import { cn } from '../../lib/utils'
 interface Bill {
   id: string
   bill_no: string
+  bill_type?: string
   patient_id: string
   patient_name: string
   patient_uhid?: string
@@ -62,6 +63,7 @@ const statusColor = (s: string) => {
 
 export default function Billing() {
   const [bills, setBills] = useState<Bill[] | null>(null)
+  const [billType, setBillType] = useState<'HOSPITAL' | 'PHARMACY'>('HOSPITAL')
   const [patients, setPatients] = useState<Patient[]>([])
   const [error, setError] = useState('')
   const [showForm, setShowForm] = useState(false)
@@ -81,14 +83,19 @@ export default function Billing() {
   const [line, setLine] = useState<BillItem>({ description: '', quantity: 1, rate: 0, service_type: '' })
 
   const load = () => {
+    setBills(null)
     api
-      .get<{ data: Bill[] }>('/bills')
+      .get<{ data: Bill[] }>('/bills', { params: { type: billType } })
       .then((res) => setBills(res.data.data))
       .catch((err) => setError(errorMessage(err, 'Failed to load bills')))
   }
 
   useEffect(() => {
     load()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [billType])
+
+  useEffect(() => {
     api.get<{ data: Patient[] }>('/patients').then((res) => setPatients(res.data.data)).catch(() => {})
   }, [])
 
@@ -242,16 +249,46 @@ export default function Billing() {
     <div className="space-y-6">
       <PageHeader
         title="Billing & Invoices"
-        subtitle="Manage hospital invoices, payment receipts, and refunds."
+        subtitle={
+          billType === 'PHARMACY'
+            ? 'Pharmacy (medicine) invoices only — settled separately at the pharmacy counter.'
+            : 'Manage hospital invoices, payment receipts, and refunds.'
+        }
         action={
-          <Can permission="billing.create">
-            <Button onClick={() => setShowForm((v) => !v)} className="flex items-center gap-1.5 shadow-sm">
-              <Receipt className="h-4.5 w-4.5" />
-              {showForm ? 'Cancel Invoice' : 'Create Bill'}
-            </Button>
-          </Can>
+          billType === 'HOSPITAL' ? (
+            <Can permission="billing.create">
+              <Button onClick={() => setShowForm((v) => !v)} className="flex items-center gap-1.5 shadow-sm">
+                <Receipt className="h-4.5 w-4.5" />
+                {showForm ? 'Cancel Invoice' : 'Create Bill'}
+              </Button>
+            </Can>
+          ) : null
         }
       />
+
+      <div className="flex gap-1 border-b border-border">
+        {[
+          { key: 'HOSPITAL' as const, label: 'Hospital Bills' },
+          { key: 'PHARMACY' as const, label: 'Pharmacy Bills' },
+        ].map((t) => (
+          <button
+            key={t.key}
+            onClick={() => {
+              setBillType(t.key)
+              setShowForm(false)
+              setExpanded(null)
+              setError('')
+            }}
+            className={`-mb-px rounded-t-lg border-b-2 px-4 py-2 text-sm font-medium transition-colors ${
+              billType === t.key
+                ? 'border-emerald-600 font-semibold text-emerald-700'
+                : 'border-transparent text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
       {error && (
         <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:bg-red-950/20 dark:border-red-900/30 dark:text-red-400">
           {error}
@@ -261,7 +298,7 @@ export default function Billing() {
       {showForm && (
         <Card className="mb-6 animate-in fade-in slide-in-from-top-2 duration-150">
           <CardHeader title="Generate Invoice" />
-          <form onSubmit={create} className="space-y-6 p-6">
+          <form onSubmit={create} className="space-y-4 sm:space-y-6 p-4 sm:p-6">
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Select Patient *">
                 <Select value={form.patient_id} onChange={(e) => setForm({ ...form, patient_id: e.target.value })} required>

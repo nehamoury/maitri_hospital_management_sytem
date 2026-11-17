@@ -16,6 +16,9 @@ type fakeRepo struct {
 	supplier          *models.Supplier
 	dispenseLines     []dispenseLine
 	dispenseOpts      dispenseOptions
+	dispenseCalled    bool
+	dispenseDuplicate bool
+	dispenseErr       error
 	insufficient      bool
 	notFound          bool
 	expiredBatches    []models.MedicineBatch
@@ -63,6 +66,17 @@ func (f *fakeRepo) AdjustStock(m *models.Medicine, qty float64, batchNumber stri
 	return nil
 }
 
+func (f *fakeRepo) ReceiveIntoBatch(medicineID uuid.UUID, req ReceiveStockRequest, userID uuid.UUID) (*models.MedicineBatch, error) {
+	return &models.MedicineBatch{
+		BaseModel:    models.BaseModel{ID: uuid.New()},
+		MedicineID:   medicineID,
+		BatchNumber:  req.BatchNumber,
+		ReceivedQty:  req.Quantity,
+		RemainingQty: req.Quantity,
+		Status:       models.BatchActive,
+	}, nil
+}
+
 func (f *fakeRepo) FindPrescriptionWithItems(id uuid.UUID, scope *models.DataScope) (*models.Prescription, error) {
 	if f.prescription == nil {
 		return nil, ErrNotFound
@@ -71,11 +85,23 @@ func (f *fakeRepo) FindPrescriptionWithItems(id uuid.UUID, scope *models.DataSco
 }
 
 func (f *fakeRepo) CreateDispensing(rx *models.Prescription, lines []dispenseLine, opts dispenseOptions, userID uuid.UUID) (*models.Dispensing, bool, error) {
+	f.dispenseCalled = true
+	if f.dispenseErr != nil {
+		return nil, false, f.dispenseErr
+	}
 	if f.insufficient {
 		return nil, false, ErrInsufficientStock
 	}
 	f.dispenseLines = lines
 	f.dispenseOpts = opts
+	if f.dispenseDuplicate {
+		return &models.Dispensing{
+			BaseModel:      models.BaseModel{ID: uuid.New()},
+			PrescriptionID: rx.ID,
+			Status:         models.DispensingCompleted,
+			Prescription:   *rx,
+		}, true, nil
+	}
 	rx.Status = models.PrescriptionDispensed
 	disp := &models.Dispensing{
 		BaseModel:      models.BaseModel{ID: uuid.New()},
@@ -171,6 +197,32 @@ func (f *fakeRepo) ReturnPurchaseLine(invoiceID uuid.UUID, req PurchaseReturnReq
 	return &models.PurchaseInvoice{BaseModel: models.BaseModel{ID: invoiceID}}, nil
 }
 
+// IPD medication issue stubs.
+func (f *fakeRepo) ListIPDOrders(status, admissionID, search string) ([]IPDOrderView, error) {
+	return nil, nil
+}
+func (f *fakeRepo) FindIPDOrderByID(id uuid.UUID) (*models.IPDMedicationOrder, error) {
+	return nil, ErrNotFound
+}
+func (f *fakeRepo) CreateIPDIssue(orderID uuid.UUID, qty float64, batchID *uuid.UUID, idempotencyKey, notes string, userID uuid.UUID) (*models.IPDMedicationIssue, bool, error) {
+	return nil, false, ErrNotFound
+}
+func (f *fakeRepo) FindIPDIssueByID(id uuid.UUID) (*models.IPDMedicationIssue, error) {
+	return nil, ErrNotFound
+}
+func (f *fakeRepo) ListIPDIssues(flt IPDIssueFilter) ([]models.IPDMedicationIssue, error) {
+	return nil, nil
+}
+func (f *fakeRepo) FindIPDIssueItemByID(id uuid.UUID) (*models.IPDMedicationIssueItem, error) {
+	return nil, ErrNotFound
+}
+func (f *fakeRepo) SumIPDReturnedQty(itemID uuid.UUID) (float64, error) {
+	return 0, nil
+}
+func (f *fakeRepo) ReturnIPDIssue(issueID, itemID uuid.UUID, qty float64, reason string, restockable bool, idempotencyKey string, userID uuid.UUID) (*models.IPDMedicationReturn, bool, error) {
+	return nil, false, ErrNotFound
+}
+
 func (f *fakeRepo) FindMedicineByUniqueName(name string) (*models.Medicine, error) {
 	if f.medicine != nil && f.medicine.Name == name {
 		return f.medicine, nil
@@ -223,6 +275,16 @@ func (f *fakeRepo) FinalizePurchase(id uuid.UUID, userID uuid.UUID) (*models.Pur
 	return f.purchase, nil
 }
 
+// Dashboard is only exercised by the SQL repository; the fake returns an
+// empty snapshot so service tests can construct a Service.
+func (f *fakeRepo) Dashboard(scope *models.DataScope) (*PharmacyDashboard, error) {
+	return &PharmacyDashboard{}, nil
+}
+
+func (f *fakeRepo) PatientDispensingHistory(patientID uuid.UUID, scope *models.DataScope) (*PatientDispensingHistoryResponse, error) {
+	return &PatientDispensingHistoryResponse{PatientID: patientID.String()}, nil
+}
+
 func newTestService(f *fakeRepo) Service {
 	return NewService(f)
 }
@@ -270,7 +332,7 @@ func TestDispenseHappyPath(t *testing.T) {
 	item := models.PrescriptionItem{BaseModel: models.BaseModel{ID: uuid.New()}, Medicine: "Chyawanprash", Quantity: 30}
 	rx := &models.Prescription{
 		BaseModel: models.BaseModel{ID: uuid.New()},
-		Status:    models.PrescriptionPrescribed,
+		Status:    models.PrescriptionVerified,
 		Items:     []models.PrescriptionItem{item},
 	}
 	repo := &fakeRepo{prescription: rx}
@@ -304,7 +366,7 @@ func TestDispenseRejectsInsufficientStock(t *testing.T) {
 	item := models.PrescriptionItem{BaseModel: models.BaseModel{ID: uuid.New()}, Medicine: "Triphala", Quantity: 12}
 	rx := &models.Prescription{
 		BaseModel: models.BaseModel{ID: uuid.New()},
-		Status:    models.PrescriptionPrescribed,
+		Status:    models.PrescriptionVerified,
 		Items:     []models.PrescriptionItem{item},
 	}
 	repo := &fakeRepo{prescription: rx, insufficient: true}
@@ -324,7 +386,7 @@ func TestDispenseRejectsInsufficientStock(t *testing.T) {
 func TestDispenseRejectsInvalidItemID(t *testing.T) {
 	rx := &models.Prescription{
 		BaseModel: models.BaseModel{ID: uuid.New()},
-		Status:    models.PrescriptionPrescribed,
+		Status:    models.PrescriptionVerified,
 		Items:     []models.PrescriptionItem{{BaseModel: models.BaseModel{ID: uuid.New()}, Quantity: 10}},
 	}
 	repo := &fakeRepo{prescription: rx}
@@ -349,6 +411,98 @@ func TestDispenseRejectsMissingPrescription(t *testing.T) {
 
 	if !errors.Is(err, ErrNotFound) {
 		t.Fatalf("expected ErrNotFound, got %v", err)
+	}
+}
+
+func TestDispenseRejectsUnverifiedPrescription(t *testing.T) {
+	item := models.PrescriptionItem{BaseModel: models.BaseModel{ID: uuid.New()}, Quantity: 10}
+	rx := &models.Prescription{
+		BaseModel: models.BaseModel{ID: uuid.New()},
+		Status:    models.PrescriptionPrescribed,
+		Items:     []models.PrescriptionItem{item},
+	}
+	repo := &fakeRepo{prescription: rx}
+	svc := newTestService(repo)
+
+	_, _, err := svc.Dispense(rx.ID, DispenseRequest{
+		Items: []DispenseItem{{PrescriptionItemID: item.ID.String(), Quantity: 10, MedicineID: uuid.NewString()}},
+	}, uuid.New(), nil)
+
+	if !errors.Is(err, ErrPrescriptionNotVerified) {
+		t.Fatalf("expected ErrPrescriptionNotVerified, got %v", err)
+	}
+	if repo.dispenseCalled {
+		t.Fatal("no stock movement may happen for an unverified prescription")
+	}
+}
+
+func TestDispenseRejectsCancelledPrescription(t *testing.T) {
+	item := models.PrescriptionItem{BaseModel: models.BaseModel{ID: uuid.New()}, Quantity: 10}
+	rx := &models.Prescription{
+		BaseModel: models.BaseModel{ID: uuid.New()},
+		Status:    models.PrescriptionCancelled,
+		Items:     []models.PrescriptionItem{item},
+	}
+	repo := &fakeRepo{prescription: rx}
+	svc := newTestService(repo)
+
+	_, _, err := svc.Dispense(rx.ID, DispenseRequest{
+		Items: []DispenseItem{{PrescriptionItemID: item.ID.String(), Quantity: 10, MedicineID: uuid.NewString()}},
+	}, uuid.New(), nil)
+
+	if !errors.Is(err, ErrPrescriptionCancelled) {
+		t.Fatalf("expected ErrPrescriptionCancelled, got %v", err)
+	}
+	if repo.dispenseCalled {
+		t.Fatal("no stock movement may happen for a cancelled prescription")
+	}
+}
+
+func TestDispenseAllowsPartiallyDispensed(t *testing.T) {
+	item := models.PrescriptionItem{BaseModel: models.BaseModel{ID: uuid.New()}, Quantity: 10, DispensedQty: 4}
+	rx := &models.Prescription{
+		BaseModel: models.BaseModel{ID: uuid.New()},
+		Status:    models.PrescriptionPartiallyDispensed,
+		Items:     []models.PrescriptionItem{item},
+	}
+	repo := &fakeRepo{prescription: rx}
+	svc := newTestService(repo)
+
+	_, _, err := svc.Dispense(rx.ID, DispenseRequest{
+		Items: []DispenseItem{{PrescriptionItemID: item.ID.String(), Quantity: 6, MedicineID: uuid.NewString()}},
+	}, uuid.New(), nil)
+
+	if err != nil {
+		t.Fatalf("partially dispensed prescriptions must remain dispensable, got %v", err)
+	}
+}
+
+func TestDispenseIdempotentReplayDoesNotRedispense(t *testing.T) {
+	item := models.PrescriptionItem{BaseModel: models.BaseModel{ID: uuid.New()}, Quantity: 10}
+	// The first request already dispensed everything, so the prescription is now
+	// DISPENSED. A retry with the same idempotency key must still succeed as a
+	// duplicate instead of being rejected by the lifecycle guard.
+	rx := &models.Prescription{
+		BaseModel: models.BaseModel{ID: uuid.New()},
+		Status:    models.PrescriptionDispensed,
+		Items:     []models.PrescriptionItem{item},
+	}
+	repo := &fakeRepo{prescription: rx, dispenseDuplicate: true}
+	svc := newTestService(repo)
+
+	_, duplicate, err := svc.Dispense(rx.ID, DispenseRequest{
+		IdempotencyKey: "key-1",
+		Items:          []DispenseItem{{PrescriptionItemID: item.ID.String(), Quantity: 10, MedicineID: uuid.NewString()}},
+	}, uuid.New(), nil)
+
+	if err != nil {
+		t.Fatalf("replay should succeed, got %v", err)
+	}
+	if !duplicate {
+		t.Fatal("replay of the same idempotency key must be reported as duplicate")
+	}
+	if repo.dispenseOpts.IdempotencyKey != "key-1" {
+		t.Fatalf("idempotency key should be forwarded, got %q", repo.dispenseOpts.IdempotencyKey)
 	}
 }
 

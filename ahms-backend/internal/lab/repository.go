@@ -7,6 +7,7 @@ import (
 	"github.com/ahms/backend/internal/models"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // Repository defines all DB operations for the lab module.
@@ -129,7 +130,7 @@ func (r *repository) NextOrderNumber(year int) (string, error) {
 		return "", tx.Error
 	}
 
-	result := tx.Set("gorm:query_option", "FOR UPDATE").
+	result := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 		Where("year = ?", year).First(&counter)
 
 	if result.Error != nil {

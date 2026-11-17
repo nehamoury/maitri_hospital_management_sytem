@@ -124,7 +124,7 @@ func (r *repository) ReturnDispensing(dispensingID uuid.UUID, reason string, use
 				return err
 			}
 		}
-		if err := r.recomputePrescriptionStatus(tx, disp.PrescriptionID); err != nil {
+		if err := r.recomputePrescriptionStatus(tx, disp.PrescriptionID, userID, "Medicines returned: "+capReason(reason)); err != nil {
 			return err
 		}
 

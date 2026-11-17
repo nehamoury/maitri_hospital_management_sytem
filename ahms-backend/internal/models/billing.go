@@ -24,10 +24,19 @@ const (
 	BillServiceConsultation = "CONSULTATION"
 )
 
+// Bill types. Pharmacy sales are invoiced in their own series (PHARM-YYYY-NNNNNN)
+// and kept separate from hospital invoices (BILL-YYYY-NNNNNN) so the pharmacy
+// counter can reconcile its own cash and sales register.
+const (
+	BillTypeHospital = "HOSPITAL"
+	BillTypePharmacy = "PHARMACY"
+)
+
 // Bill is an invoice with individual line items.
 type Bill struct {
 	BaseModel
 	BillNo    string `gorm:"type:varchar(30);uniqueIndex;not null" json:"bill_no"`
+	BillType  string `gorm:"type:varchar(20);not null;default:'HOSPITAL';index" json:"bill_type"`
 
 	PatientID   uuid.UUID `gorm:"type:uuid;not null;index" json:"patient_id"`
 	Patient     Patient   `gorm:"foreignKey:PatientID" json:"patient,omitempty"`
@@ -78,6 +87,18 @@ type BillCounter struct {
 
 func (BillCounter) TableName() string {
 	return "bill_counters"
+}
+
+// PharmacyBillCounter tracks the pharmacy bill sequence per year so medicine
+// invoices look like PHARM-2026-000001 and never share numbers with hospital
+// bills. Kept as its own table so existing BILL counters stay untouched.
+type PharmacyBillCounter struct {
+	Year       int `gorm:"primaryKey"`
+	LastNumber int `gorm:"not null;default:0"`
+}
+
+func (PharmacyBillCounter) TableName() string {
+	return "pharmacy_bill_counters"
 }
 
 // Payment is a payment received against a bill.

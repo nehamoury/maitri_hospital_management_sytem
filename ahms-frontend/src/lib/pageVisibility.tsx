@@ -16,6 +16,7 @@ export const PAGE_KEYS = {
   referrals: 'referrals',
   treatmentPlans: 'treatment_plans',
   treatmentSessions: 'treatment_sessions',
+  progressNotes: 'progress_notes',
   ipd: 'ipd_admissions',
   wards: 'wards_beds',
   laboratory: 'laboratory',
@@ -45,7 +46,7 @@ type VisibilityState = {
 const PageVisibilityContext = createContext<VisibilityState | null>(null)
 
 export function PageVisibilityProvider({ children }: { children: ReactNode }) {
-  const { token } = useAuth()
+  const { user } = useAuth()
   const location = useLocation()
   const [pages, setPages] = useState<Partial<Record<PageKey, boolean>>>({})
   const [loading, setLoading] = useState(false)
@@ -55,7 +56,8 @@ export function PageVisibilityProvider({ children }: { children: ReactNode }) {
     setLoading(true)
     setError('')
     try {
-      const client = token ? api : portalApi
+      const isStaff = !!user?.role_name && user.role_name !== 'PATIENT'
+      const client = isStaff ? api : portalApi
       const response = await client.get<{ data: { pages: Record<string, boolean> } }>('/page-settings/enabled')
       setPages(response.data.data?.pages ?? {})
     } catch {
@@ -64,7 +66,7 @@ export function PageVisibilityProvider({ children }: { children: ReactNode }) {
     } finally {
       setLoading(false)
     }
-  }, [token])
+  }, [user?.role_name])
 
   // Location is included so portal login (which stores a separate token and
   // navigates without mutating staff auth state) refreshes on route change.

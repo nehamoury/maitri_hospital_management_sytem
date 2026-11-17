@@ -99,34 +99,34 @@ export function ReportFilters({
       </div>
 
       {/* Date Pickers & Scope Filters */}
-      <div className="flex flex-wrap items-end gap-4 pt-1">
-        <div className="flex flex-col gap-1.5">
+      <div className="flex flex-wrap items-end gap-3 sm:gap-4 pt-1">
+        <div className="flex flex-col gap-1.5 w-full sm:w-auto">
           <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">From Date</label>
           <Input
             type="date"
             value={filters.from || ''}
             onChange={(e) => setFilters({ ...filters, from: e.target.value })}
-            className="w-40"
+            className="w-full sm:w-40"
           />
         </div>
         
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-1.5 w-full sm:w-auto">
           <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">To Date</label>
           <Input
             type="date"
             value={filters.to || ''}
             onChange={(e) => setFilters({ ...filters, to: e.target.value })}
-            className="w-40"
+            className="w-full sm:w-40"
           />
         </div>
 
         {showDepartment && (
-          <div className="flex flex-col gap-1.5">
+          <div className="flex flex-col gap-1.5 w-full sm:w-auto">
             <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Department</label>
             <Select
               value={filters.department_id || ''}
               onChange={(e) => setFilters({ ...filters, department_id: e.target.value })}
-              className="w-48"
+              className="w-full sm:w-48"
             >
               <option value="">All Departments</option>
               {departments.map((d) => (

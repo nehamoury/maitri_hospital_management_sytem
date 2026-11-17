@@ -88,7 +88,7 @@ func (r *repository) CreateWithToken(e *models.Encounter) error {
 		// hand out duplicate token numbers.
 		var apptMax int
 		apptRow := tx.Raw(
-			"SELECT COALESCE(MAX(token_number), 0) FROM appointments WHERE doctor_id = ? AND appointment_date >= ? AND appointment_date < ? AND status != ?",
+			"SELECT COALESCE(MAX(token_number), 0) FROM appointments WHERE doctor_id = ? AND appointment_date >= ? AND appointment_date < ? AND status != ? AND deleted_at IS NULL",
 			e.DoctorID, dayStart, dayEnd, models.AppointmentCancelled).Row()
 		if err := apptRow.Scan(&apptMax); err != nil {
 			return err
@@ -133,7 +133,7 @@ func (r *repository) FindAll(patientID, departmentID, doctorID *uuid.UUID, statu
 		dayEnd := dayStart.Add(24 * time.Hour)
 		query = query.Where("visit_date >= ? AND visit_date < ?", dayStart, dayEnd)
 	}
-	
+
 	if scope != nil && scope.DoctorID != nil {
 		query = query.Where("doctor_id = ?", *scope.DoctorID)
 	}
@@ -177,13 +177,13 @@ func (r *repository) FindByID(id uuid.UUID, scope *models.DataScope) (*models.En
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, ErrNotFound
 	}
-	
+
 	if scope != nil && scope.DoctorID != nil {
 		if e.DoctorID != *scope.DoctorID {
 			return nil, ErrNotFound // Or a forbidden error, but NotFound is safer against probing
 		}
 	}
-	
+
 	return &e, err
 }
 

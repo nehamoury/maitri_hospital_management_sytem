@@ -1,11 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { api, errorMessage } from '../../lib/api'
-import { Can } from '../../lib/can'
+import { Can, useCan } from '../../lib/can'
 import { Card, CardHeader, Badge, Table, EmptyState, Spinner, PageHeader, Button, Input, Select, Field } from '../../components/ui'
 import Dispensing from './Dispensing'
 import Purchasing from './Purchasing'
 import Suppliers from './Suppliers'
 import PharmacyAlerts from './PharmacyAlerts'
+import PharmacyIPDOrdersPanel from './pharmacy/PharmacyIPDOrdersPanel'
+import PharmacyBilling from './PharmacyBilling'
 
 interface Medicine {
   id: string
@@ -16,6 +19,7 @@ interface Medicine {
   manufacturer: string
   medicine_type: string
   strength: string
+  dosage_form: string
   formulation: string
   unit: string
   purchase_unit: string
@@ -33,11 +37,19 @@ interface Medicine {
   near_expiry: boolean
 }
 
+interface Supplier {
+  id: string
+  name: string
+}
+
 interface Batch {
   id: string
   batch_number: string
   expiry_date: string
   purchase_price: number
+  selling_price?: number
+  supplier_id?: string
+  notes?: string
   received_qty: number
   remaining_qty: number
   status: string
@@ -52,20 +64,75 @@ const emptyForm = {
   tax_rate: '', low_stock_threshold: '', reorder_level: '', batch_number: '', expiry_date: '', stock_qty: '',
 }
 
+const emptyReceive = {
+  medicine_id: '', batch_number: '', expiry_date: '', quantity: '', purchase_price: '',
+  selling_price: '', supplier_id: '', reference: '', notes: '',
+}
+
+type PharmacyTab = 'inventory' | 'dispensing' | 'billing' | 'purchasing' | 'suppliers' | 'alerts' | 'ipd'
+
+// Dashboard quick-links and the sidebar use friendly names (?tab=dispense,
+// ?tab=purchases …); normalize them onto the real tab keys.
+const TAB_ALIASES: Record<string, PharmacyTab> = {
+  inventory: 'inventory', stock: 'inventory', medicines: 'inventory', medicine: 'inventory', batches: 'inventory',
+  dispensing: 'dispensing', dispense: 'dispensing', queue: 'dispensing', prescriptions: 'dispensing',
+  billing: 'billing', bills: 'billing', sales: 'billing',
+  purchasing: 'purchasing', purchases: 'purchasing', purchase: 'purchasing',
+  suppliers: 'suppliers',
+  alerts: 'alerts', expiry: 'alerts',
+  ipd: 'ipd',
+}
+
+function normalizeTab(value: string | null): PharmacyTab | null {
+  if (!value) return null
+  return TAB_ALIASES[value.toLowerCase()] ?? null
+}
+
 export default function Pharmacy() {
-  const [tab, setTab] = useState<'inventory' | 'dispensing' | 'purchasing' | 'suppliers' | 'alerts'>('inventory')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const { can } = useCan()
+  const requestedTab: PharmacyTab = normalizeTab(searchParams.get('tab')) ?? 'inventory'
+  // A deep link cannot bypass a tab permission the user does not hold.
+  const TAB_PERMS: Partial<Record<PharmacyTab, string>> = {
+    alerts: 'pharmacy.view',
+    dispensing: 'pharmacy.dispense',
+    billing: 'billing.view',
+    purchasing: 'pharmacy.view',
+    suppliers: 'pharmacy.view',
+    ipd: 'ipd.medication.view',
+  }
+  const tab: PharmacyTab =
+    TAB_PERMS[requestedTab] && !can(TAB_PERMS[requestedTab]!) ? 'inventory' : requestedTab
+  // Tab changes are written back to the URL so deep links and refreshes keep
+  // the user on the same tab.
+  const setTab = (next: PharmacyTab) => {
+    const params = new URLSearchParams(searchParams)
+    if (next === 'inventory') params.delete('tab')
+    else params.set('tab', next)
+    setSearchParams(params, { replace: true })
+  }
   const [medicines, setMedicines] = useState<Medicine[] | null>(null)
+  const [suppliers, setSuppliers] = useState<Supplier[]>([])
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
   const [showForm, setShowForm] = useState(false)
   const [loading, setLoading] = useState(false)
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState<'all' | 'low' | 'near' | 'expired'>('all')
   const [form, setForm] = useState(emptyForm)
-  const [stockFor, setStockFor] = useState<Medicine | null>(null)
-  const [stockForm, setStockForm] = useState({ quantity: '', batch_number: '', notes: '' })
+
+  // Edit medicine (name, price, thresholds, unit, status).
+  const [editFor, setEditFor] = useState<Medicine | null>(null)
+  const [editForm, setEditForm] = useState({ name: '', selling_price: '', low_stock_threshold: '', reorder_level: '', unit: '', is_active: true })
+
+  // Manual stock receipt: always books into a batch.
+  const [receiveOpen, setReceiveOpen] = useState(false)
+  const [receiveForm, setReceiveForm] = useState(emptyReceive)
+
   const [batchesFor, setBatchesFor] = useState<Medicine | null>(null)
   const [batches, setBatches] = useState<Batch[] | null>(null)
-  const [adjustFor, setAdjustFor] = useState<Batch | null>(null)
+  const [adjustPick, setAdjustPick] = useState<{ medicine: Medicine; batches: Batch[] } | null>(null)
+  const [adjustBatchId, setAdjustBatchId] = useState('')
   const [adjustForm, setAdjustForm] = useState({ quantity: '', reason: '', kind: 'WRITE_OFF' })
 
   const load = () => {
@@ -82,6 +149,12 @@ export default function Pharmacy() {
 
   useEffect(load, [search, filter])
 
+  useEffect(() => {
+    api.get<{ data: Supplier[] }>('/suppliers')
+      .then((res) => setSuppliers(res.data.data))
+      .catch(() => {})
+  }, [])
+
   const openBatches = (m: Medicine) => {
     setBatchesFor(m)
     setBatches(null)
@@ -90,29 +163,159 @@ export default function Pharmacy() {
       .catch((err) => { setError(errorMessage(err, 'Failed to load batches')); setBatches([]) })
   }
 
-  const openAdjust = (b: Batch) => {
+  const openEdit = (m: Medicine) => {
     setError('')
-    setAdjustForm({ quantity: '', reason: '', kind: b.is_expired ? 'EXPIRED' : 'WRITE_OFF' })
-    setAdjustFor(b)
+    setNotice('')
+    setEditFor(m)
+    setEditForm({
+      name: m.name,
+      selling_price: String(m.selling_price ?? 0),
+      low_stock_threshold: String(m.low_stock_threshold ?? 0),
+      reorder_level: String(m.reorder_level ?? 0),
+      unit: m.unit ?? '',
+      is_active: m.is_active,
+    })
+  }
+
+  const submitEdit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!editFor) return
+    setLoading(true)
+    setError('')
+    setNotice('')
+    try {
+      await api.put(`/medicines/${editFor.id}`, {
+        name: editForm.name.trim(),
+        generic_name: editFor.generic_name,
+        brand_name: editFor.brand_name,
+        category: editFor.category,
+        manufacturer: editFor.manufacturer,
+        medicine_type: editFor.medicine_type,
+        strength: editFor.strength,
+        dosage_form: editFor.dosage_form,
+        formulation: editFor.formulation,
+        unit: editForm.unit,
+        purchase_unit: editFor.purchase_unit,
+        pack_size: editFor.pack_size,
+        selling_price: Number(editForm.selling_price) || 0,
+        tax_rate: editFor.tax_rate,
+        low_stock_threshold: Number(editForm.low_stock_threshold) || 0,
+        reorder_level: Number(editForm.reorder_level) || 0,
+        is_active: editForm.is_active,
+      })
+      setNotice(`Medicine "${editForm.name}" updated`)
+      setEditFor(null)
+      load()
+    } catch (err) {
+      setError(errorMessage(err, 'Failed to update medicine'))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const openReceive = (m?: Medicine) => {
+    setError('')
+    setNotice('')
+    setShowForm(false)
+    setReceiveOpen(true)
+    setReceiveForm({
+      ...emptyReceive,
+      medicine_id: m?.id ?? medicines?.[0]?.id ?? '',
+      purchase_price: m ? String(m.purchase_price ?? 0) : '',
+      selling_price: m ? String(m.selling_price ?? 0) : '',
+    })
+  }
+
+  // Open "Add Stock" for a medicine coming from the Alerts tab, where the row
+  // may not be part of the currently filtered inventory list.
+  const receiveById = (medicineId: string) => {
+    const m = medicines?.find((x) => x.id === medicineId)
+    setTab('inventory')
+    setError('')
+    setNotice('')
+    setShowForm(false)
+    setReceiveOpen(true)
+    setReceiveForm({
+      ...emptyReceive,
+      medicine_id: medicineId,
+      purchase_price: m ? String(m.purchase_price ?? 0) : '',
+      selling_price: m ? String(m.selling_price ?? 0) : '',
+    })
+  }
+
+  const submitReceive = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const med = medicines?.find((m) => m.id === receiveForm.medicine_id)
+    if (!med) {
+      setError('Select a medicine')
+      return
+    }
+    setLoading(true)
+    setError('')
+    setNotice('')
+    try {
+      await api.post(`/medicines/${med.id}/receive`, {
+        quantity: Number(receiveForm.quantity),
+        batch_number: receiveForm.batch_number.trim(),
+        expiry_date: receiveForm.expiry_date || undefined,
+        purchase_price: Number(receiveForm.purchase_price) || 0,
+        selling_price: receiveForm.selling_price === '' ? undefined : Number(receiveForm.selling_price),
+        supplier_id: receiveForm.supplier_id || undefined,
+        reference: receiveForm.reference.trim() || undefined,
+        notes: receiveForm.notes.trim() || undefined,
+      })
+      setNotice(`${receiveForm.quantity} ${med.unit} received into batch ${receiveForm.batch_number}`)
+      setReceiveOpen(false)
+      setReceiveForm(emptyReceive)
+      load()
+    } catch (err) {
+      setError(errorMessage(err, 'Failed to receive stock'))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const openAdjustPicker = (m: Medicine, preselectBatchId?: string) => {
+    setError('')
+    setNotice('')
+    setAdjustPick({ medicine: m, batches: [] })
+    setAdjustForm({ quantity: '', reason: '', kind: 'WRITE_OFF' })
+    setAdjustBatchId(preselectBatchId ?? '')
+    api.get<{ data: Batch[] }>(`/medicines/${m.id}/batches`)
+      .then((res) => {
+        const list = res.data.data
+        setAdjustPick({ medicine: m, batches: list })
+        if (!preselectBatchId) {
+          const first = list.find((b) => b.remaining_qty > 0) ?? list[0]
+          setAdjustBatchId(first?.id ?? '')
+        }
+      })
+      .catch((err) => { setError(errorMessage(err, 'Failed to load batches')); setAdjustPick({ medicine: m, batches: [] }) })
   }
 
   const submitAdjust = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!adjustFor) return
+    if (!adjustPick) return
+    const batch = adjustPick.batches.find((b) => b.id === adjustBatchId)
+    if (!batch) {
+      setError('Select a batch to adjust')
+      return
+    }
     setLoading(true)
     setError('')
+    setNotice('')
     try {
       const entered = Number(adjustForm.quantity)
       // Write-off / expiry remove stock, so send them as a negative delta.
       // An approved recount is signed and passed through as entered.
       const quantity = adjustForm.kind === 'ADJUSTMENT' ? entered : -Math.abs(entered)
-      await api.post(`/batches/${adjustFor.id}/adjust`, {
+      await api.post(`/batches/${batch.id}/adjust`, {
         quantity,
         reason: adjustForm.reason,
         kind: adjustForm.kind,
       })
-      setAdjustFor(null)
-      openBatches(batchesFor!)
+      openAdjustPicker(adjustPick.medicine, batch.id)
+      setNotice(`Batch ${batch.batch_number} adjusted by ${quantity} ${adjustPick.medicine.unit}`)
       load()
     } catch (err) {
       setError(errorMessage(err, 'Failed to adjust batch'))
@@ -125,6 +328,7 @@ export default function Pharmacy() {
     e.preventDefault()
     setLoading(true)
     setError('')
+    setNotice('')
     try {
       await api.post('/medicines', {
         name: form.name,
@@ -146,32 +350,12 @@ export default function Pharmacy() {
         expiry_date: form.expiry_date || undefined,
         stock_qty: Number(form.stock_qty) || 0,
       })
+      setNotice(`Medicine "${form.name}" added`)
       setShowForm(false)
       setForm(emptyForm)
       load()
     } catch (err) {
       setError(errorMessage(err, 'Failed to create medicine'))
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const adjustStock = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!stockFor) return
-    setLoading(true)
-    setError('')
-    try {
-      await api.post(`/medicines/${stockFor.id}/stock`, {
-        quantity: Number(stockForm.quantity),
-        batch_number: stockForm.batch_number,
-        notes: stockForm.notes,
-      })
-      setStockFor(null)
-      setStockForm({ quantity: '', batch_number: '', notes: '' })
-      load()
-    } catch (err) {
-      setError(errorMessage(err, 'Failed to adjust stock'))
     } finally {
       setLoading(false)
     }
@@ -184,31 +368,79 @@ export default function Pharmacy() {
     { key: 'expired' as const, label: 'Expired' },
   ]
 
+  const summary = useMemo(() => {
+    const list = medicines ?? []
+    const value = list.reduce((s, m) => s + (m.purchase_price ?? 0) * (m.stock_qty ?? 0), 0)
+    const retail = list.reduce((s, m) => s + (m.selling_price ?? 0) * (m.stock_qty ?? 0), 0)
+    return {
+      total: list.length,
+      value,
+      retail,
+      low: list.filter((m) => m.low_stock && !m.out_of_stock).length,
+      out: list.filter((m) => m.out_of_stock).length,
+      expiring: list.filter((m) => m.near_expiry || m.is_expired).length,
+    }
+  }, [medicines])
+
+  // Export the currently loaded inventory so the store can reorder offline or
+  // hand a stock sheet to the auditor.
+  const exportCsv = () => {
+    const rows = [
+      ['Name', 'Generic', 'Type', 'Strength', 'Unit', 'Selling Price', 'Stock', 'Min Stock', 'Reorder Level', 'Status'],
+      ...(medicines ?? []).map((m) => [
+        m.name,
+        m.generic_name,
+        m.medicine_type,
+        m.strength,
+        m.unit,
+        String(m.selling_price ?? 0),
+        String(m.stock_qty ?? 0),
+        String(m.low_stock_threshold ?? 0),
+        String(m.reorder_level ?? 0),
+        m.out_of_stock ? 'OUT OF STOCK' : m.low_stock ? 'LOW' : m.is_active ? 'ACTIVE' : 'INACTIVE',
+      ]),
+    ]
+    const csv = rows
+      .map((r) => r.map((cell) => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(','))
+      .join('\r\n')
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `pharmacy-stock-${new Date().toISOString().slice(0, 10)}.csv`
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+  }
+
   const tabs: { key: typeof tab; label: string; perm?: string }[] = [
     { key: 'inventory', label: 'Inventory' },
     { key: 'alerts', label: 'Alerts', perm: 'pharmacy.view' },
     { key: 'dispensing', label: 'Dispensing', perm: 'pharmacy.dispense' },
+    { key: 'billing', label: 'Billing', perm: 'billing.view' },
     { key: 'purchasing', label: 'Purchasing', perm: 'pharmacy.view' },
     { key: 'suppliers', label: 'Suppliers', perm: 'pharmacy.view' },
+    { key: 'ipd', label: 'IPD Medication Orders', perm: 'ipd.medication.view' },
   ]
 
   return (
     <div>
       <PageHeader
         title="Pharmacy"
-        subtitle="Medicine master, purchasing, batch-wise stock and dispensing"
+        subtitle="Medicine master, batch-wise stock, dispensing and separate pharmacy billing"
         action={
           <div className="flex gap-2">
             {tab === 'inventory' && (
               <Can permission="pharmacy.stock">
-                <Button onClick={() => setShowForm((v) => !v)}>{showForm ? 'Close' : '+ Add Medicine'}</Button>
+                <Button variant="secondary" onClick={() => openReceive()}>{receiveOpen ? 'Close' : '+ Add Stock'}</Button>
+                <Button onClick={() => { setReceiveOpen(false); setShowForm((v) => !v) }}>{showForm ? 'Close' : '+ Add Medicine'}</Button>
               </Can>
             )}
           </div>
         }
       />
 
-      <div className="mb-4 flex gap-1 border-b border-slate-200">
+      <div className="mb-4 flex gap-1 border-b border-slate-200 overflow-x-auto pb-1 scrollbar-none whitespace-nowrap">
         {tabs.filter((t) => !t.perm).map((t) => (
           <TabButton key={t.key} active={tab === t.key} onClick={() => setTab(t.key)} label={t.label} />
         ))}
@@ -220,14 +452,24 @@ export default function Pharmacy() {
       </div>
 
       {error && <div className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
+      {notice && <div className="mb-4 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{notice}</div>}
 
       {tab === 'dispensing' && <Dispensing />}
+      {tab === 'billing' && <PharmacyBilling />}
       {tab === 'purchasing' && <Purchasing />}
       {tab === 'suppliers' && <Suppliers />}
-      {tab === 'alerts' && <PharmacyAlerts />}
+      {tab === 'alerts' && <PharmacyAlerts onReceive={receiveById} />}
+      {tab === 'ipd' && <PharmacyIPDOrdersPanel />}
 
       {tab === 'inventory' && (
         <>
+          <div className="mb-4 grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-5">
+            <StatCard label="Medicines" value={String(summary.total)} hint={filter === 'all' && !search ? 'full catalogue' : 'current view'} />
+            <StatCard label="Stock Value (cost)" value={`₹${summary.value.toFixed(2)}`} hint="purchase price × on-hand" />
+            <StatCard label="Retail Value" value={`₹${summary.retail.toFixed(2)}`} hint="selling price × on-hand" />
+            <StatCard label="Low / Out" value={`${summary.low} / ${summary.out}`} tone={summary.out > 0 ? 'red' : summary.low > 0 ? 'amber' : 'slate'} hint="below minimum stock" />
+            <StatCard label="Expired / Near" value={String(summary.expiring)} tone={summary.expiring > 0 ? 'amber' : 'slate'} hint="needs attention" />
+          </div>
           {showForm && (
             <Card className="mb-6 max-w-4xl">
               <CardHeader title="Add Medicine" />
@@ -262,18 +504,102 @@ export default function Pharmacy() {
             </Card>
           )}
 
-          {stockFor && (
-            <Card className="mb-6 max-w-2xl">
-              <CardHeader title={`Adjust Stock: ${stockFor.name}`} action={<Badge color={stockFor.low_stock ? 'red' : 'green'}>Current: {stockFor.stock_qty}</Badge>} />
-              <form onSubmit={adjustStock} className="grid gap-4 p-5 sm:grid-cols-3">
-                <Field label="Quantity *" hint="+add / -remove">
-                  <Input type="number" value={stockForm.quantity} onChange={(e) => setStockForm({ ...stockForm, quantity: e.target.value })} required placeholder="+100 or -10" />
+          {editFor && (
+            <Card className="mb-6 max-w-3xl">
+              <CardHeader title={`Edit Medicine: ${editFor.name}`} action={<Button type="button" variant="secondary" onClick={() => setEditFor(null)}>Close</Button>} />
+              <form onSubmit={submitEdit} className="grid gap-4 p-5 sm:grid-cols-3">
+                <Field label="Medicine Name *"><Input value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} required minLength={2} /></Field>
+                <Field label="Selling Price / unit"><Input type="number" step="0.01" min={0} value={editForm.selling_price} onChange={(e) => setEditForm({ ...editForm, selling_price: e.target.value })} /></Field>
+                <Field label="Unit (dispense)"><Input value={editForm.unit} onChange={(e) => setEditForm({ ...editForm, unit: e.target.value })} placeholder="tablet/ml/g" /></Field>
+                <Field label="Minimum Stock"><Input type="number" min={0} value={editForm.low_stock_threshold} onChange={(e) => setEditForm({ ...editForm, low_stock_threshold: e.target.value })} /></Field>
+                <Field label="Reorder Level"><Input type="number" min={0} value={editForm.reorder_level} onChange={(e) => setEditForm({ ...editForm, reorder_level: e.target.value })} /></Field>
+                <Field label="Status">
+                  <Select value={editForm.is_active ? 'active' : 'inactive'} onChange={(e) => setEditForm({ ...editForm, is_active: e.target.value === 'active' })}>
+                    <option value="active">Active</option>
+                    <option value="inactive">Inactive</option>
+                  </Select>
                 </Field>
-                <Field label="Batch Number"><Input value={stockForm.batch_number} onChange={(e) => setStockForm({ ...stockForm, batch_number: e.target.value })} placeholder="Optional" /></Field>
-                <Field label="Reason / Notes"><Input value={stockForm.notes} onChange={(e) => setStockForm({ ...stockForm, notes: e.target.value })} /></Field>
                 <div className="flex gap-2 sm:col-span-3">
-                  <Button type="submit" disabled={loading}>{loading ? 'Adjusting...' : 'Adjust Stock'}</Button>
-                  <Button type="button" variant="secondary" onClick={() => setStockFor(null)}>Cancel</Button>
+                  <Button type="submit" disabled={loading}>{loading ? 'Saving...' : 'Save changes'}</Button>
+                  <Button type="button" variant="secondary" onClick={() => setEditFor(null)}>Cancel</Button>
+                </div>
+              </form>
+            </Card>
+          )}
+
+          {receiveOpen && (
+            <Card className="mb-6 max-w-4xl">
+              <CardHeader title="Add Stock (receipt into a batch)" subtitle="Books stock into an existing or new batch and keeps the medicine balance in sync." />
+              <form onSubmit={submitReceive} className="grid gap-4 p-5 sm:grid-cols-3">
+                <Field label="Medicine *">
+                  <Select value={receiveForm.medicine_id} onChange={(e) => setReceiveForm({ ...receiveForm, medicine_id: e.target.value })} required>
+                    <option value="">Select medicine</option>
+                    {(medicines ?? []).map((m) => (
+                      <option key={m.id} value={m.id}>{m.name}</option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label="Batch Number *" hint="Existing number tops up that batch"><Input value={receiveForm.batch_number} onChange={(e) => setReceiveForm({ ...receiveForm, batch_number: e.target.value })} required /></Field>
+                <Field label="Expiry Date"><Input type="date" value={receiveForm.expiry_date} onChange={(e) => setReceiveForm({ ...receiveForm, expiry_date: e.target.value })} /></Field>
+                <Field label="Quantity (base units) *"><Input type="number" min={0.0001} step="any" value={receiveForm.quantity} onChange={(e) => setReceiveForm({ ...receiveForm, quantity: e.target.value })} required /></Field>
+                <Field label="Purchase Price / unit"><Input type="number" min={0} step="0.01" value={receiveForm.purchase_price} onChange={(e) => setReceiveForm({ ...receiveForm, purchase_price: e.target.value })} /></Field>
+                <Field label="Selling Price / unit" hint="Optional — updates the medicine price"><Input type="number" min={0} step="0.01" value={receiveForm.selling_price} onChange={(e) => setReceiveForm({ ...receiveForm, selling_price: e.target.value })} /></Field>
+                <Field label="Supplier">
+                  <Select value={receiveForm.supplier_id} onChange={(e) => setReceiveForm({ ...receiveForm, supplier_id: e.target.value })}>
+                    <option value="">No supplier</option>
+                    {suppliers.map((s) => (
+                      <option key={s.id} value={s.id}>{s.name}</option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label="Purchase Reference" hint="Invoice / GRN number"><Input value={receiveForm.reference} onChange={(e) => setReceiveForm({ ...receiveForm, reference: e.target.value })} placeholder="INV-1024" /></Field>
+                <Field label="Notes"><Input value={receiveForm.notes} onChange={(e) => setReceiveForm({ ...receiveForm, notes: e.target.value })} /></Field>
+                <div className="flex gap-2 sm:col-span-3">
+                  <Button type="submit" disabled={loading}>{loading ? 'Saving...' : 'Receive stock'}</Button>
+                  <Button type="button" variant="secondary" onClick={() => { setReceiveOpen(false); setReceiveForm(emptyReceive) }}>Cancel</Button>
+                </div>
+              </form>
+            </Card>
+          )}
+
+          {adjustPick && (
+            <Card className="mb-6 max-w-3xl">
+              <CardHeader title={`Adjust Stock: ${adjustPick.medicine.name}`} action={<Button type="button" variant="secondary" onClick={() => setAdjustPick(null)}>Close</Button>} />
+              <form onSubmit={submitAdjust} className="grid gap-4 p-5 sm:grid-cols-2">
+                <Field label="Batch *" hint="Corrections always apply to one batch">
+                  <Select value={adjustBatchId} onChange={(e) => setAdjustBatchId(e.target.value)} required>
+                    <option value="">Select batch</option>
+                    {adjustPick.batches.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.batch_number} · exp {b.expiry_date || '—'} · remaining {b.remaining_qty}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label="Type">
+                  <Select value={adjustForm.kind} onChange={(e) => setAdjustForm({ ...adjustForm, kind: e.target.value })}>
+                    <option value="WRITE_OFF">Write-off (damage/loss)</option>
+                    <option value="EXPIRED">Expired disposal</option>
+                    <option value="ADJUSTMENT">Approved recount (±)</option>
+                  </Select>
+                </Field>
+                <Field label={adjustForm.kind === 'ADJUSTMENT' ? 'Quantity (± base units) *' : 'Quantity to remove *'} hint={adjustForm.kind === 'ADJUSTMENT' ? '+add / -remove' : 'Enter a positive number'}>
+                  <Input
+                    type="number"
+                    step="any"
+                    value={adjustForm.quantity}
+                    onChange={(e) => setAdjustForm({ ...adjustForm, quantity: e.target.value })}
+                    required
+                    min={adjustForm.kind === 'ADJUSTMENT' ? undefined : 0}
+                    placeholder="0"
+                  />
+                </Field>
+                <Field label="Reason *" hint="Required — keeps the ledger auditable">
+                  <Input value={adjustForm.reason} onChange={(e) => setAdjustForm({ ...adjustForm, reason: e.target.value })} required placeholder="e.g. damaged in transit, recount" />
+                </Field>
+                <div className="sm:col-span-2 flex gap-2">
+                  <Button type="submit" variant="danger" disabled={loading}>{loading ? 'Applying...' : 'Apply adjustment'}</Button>
+                  <Button type="button" variant="secondary" onClick={() => setAdjustPick(null)}>Cancel</Button>
                 </div>
               </form>
             </Card>
@@ -302,7 +628,7 @@ export default function Pharmacy() {
                         <td className="px-4 py-3">
                           <Can permission="pharmacy.stock">
                             {b.remaining_qty > 0 ? (
-                              <button onClick={() => openAdjust(b)} className="text-sm text-red-700 hover:underline">Write off</button>
+                              <button onClick={() => openAdjustPicker(batchesFor!, b.id)} className="text-sm text-red-700 hover:underline">Adjust</button>
                             ) : (
                               <span className="text-xs text-slate-400">—</span>
                             )}
@@ -313,43 +639,6 @@ export default function Pharmacy() {
                   </Table>
                 )}
               </div>
-            </Card>
-          )}
-
-          {adjustFor && (
-            <Card className="mb-6 max-w-2xl">
-              <CardHeader
-                title={`Write off / Adjust batch ${adjustFor.batch_number}`}
-                action={<Badge color="amber">Remaining: {adjustFor.remaining_qty}</Badge>}
-              />
-              <form onSubmit={submitAdjust} className="grid gap-4 p-5 sm:grid-cols-2">
-                <Field label="Reason *" hint="Required — keeps the ledger auditable">
-                  <Input value={adjustForm.reason} onChange={(e) => setAdjustForm({ ...adjustForm, reason: e.target.value })} required placeholder="e.g. damaged in transit, expired disposal" />
-                </Field>
-                <Field label="Type">
-                  <Select value={adjustForm.kind} onChange={(e) => setAdjustForm({ ...adjustForm, kind: e.target.value })}>
-                    <option value="WRITE_OFF">Write-off (damage/loss)</option>
-                    <option value="EXPIRED">Expired disposal</option>
-                    <option value="ADJUSTMENT">Approved recount (±)</option>
-                  </Select>
-                </Field>
-                <Field label={adjustForm.kind === 'ADJUSTMENT' ? 'Quantity (± base units) *' : 'Quantity to remove *'} hint={adjustForm.kind === 'ADJUSTMENT' ? '+add / -remove' : 'Enter a positive number'}>
-                  <Input
-                    type="number"
-                    step="any"
-                    value={adjustForm.quantity}
-                    onChange={(e) => setAdjustForm({ ...adjustForm, quantity: e.target.value })}
-                    required
-                    min={adjustForm.kind === 'ADJUSTMENT' ? undefined : 0}
-                    max={adjustForm.kind === 'ADJUSTMENT' ? undefined : adjustFor.remaining_qty}
-                    placeholder="0"
-                  />
-                </Field>
-                <div className="sm:col-span-2 flex gap-2">
-                  <Button type="submit" variant="danger" disabled={loading}>{loading ? 'Applying...' : 'Apply adjustment'}</Button>
-                  <Button type="button" variant="secondary" onClick={() => setAdjustFor(null)}>Cancel</Button>
-                </div>
-              </form>
             </Card>
           )}
 
@@ -369,6 +658,9 @@ export default function Pharmacy() {
                   </button>
                 ))}
               </div>
+              <Button variant="secondary" onClick={exportCsv} disabled={!medicines || medicines.length === 0}>
+                Export CSV
+              </Button>
             </div>
             {!medicines ? (
               <Spinner label="Loading medicines..." />
@@ -393,10 +685,16 @@ export default function Pharmacy() {
                       </td>
                       <td className="px-4 py-3"><Badge color={m.is_active ? 'green' : 'red'}>{m.is_active ? 'ACTIVE' : 'INACTIVE'}</Badge></td>
                       <td className="px-4 py-3">
-                        <div className="flex gap-3">
+                        <div className="flex flex-wrap gap-3">
+                          <Can permission="pharmacy.stock">
+                            <button onClick={() => openEdit(m)} className="text-sm text-slate-600 hover:underline">Edit</button>
+                          </Can>
+                          <Can permission="pharmacy.stock">
+                            <button onClick={() => openReceive(m)} className="text-sm font-medium text-emerald-700 hover:underline">Add Stock</button>
+                          </Can>
                           <button onClick={() => openBatches(m)} className="text-sm text-emerald-700 hover:underline">Batches</button>
                           <Can permission="pharmacy.stock">
-                            <button onClick={() => setStockFor(m)} className="text-sm text-slate-500 hover:underline">Adjust Stock</button>
+                            <button onClick={() => openAdjustPicker(m)} className="text-sm text-amber-700 hover:underline">Adjust</button>
                           </Can>
                         </div>
                       </td>
@@ -412,12 +710,36 @@ export default function Pharmacy() {
   )
 }
 
-function TabButton({ active, onClick, label }: { active: boolean; onClick: () => void; label: string }) {
+function StatCard({
+  label,
+  value,
+  hint,
+  tone = 'slate',
+}: {
+  label: string
+  value: string
+  hint?: string
+  tone?: 'slate' | 'amber' | 'red'
+}) {
+  const tones: Record<string, string> = {
+    slate: 'text-slate-800 dark:text-slate-100',
+    amber: 'text-amber-600 dark:text-amber-400',
+    red: 'text-red-600 dark:text-red-400',
+  }
   return (
+    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 sm:p-4 min-w-0 shadow-xs">
+      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">{label}</p>
+      <p className={`mt-1 text-base sm:text-lg font-bold truncate ${tones[tone]}`}>{value}</p>
+      {hint && <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500 truncate">{hint}</p>}
+    </div>
+  )
+}
+
+function TabButton({ active, onClick, label }: { active: boolean; onClick: () => void; label: string }) {  return (
     <button
       onClick={onClick}
-      className={`-mb-px rounded-t-lg border-b-2 px-4 py-2 text-sm font-medium transition-colors ${
-        active ? 'border-emerald-600 text-emerald-700' : 'border-transparent text-slate-500 hover:text-slate-700'
+      className={`-mb-px shrink-0 whitespace-nowrap rounded-t-lg border-b-2 px-3 sm:px-4 py-2 text-xs sm:text-sm font-medium transition-colors ${
+        active ? 'border-emerald-600 text-emerald-700 font-semibold' : 'border-transparent text-slate-500 hover:text-slate-700'
       }`}
     >
       {label}

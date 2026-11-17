@@ -13,110 +13,129 @@ import (
 
 // TimelineResponse is the full longitudinal record of one patient.
 type TimelineResponse struct {
-	PatientID   string                  `json:"patient_id"`
-	UHID        string                  `json:"uhid"`
-	PatientName string                  `json:"patient_name"`
-	Gender      string                  `json:"gender"`
-	Age         int                     `json:"age"`
-	Mobile      string                  `json:"mobile"`
-	Encounters  []EncounterTimeline     `json:"encounters"`
-	TreatmentPlans []TreatmentPlanTimeline `json:"treatment_plans"`
-	Admissions  []AdmissionTimeline     `json:"admissions"`
-	LabOrders   []LabOrderTimeline      `json:"lab_orders"`
-	Referrals   []ReferralTimeline      `json:"referrals"`
+	PatientID        string                    `json:"patient_id"`
+	UHID             string                    `json:"uhid"`
+	PatientName      string                    `json:"patient_name"`
+	Gender           string                    `json:"gender"`
+	Age              int                       `json:"age"`
+	Mobile           string                    `json:"mobile"`
+	Encounters       []EncounterTimeline       `json:"encounters"`
+	TreatmentPlans   []TreatmentPlanTimeline   `json:"treatment_plans"`
+	Admissions       []AdmissionTimeline       `json:"admissions"`
+	LabOrders        []LabOrderTimeline        `json:"lab_orders"`
+	Referrals        []ReferralTimeline        `json:"referrals"`
+	MedicationEvents []MedicationEventTimeline `json:"medication_events"`
+}
+
+// MedicationEventTimeline is one IPD medication lifecycle event in the
+// patient's longitudinal history (order created, verified, issued,
+// administered, missed/refused/held, returned, discontinued, document
+// uploaded).
+type MedicationEventTimeline struct {
+	OrderID       string `json:"order_id,omitempty"`
+	IssueID       string `json:"issue_id,omitempty"`
+	DocumentID    string `json:"document_id,omitempty"`
+	EventType     string `json:"event_type"`
+	MedicineName  string `json:"medicine_name,omitempty"`
+	Dosage        string `json:"dosage,omitempty"`
+	Route         string `json:"route,omitempty"`
+	Status        string `json:"status,omitempty"`
+	ScheduledSlot string `json:"scheduled_slot,omitempty"`
+	ActorName     string `json:"actor_name,omitempty"`
+	CreatedAt     string `json:"created_at"`
 }
 
 // LabOrderTimeline is a lab investigation order in the patient's history,
 // showing which tests were ordered, their workflow status and any result.
 type LabOrderTimeline struct {
-	OrderID       string                 `json:"order_id"`
-	OrderNo       string                 `json:"order_no"`
-	OrderedBy     string                 `json:"ordered_by"`
-	Priority      string                 `json:"priority"`
-	Status        string                 `json:"status"`
-	ClinicalNotes string                 `json:"clinical_notes,omitempty"`
-	ReviewedBy    string                 `json:"reviewed_by,omitempty"`
-	DoctorRemarks string                 `json:"doctor_remarks,omitempty"`
-	SampleCollected bool                 `json:"sample_collected"`
-	CreatedAt     string                 `json:"created_at"`
-	Items         []LabItemTimeline      `json:"items"`
+	OrderID         string            `json:"order_id"`
+	OrderNo         string            `json:"order_no"`
+	OrderedBy       string            `json:"ordered_by"`
+	Priority        string            `json:"priority"`
+	Status          string            `json:"status"`
+	ClinicalNotes   string            `json:"clinical_notes,omitempty"`
+	ReviewedBy      string            `json:"reviewed_by,omitempty"`
+	DoctorRemarks   string            `json:"doctor_remarks,omitempty"`
+	SampleCollected bool              `json:"sample_collected"`
+	CreatedAt       string            `json:"created_at"`
+	Items           []LabItemTimeline `json:"items"`
 }
 
 // LabItemTimeline is a single test within a lab order entry.
 type LabItemTimeline struct {
-	TestName    string `json:"test_name"`
-	Status      string `json:"status"`
-	ResultValue string `json:"result_value,omitempty"`
-	ResultUnit  string `json:"result_unit,omitempty"`
-	ResultText  string `json:"result_text,omitempty"`
-	ResultFlag  string `json:"result_flag,omitempty"`
+	TestName       string `json:"test_name"`
+	Status         string `json:"status"`
+	ResultValue    string `json:"result_value,omitempty"`
+	ResultUnit     string `json:"result_unit,omitempty"`
+	ResultText     string `json:"result_text,omitempty"`
+	ResultFlag     string `json:"result_flag,omitempty"`
 	ReferenceRange string `json:"reference_range,omitempty"`
-	Remarks     string `json:"remarks,omitempty"`
+	Remarks        string `json:"remarks,omitempty"`
 }
 
 // ReferralTimeline is an inter-department referral event in the patient's
 // history, carrying the referral notes and the clinical snapshot of the
 // source encounter the receiving doctor relies on.
 type ReferralTimeline struct {
-	ReferralID         string                    `json:"referral_id"`
-	ReferralNo         string                    `json:"referral_no"`
-	FromDepartment     string                    `json:"from_department"`
-	ToDepartment       string                    `json:"to_department"`
-	PreferredDoctor    string                    `json:"preferred_doctor,omitempty"`
-	Reason             string                    `json:"reason"`
-	ClinicalNotes      string                    `json:"clinical_notes,omitempty"`
-	Priority           string                    `json:"priority"`
+	ReferralID           string                  `json:"referral_id"`
+	ReferralNo           string                  `json:"referral_no"`
+	FromDepartment       string                  `json:"from_department"`
+	ToDepartment         string                  `json:"to_department"`
+	PreferredDoctor      string                  `json:"preferred_doctor,omitempty"`
+	Reason               string                  `json:"reason"`
+	ClinicalNotes        string                  `json:"clinical_notes,omitempty"`
+	Priority             string                  `json:"priority"`
 	RecommendedTreatment string                  `json:"recommended_treatment,omitempty"`
-	Diagnosis          string                    `json:"diagnosis,omitempty"`
-	Status             string                    `json:"status"`
-	ReferredBy         string                    `json:"referred_by"`
-	CreatedAt          string                    `json:"created_at"`
-	SourceEncounter    *ReferralSourceTimeline   `json:"source_encounter,omitempty"`
+	Diagnosis            string                  `json:"diagnosis,omitempty"`
+	Status               string                  `json:"status"`
+	ReferredBy           string                  `json:"referred_by"`
+	CreatedAt            string                  `json:"created_at"`
+	SourceEncounter      *ReferralSourceTimeline `json:"source_encounter,omitempty"`
 }
 
 // ReferralSourceTimeline is the snapshot of the source encounter attached
 // to a referral event.
 type ReferralSourceTimeline struct {
-	EncounterID     string                `json:"encounter_id"`
-	VisitDate       string                `json:"visit_date"`
-	DepartmentName  string                `json:"department_name"`
-	DoctorName      string                `json:"doctor_name"`
-	Diagnoses       []TimelineDiagnosis   `json:"diagnoses"`
-	Consultations   []TimelineConsultation `json:"consultations"`
-	Prescriptions   []TimelinePrescription `json:"prescriptions"`
+	EncounterID    string                 `json:"encounter_id"`
+	VisitDate      string                 `json:"visit_date"`
+	DepartmentName string                 `json:"department_name"`
+	DoctorName     string                 `json:"doctor_name"`
+	Diagnoses      []TimelineDiagnosis    `json:"diagnoses"`
+	Consultations  []TimelineConsultation `json:"consultations"`
+	Prescriptions  []TimelinePrescription `json:"prescriptions"`
 }
 
 // AdmissionTimeline is an IPD stay in the patient's history.
 type AdmissionTimeline struct {
-	AdmissionID    string                  `json:"admission_id"`
-	AdmissionNo    string                  `json:"admission_no"`
-	AdmissionDate  string                  `json:"admission_date"`
-	DischargedAt   string                  `json:"discharged_at,omitempty"`
-	DepartmentID   string                  `json:"department_id"`
-	DepartmentName string                  `json:"department_name"`
-	DoctorID       string                  `json:"doctor_id"`
-	DoctorName     string                  `json:"doctor_name"`
-	BedNo          string                  `json:"bed_no,omitempty"`
-	WardName       string                  `json:"ward_name,omitempty"`
-	Reason         string                  `json:"reason"`
-	Diagnosis      string                  `json:"diagnosis"`
-	Status         string                  `json:"status"`
-	DischargeType  string                  `json:"discharge_type,omitempty"`
-	FinalDiagnosis string                  `json:"final_diagnosis,omitempty"`
-	Summary        string                  `json:"summary,omitempty"`
-	Notes          []TimelineNote          `json:"notes"`
-	Orders         []TimelineOrder         `json:"orders"`
-	DietOrders     []TimelineDietOrder     `json:"diet_orders"`
+	AdmissionID    string              `json:"admission_id"`
+	AdmissionNo    string              `json:"admission_no"`
+	AdmissionDate  string              `json:"admission_date"`
+	DischargedAt   string              `json:"discharged_at,omitempty"`
+	DepartmentID   string              `json:"department_id"`
+	DepartmentName string              `json:"department_name"`
+	DoctorID       string              `json:"doctor_id"`
+	DoctorName     string              `json:"doctor_name"`
+	BedNo          string              `json:"bed_no,omitempty"`
+	WardName       string              `json:"ward_name,omitempty"`
+	Reason         string              `json:"reason"`
+	Diagnosis      string              `json:"diagnosis"`
+	Status         string              `json:"status"`
+	DischargeType  string              `json:"discharge_type,omitempty"`
+	FinalDiagnosis string              `json:"final_diagnosis,omitempty"`
+	Summary        string              `json:"summary,omitempty"`
+	Notes          []TimelineNote      `json:"notes"`
+	Orders         []TimelineOrder     `json:"orders"`
+	DietOrders     []TimelineDietOrder `json:"diet_orders"`
 }
 
 // TimelineNote is a progress note inside an admission timeline entry.
 type TimelineNote struct {
-	NoteType         string       `json:"note_type"`
-	Notes            string       `json:"notes"`
-	Shift            string       `json:"shift"`
-	Vitals           models.JSONB `json:"vitals"`
-	RecordedBy       string       `json:"recorded_by"`
-	CreatedAt        string       `json:"created_at"`
+	NoteType   string       `json:"note_type"`
+	Notes      string       `json:"notes"`
+	Shift      string       `json:"shift"`
+	Vitals     models.JSONB `json:"vitals"`
+	RecordedBy string       `json:"recorded_by"`
+	CreatedAt  string       `json:"created_at"`
 }
 
 // TimelineOrder is a clinical order inside an admission timeline entry.
@@ -203,22 +222,22 @@ type TimelinePrescriptionItem struct {
 // TreatmentPlanTimeline is a treatment course (Panchakarma today) in the
 // patient's history with its session log.
 type TreatmentPlanTimeline struct {
-	PlanID            string                    `json:"plan_id"`
-	PlanNo            string                    `json:"plan_no"`
-	ProcedureName     string                    `json:"procedure_name"`
-	ProcedureCategory string                    `json:"procedure_category"`
-	DoctorName        string                    `json:"doctor_name"`
-	Indication        string                    `json:"indication"`
-	PlannedSessions   int                       `json:"planned_sessions"`
-	Frequency         string                    `json:"frequency"`
-	StartDate         string                    `json:"start_date"`
-	EndDate           string                    `json:"end_date,omitempty"`
-	TherapistName     string                    `json:"therapist_name,omitempty"`
-	Status            string                    `json:"status"`
-	ApprovedBy        string                    `json:"approved_by,omitempty"`
-	FinalAssessment   string                    `json:"final_assessment,omitempty"`
-	CompletedBy       string                    `json:"completed_by,omitempty"`
-	CreatedAt         string                    `json:"created_at"`
+	PlanID            string                     `json:"plan_id"`
+	PlanNo            string                     `json:"plan_no"`
+	ProcedureName     string                     `json:"procedure_name"`
+	ProcedureCategory string                     `json:"procedure_category"`
+	DoctorName        string                     `json:"doctor_name"`
+	Indication        string                     `json:"indication"`
+	PlannedSessions   int                        `json:"planned_sessions"`
+	Frequency         string                     `json:"frequency"`
+	StartDate         string                     `json:"start_date"`
+	EndDate           string                     `json:"end_date,omitempty"`
+	TherapistName     string                     `json:"therapist_name,omitempty"`
+	Status            string                     `json:"status"`
+	ApprovedBy        string                     `json:"approved_by,omitempty"`
+	FinalAssessment   string                     `json:"final_assessment,omitempty"`
+	CompletedBy       string                     `json:"completed_by,omitempty"`
+	CreatedAt         string                     `json:"created_at"`
 	Sessions          []TimelineTreatmentSession `json:"sessions"`
 }
 
@@ -308,12 +327,12 @@ func toAdmissionTimeline(a *models.Admission) AdmissionTimeline {
 	for i := range a.ProgressNotes {
 		n := &a.ProgressNotes[i]
 		entry.Notes = append(entry.Notes, TimelineNote{
-			NoteType:  n.NoteType,
-			Notes:     n.Notes,
-			Shift:     n.Shift,
-			Vitals:    n.Vitals,
+			NoteType:   n.NoteType,
+			Notes:      n.Notes,
+			Shift:      n.Shift,
+			Vitals:     n.Vitals,
 			RecordedBy: n.RecordedBy.FullName,
-			CreatedAt: n.CreatedAt.Format(time.RFC3339),
+			CreatedAt:  n.CreatedAt.Format(time.RFC3339),
 		})
 	}
 	for i := range a.Orders {
@@ -363,8 +382,8 @@ func toLabTimeline(o *models.InvestigationOrder) LabOrderTimeline {
 	for i := range o.Items {
 		it := &o.Items[i]
 		li := LabItemTimeline{
-			TestName:   it.Test.Name,
-			Status:     it.Status,
+			TestName:    it.Test.Name,
+			Status:      it.Status,
 			ResultValue: it.ResultValue,
 			ResultUnit:  it.ResultUnit,
 			ResultText:  it.ResultText,
@@ -472,7 +491,7 @@ func toReferralTimeline(r *models.Referral) ReferralTimeline {
 	return entry
 }
 
-func toResponse(patient *models.Patient, encounters []models.Encounter, plans []models.TreatmentPlan, admissions []models.Admission, orders []models.InvestigationOrder, referrals []models.Referral) TimelineResponse {
+func toResponse(patient *models.Patient, encounters []models.Encounter, plans []models.TreatmentPlan, admissions []models.Admission, orders []models.InvestigationOrder, referrals []models.Referral, medOrders []models.IPDMedicationOrder, medAdmins []models.IPDMedicationAdministration, medDocs []models.IPDPrescriptionDocument, medIssues []models.IPDMedicationIssue, scope *models.DataScope) TimelineResponse {
 	resp := TimelineResponse{
 		PatientID:   patient.ID.String(),
 		UHID:        patient.UHID,
@@ -579,5 +598,129 @@ func toResponse(patient *models.Patient, encounters []models.Encounter, plans []
 
 		resp.Encounters = append(resp.Encounters, entry)
 	}
+
+	for i := range medOrders {
+		resp.MedicationEvents = append(resp.MedicationEvents, toMedicationOrderEvents(&medOrders[i])...)
+	}
+	for i := range medAdmins {
+		resp.MedicationEvents = append(resp.MedicationEvents, toMedicationAdminEvent(&medAdmins[i]))
+	}
+	for i := range medDocs {
+		resp.MedicationEvents = append(resp.MedicationEvents, toMedicationDocEvent(&medDocs[i]))
+	}
+	for i := range medIssues {
+		resp.MedicationEvents = append(resp.MedicationEvents, toMedicationIssueEvent(&medIssues[i]))
+	}
+	// Nursing MAR entries are outside the pharmacist's remit; strip the
+	// administration events so the patient timeline response never carries
+	// nursing chart data to that role. Order/verification/issue events stay.
+	if scope != nil && scope.Role == models.RolePharmacist {
+		filtered := resp.MedicationEvents[:0]
+		for _, ev := range resp.MedicationEvents {
+			switch ev.EventType {
+			case "MEDICINE_GIVEN", "MEDICINE_MISSED", "MEDICINE_REFUSED", "MEDICINE_HELD":
+				continue
+			}
+			filtered = append(filtered, ev)
+		}
+		resp.MedicationEvents = filtered
+	}
 	return resp
+}
+
+// toMedicationOrderEvents surfaces the order lifecycle. A verified order
+// contributes a CREATED and a VERIFIED event; a discontinued order adds a
+// DISCONTINUED event.
+func toMedicationOrderEvents(o *models.IPDMedicationOrder) []MedicationEventTimeline {
+	out := []MedicationEventTimeline{{
+		OrderID:      o.ID.String(),
+		EventType:    "ORDER_CREATED",
+		MedicineName: o.MedicineNameSnapshot,
+		Dosage:       o.Dosage,
+		Route:        o.Route,
+		Status:       o.Status,
+		ActorName:    o.CreatedBy.FullName,
+		CreatedAt:    o.CreatedAt.Format(time.RFC3339),
+	}}
+	if o.VerifiedAt != nil {
+		actor := ""
+		if o.VerifiedBy != nil {
+			actor = o.VerifiedBy.FullName
+		}
+		out = append(out, MedicationEventTimeline{
+			OrderID:      o.ID.String(),
+			EventType:    "ORDER_VERIFIED",
+			MedicineName: o.MedicineNameSnapshot,
+			Dosage:       o.Dosage,
+			Route:        o.Route,
+			Status:       o.Status,
+			ActorName:    actor,
+			CreatedAt:    o.VerifiedAt.Format(time.RFC3339),
+		})
+	}
+	if o.Status == models.MedOrderDiscontinued && o.DiscontinuedAt != nil {
+		actor := ""
+		if o.DiscontinuedBy != nil {
+			actor = o.DiscontinuedBy.FullName
+		}
+		out = append(out, MedicationEventTimeline{
+			OrderID:      o.ID.String(),
+			EventType:    "ORDER_DISCONTINUED",
+			MedicineName: o.MedicineNameSnapshot,
+			Status:       o.Status,
+			ActorName:    actor,
+			CreatedAt:    o.DiscontinuedAt.Format(time.RFC3339),
+		})
+	}
+	return out
+}
+
+func toMedicationAdminEvent(a *models.IPDMedicationAdministration) MedicationEventTimeline {
+	actor := ""
+	if a.Nurse.ID != uuid.Nil {
+		actor = a.Nurse.FullName
+	}
+	eventType := "MEDICINE_" + a.Status // GIVEN / MISSED / REFUSED / HELD
+	return MedicationEventTimeline{
+		OrderID:       a.OrderID.String(),
+		EventType:     eventType,
+		Status:        a.Status,
+		ScheduledSlot: a.ScheduledSlot,
+		ActorName:     actor,
+		CreatedAt:     a.CreatedAt.Format(time.RFC3339),
+	}
+}
+
+func toMedicationDocEvent(d *models.IPDPrescriptionDocument) MedicationEventTimeline {
+	actor := ""
+	if d.UploadedBy.ID != uuid.Nil {
+		actor = d.UploadedBy.FullName
+	}
+	return MedicationEventTimeline{
+		DocumentID: d.ID.String(),
+		EventType:  "PRESCRIPTION_UPLOADED",
+		Status:     d.VerificationStatus,
+		ActorName:  actor,
+		CreatedAt:  d.CreatedAt.Format(time.RFC3339),
+	}
+}
+
+func toMedicationIssueEvent(issue *models.IPDMedicationIssue) MedicationEventTimeline {
+	actor := ""
+	if issue.IssuedBy.ID != uuid.Nil {
+		actor = issue.IssuedBy.FullName
+	}
+	name := ""
+	if len(issue.Items) > 0 {
+		name = issue.Items[0].Medicine.Name
+	}
+	return MedicationEventTimeline{
+		OrderID:      issue.OrderID.String(),
+		IssueID:      issue.ID.String(),
+		EventType:    "MEDICINE_ISSUED",
+		MedicineName: name,
+		Status:       issue.Status,
+		ActorName:    actor,
+		CreatedAt:    issue.IssuedAt.Format(time.RFC3339),
+	}
 }

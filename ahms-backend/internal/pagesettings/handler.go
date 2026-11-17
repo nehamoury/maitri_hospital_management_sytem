@@ -15,7 +15,7 @@ type Handler struct {
 	audit   *audit.Recorder
 }
 
-func NewHandler(service *Service) *Handler { return &Handler{service: service} }
+func NewHandler(service *Service) *Handler                   { return &Handler{service: service} }
 func (h *Handler) SetAuditRecorder(recorder *audit.Recorder) { h.audit = recorder }
 
 // List returns the full metadata table for Page Management administrators.
@@ -36,7 +36,9 @@ func (h *Handler) Enabled(c *gin.Context) {
 	})
 }
 
-type updateRequest struct { Enabled *bool `json:"enabled" binding:"required"` }
+type updateRequest struct {
+	Enabled *bool `json:"enabled" binding:"required"`
+}
 
 // Update changes one known page key. Unknown keys and missing boolean values
 // are rejected server-side.

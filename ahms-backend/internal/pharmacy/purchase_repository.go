@@ -8,6 +8,7 @@ import (
 	"github.com/ahms/backend/internal/models"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // Phase 2 sentinels.
@@ -79,7 +80,7 @@ func (r *repository) FindMedicineByUniqueName(name string) (*models.Medicine, er
 func (r *repository) ReceiveStock(medicineID uuid.UUID, qty float64, batchNumber string, expiry *time.Time, unitCost float64, reference string, userID uuid.UUID) error {
 	return r.db.Transaction(func(tx *gorm.DB) error {
 		var med models.Medicine
-		if err := tx.Set("gorm:query_option", "FOR UPDATE").First(&med, "id = ?", medicineID).Error; err != nil {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&med, "id = ?", medicineID).Error; err != nil {
 			return err
 		}
 		newTotal := med.StockQty + qty
@@ -93,7 +94,7 @@ func (r *repository) ReceiveStock(medicineID uuid.UUID, qty float64, batchNumber
 		}
 
 		var batch models.MedicineBatch
-		exists := tx.Set("gorm:query_option", "FOR UPDATE").
+		exists := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 			First(&batch, "medicine_id = ? AND batch_number = ?", med.ID, batchNumber).Error == nil
 		if exists {
 			batch.ReceivedQty += qty
@@ -156,7 +157,7 @@ func (r *repository) CreatePurchase(inv *models.PurchaseInvoice, items []models.
 func (r *repository) UpdatePurchase(id uuid.UUID, inv *models.PurchaseInvoice, items []models.PurchaseInvoiceItem) error {
 	return r.db.Transaction(func(tx *gorm.DB) error {
 		var current models.PurchaseInvoice
-		if err := tx.Set("gorm:query_option", "FOR UPDATE").First(&current, "id = ?", id).Error; err != nil {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&current, "id = ?", id).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return ErrPurchaseNotFound
 			}
@@ -222,7 +223,7 @@ func (r *repository) ListPurchases(status, supplierID string) ([]models.Purchase
 func (r *repository) FinalizePurchase(id uuid.UUID, userID uuid.UUID) (*models.PurchaseInvoice, error) {
 	err := r.db.Transaction(func(tx *gorm.DB) error {
 		var inv models.PurchaseInvoice
-		if err := tx.Set("gorm:query_option", "FOR UPDATE").First(&inv, "id = ?", id).Error; err != nil {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&inv, "id = ?", id).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return ErrPurchaseNotFound
 			}
@@ -253,7 +254,7 @@ func (r *repository) FinalizePurchase(id uuid.UUID, userID uuid.UUID) (*models.P
 			}
 
 			var med models.Medicine
-			if err := tx.Set("gorm:query_option", "FOR UPDATE").First(&med, "id = ?", item.MedicineID).Error; err != nil {
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&med, "id = ?", item.MedicineID).Error; err != nil {
 				return err
 			}
 
@@ -269,7 +270,7 @@ func (r *repository) FinalizePurchase(id uuid.UUID, userID uuid.UUID) (*models.P
 
 			// Upsert the batch, locking it when it already exists.
 			var batch models.MedicineBatch
-			batchExists := tx.Set("gorm:query_option", "FOR UPDATE").
+			batchExists := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 				First(&batch, "medicine_id = ? AND batch_number = ?", med.ID, item.BatchNumber).Error == nil
 			if batchExists {
 				batch.ReceivedQty += received

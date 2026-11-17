@@ -1,3 +1,5 @@
+//go:build ignore
+
 package main
 
 import (
@@ -40,4 +42,3 @@ func main() {
 	}
 	fmt.Println("All existing patient UHIDs migrated to numeric format.")
 }
-

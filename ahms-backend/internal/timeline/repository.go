@@ -19,6 +19,10 @@ type Repository interface {
 	FindAdmissions(patientID uuid.UUID) ([]models.Admission, error)
 	FindLabOrders(patientID uuid.UUID) ([]models.InvestigationOrder, error)
 	FindReferrals(patientID uuid.UUID) ([]models.Referral, error)
+	FindMedicationOrders(patientID uuid.UUID) ([]models.IPDMedicationOrder, error)
+	FindMedicationAdministrations(patientID uuid.UUID) ([]models.IPDMedicationAdministration, error)
+	FindPrescriptionDocuments(patientID uuid.UUID) ([]models.IPDPrescriptionDocument, error)
+	FindMedicationIssues(patientID uuid.UUID) ([]models.IPDMedicationIssue, error)
 }
 
 type repository struct {
@@ -132,4 +136,32 @@ func (r *repository) FindReferrals(patientID uuid.UUID) ([]models.Referral, erro
 		Order("created_at asc").
 		Find(&referrals).Error
 	return referrals, err
+}
+
+func (r *repository) FindMedicationOrders(patientID uuid.UUID) ([]models.IPDMedicationOrder, error) {
+	var orders []models.IPDMedicationOrder
+	err := r.db.Preload("Doctor.User").Preload("VerifiedBy").Preload("DiscontinuedBy").
+		Where("patient_id = ?", patientID).Order("created_at asc").Find(&orders).Error
+	return orders, err
+}
+
+func (r *repository) FindMedicationAdministrations(patientID uuid.UUID) ([]models.IPDMedicationAdministration, error) {
+	var admins []models.IPDMedicationAdministration
+	err := r.db.Preload("Nurse").Preload("Order").
+		Where("patient_id = ?", patientID).Order("created_at asc").Find(&admins).Error
+	return admins, err
+}
+
+func (r *repository) FindPrescriptionDocuments(patientID uuid.UUID) ([]models.IPDPrescriptionDocument, error) {
+	var docs []models.IPDPrescriptionDocument
+	err := r.db.Preload("UploadedBy").Preload("TranscribedBy").Preload("VerifiedBy").
+		Where("patient_id = ?", patientID).Order("created_at asc").Find(&docs).Error
+	return docs, err
+}
+
+func (r *repository) FindMedicationIssues(patientID uuid.UUID) ([]models.IPDMedicationIssue, error) {
+	var issues []models.IPDMedicationIssue
+	err := r.db.Preload("IssuedBy").Preload("Items.Medicine").
+		Where("patient_id = ?", patientID).Order("created_at asc").Find(&issues).Error
+	return issues, err
 }

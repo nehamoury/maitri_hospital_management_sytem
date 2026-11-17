@@ -67,10 +67,26 @@ type UpdateMedicineRequest struct {
 
 // StockAdjustRequest is the payload for POST /medicines/{id}/stock.
 // Positive quantity adds stock (purchase), negative removes it (adjustment).
+// Deprecated: stock receipts must go through POST /medicines/{id}/receive so a
+// batch row is always created; corrections use POST /batches/{id}/adjust.
 type StockAdjustRequest struct {
 	Quantity    float64 `json:"quantity" binding:"required"`
 	BatchNumber string  `json:"batch_number"`
 	Notes       string  `json:"notes"`
+}
+
+// ReceiveStockRequest is the payload for POST /medicines/{id}/receive. It books
+// a physical stock receipt into a batch (created when the batch number is new),
+// so medicine_batches stays the single source of truth for dispensable stock.
+type ReceiveStockRequest struct {
+	Quantity      float64  `json:"quantity" binding:"required,gt=0"`
+	BatchNumber   string   `json:"batch_number" binding:"required,min=1,max=100"`
+	ExpiryDate    string   `json:"expiry_date"` // YYYY-MM-DD
+	PurchasePrice float64  `json:"purchase_price" binding:"gte=0"`
+	SellingPrice  *float64 `json:"selling_price" binding:"omitempty,gte=0"`
+	SupplierID    string   `json:"supplier_id" binding:"omitempty,uuid"`
+	Reference     string   `json:"reference" binding:"max=200"`
+	Notes         string   `json:"notes" binding:"max=500"`
 }
 
 // DispenseItem is one prescription line to dispense. medicine_id is required

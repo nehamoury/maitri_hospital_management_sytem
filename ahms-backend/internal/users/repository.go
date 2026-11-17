@@ -31,6 +31,7 @@ type Repository interface {
 	EmailExists(email string) bool
 	MobileExists(mobile string) bool
 	RoleExists(roleID uuid.UUID) (bool, error)
+	FindRoleByID(roleID uuid.UUID) (*models.Role, error)
 }
 
 type repository struct {
@@ -97,4 +98,16 @@ func (r *repository) RoleExists(roleID uuid.UUID) (bool, error) {
 		return false, err
 	}
 	return count > 0, nil
+}
+
+func (r *repository) FindRoleByID(roleID uuid.UUID) (*models.Role, error) {
+	var role models.Role
+	err := r.db.First(&role, "id = ?", roleID).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrRoleNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &role, nil
 }

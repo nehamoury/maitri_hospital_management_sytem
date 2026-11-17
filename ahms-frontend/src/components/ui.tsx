@@ -55,22 +55,22 @@ export function Card({ className = '', children }: { className?: string; childre
 
 export function CardHeader({ title, subtitle, action }: { title: string; subtitle?: ReactNode; action?: ReactNode }) {
   return (
-    <div className="flex items-start justify-between border-b border-border px-6 py-5">
+    <div className="flex flex-col sm:flex-row sm:items-start justify-between border-b border-border px-4 sm:px-6 py-4 sm:py-5 gap-3">
       <div>
         <h2 className="text-base sm:text-lg font-semibold text-slate-800 dark:text-slate-100">{title}</h2>
-        {subtitle && <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>}
+        {subtitle && <p className="mt-1 text-xs sm:text-sm text-muted-foreground">{subtitle}</p>}
       </div>
-      {action}
+      {action && <div className="shrink-0 self-start sm:self-auto">{action}</div>}
     </div>
   )
 }
 
 export function PageHeader({ title, subtitle, action }: { title: string; subtitle?: ReactNode; action?: ReactNode }) {
   return (
-    <div className="mb-6 flex flex-col sm:flex-row sm:items-end justify-between border-b border-border pb-5 gap-4">
+    <div className="mb-6 flex flex-col sm:flex-row sm:items-end justify-between border-b border-border pb-4 sm:pb-5 gap-3 sm:gap-4">
       <div>
-        <h1 className="text-xl sm:text-2xl font-semibold text-slate-800 dark:text-slate-100 leading-tight tracking-tight">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-muted-foreground max-w-2xl">{subtitle}</p>}
+        <h1 className="text-lg sm:text-xl md:text-2xl font-semibold text-slate-800 dark:text-slate-100 leading-tight tracking-tight">{title}</h1>
+        {subtitle && <p className="mt-1 text-xs sm:text-sm text-muted-foreground max-w-2xl">{subtitle}</p>}
       </div>
       {action && <div className="shrink-0">{action}</div>}
     </div>
@@ -95,12 +95,12 @@ export function Badge({ color = 'slate', children }: { color?: 'green' | 'red' |
 
 export function Table({ headers, children }: { headers: string[]; children: ReactNode }) {
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-sm">
+    <div className="overflow-x-auto w-full">
+      <table className="w-full text-xs sm:text-sm min-w-[540px]">
         <thead>
           <tr className="border-b border-border bg-muted/30 text-left">
             {headers.map((h) => (
-              <th key={h} className="px-4 py-3 font-medium text-muted-foreground">
+              <th key={h} className="px-3 sm:px-4 py-2.5 sm:py-3 font-semibold text-muted-foreground whitespace-nowrap">
                 {h}
               </th>
             ))}

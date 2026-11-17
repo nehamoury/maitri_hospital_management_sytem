@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { api, errorMessage } from '../../lib/api'
 import { Can } from '../../lib/can'
 import { printAppointmentSlip, type AppointmentSlipData } from '../../lib/patientPrint'
+import { PatientCombobox } from '../../components/PatientCombobox'
 import { toast } from 'sonner'
 import {
   Search,
@@ -242,7 +243,7 @@ export default function Appointments() {
               encounter_type: 'OPD',
               visit_type: 'NEW',
               visit_date: appt.appointment_date,
-              consultation_fee: doc.consultation_fee || 0,
+              consultation_fee: 0,
             })
           } catch {
             // Encounter auto-creation non-blocking
@@ -276,7 +277,7 @@ export default function Appointments() {
       doctor_name: appt.doctor_name || doc?.full_name || 'Doctor',
       department_name: doc?.department_name || 'Ayurveda General',
       specialization: doc?.specialization,
-      consultation_fee: doc?.consultation_fee,
+      consultation_fee: 0,
       reason: appt.reason,
     }
     printAppointmentSlip(slipData)
@@ -371,15 +372,25 @@ export default function Appointments() {
 
   // KPI Metrics Calculation
   const metrics = useMemo(() => {
-    if (!appointments) return { total: 0, today: 0, scheduled: 0, completed: 0, cancelled: 0 }
+    if (!appointments) return { total: 0, today: 0, scheduledToday: 0, completed: 0, cancelled: 0 }
     const todayStr = new Date().toISOString().slice(0, 10)
+    const todayAppts = appointments.filter((a) => a.appointment_date.startsWith(todayStr))
     return {
       total: appointments.length,
-      today: appointments.filter((a) => a.appointment_date.startsWith(todayStr)).length,
-      scheduled: appointments.filter((a) => a.status === 'SCHEDULED').length,
-      completed: appointments.filter((a) => a.status === 'COMPLETED').length,
-      cancelled: appointments.filter((a) => a.status === 'CANCELLED').length,
+      today: todayAppts.length,
+      // Only today's SCHEDULED count for the Kanban "today in queue" metric
+      scheduledToday: todayAppts.filter((a) => a.status === 'SCHEDULED').length,
+      // All-time completed/cancelled for historical KPIs
+      completed: appointments.filter((a) => a.status === 'COMPLETED' && a.appointment_date.startsWith(todayStr)).length,
+      cancelled: appointments.filter((a) => a.status === 'CANCELLED' && a.appointment_date.startsWith(todayStr)).length,
     }
+  }, [appointments])
+
+  // ── Today-only appointments for Kanban Board ─────────────────────────────
+  const kanbanAppointments = useMemo(() => {
+    if (!appointments) return []
+    const todayStr = new Date().toISOString().slice(0, 10)
+    return appointments.filter((a) => a.appointment_date.startsWith(todayStr))
   }, [appointments])
 
   // Checkbox helpers
@@ -463,56 +474,56 @@ export default function Appointments() {
       </div>
 
       {/* ─── Top KPI Cards Row (Cliniva/PreClinic Style) ────────────────────────── */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111C44] p-4 sm:p-5 shadow-2xs flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">Total Bookings</p>
-            <h3 className="text-2xl font-semibold text-slate-800 dark:text-slate-100 mt-1">{metrics.total}</h3>
-            <span className="text-[11px] font-medium text-teal-600 dark:text-teal-400 flex items-center gap-1 mt-0.5">
-              <Sparkles className="h-3 w-3" /> All OPD encounters
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111C44] p-3.5 sm:p-5 shadow-2xs flex items-center justify-between">
+          <div className="min-w-0 pr-2">
+            <p className="text-[10px] sm:text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">Total Bookings</p>
+            <h3 className="text-xl sm:text-2xl font-semibold text-slate-800 dark:text-slate-100 mt-0.5 sm:mt-1">{metrics.total}</h3>
+            <span className="text-[10px] sm:text-[11px] font-medium text-teal-600 dark:text-teal-400 flex items-center gap-1 mt-0.5 truncate">
+              <Sparkles className="h-3 w-3 shrink-0" /> All OPD encounters
             </span>
           </div>
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400">
-            <CalendarIcon className="h-6 w-6" />
+          <div className="flex h-10 w-10 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400">
+            <CalendarIcon className="h-5 w-5 sm:h-6 sm:w-6" />
           </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111C44] p-4 sm:p-5 shadow-2xs flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">Scheduled Today</p>
-            <h3 className="text-2xl font-semibold text-blue-600 dark:text-blue-400 mt-1">{metrics.today}</h3>
-            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              Queue tokens active
+        <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111C44] p-3.5 sm:p-5 shadow-2xs flex items-center justify-between">
+          <div className="min-w-0 pr-2">
+            <p className="text-[10px] sm:text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">Scheduled Today</p>
+            <h3 className="text-xl sm:text-2xl font-semibold text-blue-600 dark:text-blue-400 mt-0.5 sm:mt-1">{metrics.scheduledToday}</h3>
+            <span className="text-[10px] sm:text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate block">
+              In queue today
             </span>
           </div>
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400">
-            <Clock className="h-6 w-6" />
+          <div className="flex h-10 w-10 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-2xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400">
+            <Clock className="h-5 w-5 sm:h-6 sm:w-6" />
           </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111C44] p-4 sm:p-5 shadow-2xs flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">Completed Visits</p>
-            <h3 className="text-2xl font-semibold text-emerald-600 dark:text-emerald-400 mt-1">{metrics.completed}</h3>
-            <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400 flex items-center gap-1 mt-0.5">
-              <CheckCircle2 className="h-3 w-3" /> Checked out
+        <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111C44] p-3.5 sm:p-5 shadow-2xs flex items-center justify-between">
+          <div className="min-w-0 pr-2">
+            <p className="text-[10px] sm:text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">Completed Visits</p>
+            <h3 className="text-xl sm:text-2xl font-semibold text-emerald-600 dark:text-emerald-400 mt-0.5 sm:mt-1">{metrics.completed}</h3>
+            <span className="text-[10px] sm:text-[11px] font-medium text-emerald-600 dark:text-emerald-400 flex items-center gap-1 mt-0.5 truncate">
+              <CheckCircle2 className="h-3 w-3 shrink-0" /> Today checked out
             </span>
           </div>
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400">
-            <UserCheck className="h-6 w-6" />
+          <div className="flex h-10 w-10 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400">
+            <UserCheck className="h-5 w-5 sm:h-6 sm:w-6" />
           </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111C44] p-4 sm:p-5 shadow-2xs flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">Cancelled / No-Show</p>
-            <h3 className="text-2xl font-semibold text-rose-600 dark:text-rose-400 mt-1">{metrics.cancelled}</h3>
-            <span className="text-[11px] font-medium text-rose-500 dark:text-rose-400">
-              Slots released
+        <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111C44] p-3.5 sm:p-5 shadow-2xs flex items-center justify-between">
+          <div className="min-w-0 pr-2">
+            <p className="text-[10px] sm:text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">Cancelled / No-Show</p>
+            <h3 className="text-xl sm:text-2xl font-semibold text-rose-600 dark:text-rose-400 mt-0.5 sm:mt-1">{metrics.cancelled}</h3>
+            <span className="text-[10px] sm:text-[11px] font-medium text-rose-500 dark:text-rose-400 truncate block">
+              Today's slots released
             </span>
           </div>
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400">
-            <XCircle className="h-6 w-6" />
+          <div className="flex h-10 w-10 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-2xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400">
+            <XCircle className="h-5 w-5 sm:h-6 sm:w-6" />
           </div>
         </div>
       </div>
@@ -584,8 +595,20 @@ export default function Appointments() {
 
               for (let day = 1; day <= totalDaysInMonth; day++) {
                 const dateKey = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+                const todayKey = new Date().toISOString().slice(0, 10)
+                const isToday = todayKey === dateKey
+                const isPast = dateKey < todayKey
+
+                // Calendar shows ALL appointments for that date (including past ones for history)
                 const dayAppts = (appointments || []).filter((a) => a.appointment_date.startsWith(dateKey))
-                const isToday = new Date().toISOString().slice(0, 10) === dateKey
+                // For past days: only show if they were actually visited (not missed scheduled)
+                const scheduledAppts = dayAppts.filter((a) => a.status === 'SCHEDULED')
+                const completedAppts = dayAppts.filter((a) => a.status === 'COMPLETED')
+
+                // For past days, show completed + "X missed" badge instead of showing old scheduled
+                const displayAppts = isPast && !isToday
+                  ? completedAppts  // past days: only show completed
+                  : dayAppts        // today & future: show all
 
                 cells.push(
                   <div
@@ -597,31 +620,49 @@ export default function Appointments() {
                     className={`min-h-[100px] rounded-xl border p-2 transition-all cursor-pointer hover:shadow-xs ${
                       isToday
                         ? 'border-teal-500 bg-teal-50/20 dark:bg-teal-950/20'
+                        : isPast
+                        ? 'border-slate-200/50 dark:border-slate-800/50 bg-slate-50/40 dark:bg-slate-900/20 opacity-70'
                         : 'border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#111C44] hover:border-slate-300 dark:hover:border-slate-700'
                     }`}
                   >
                     <div className="flex items-center justify-between mb-1.5">
-                      <span className={`text-xs font-bold ${isToday ? 'text-teal-600 dark:text-teal-400' : 'text-slate-700 dark:text-slate-300'}`}>
+                      <span className={`text-xs font-bold ${isToday ? 'text-teal-600 dark:text-teal-400' : isPast ? 'text-slate-400 dark:text-slate-500' : 'text-slate-700 dark:text-slate-300'}`}>
                         {day}
                       </span>
                       {dayAppts.length > 0 && (
-                        <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300">
+                        <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${
+                          isPast && !isToday
+                            ? 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                            : 'bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300'
+                        }`}>
                           {dayAppts.length}
                         </span>
                       )}
                     </div>
                     <div className="space-y-1 overflow-hidden">
-                      {dayAppts.slice(0, 3).map((a) => (
+                      {displayAppts.slice(0, 2).map((a) => (
                         <div
                           key={a.id}
-                          className="text-[10px] truncate px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800/80 text-slate-800 dark:text-slate-200 font-medium"
+                          className={`text-[10px] truncate px-1.5 py-0.5 rounded font-medium ${
+                            a.status === 'COMPLETED'
+                              ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300'
+                              : a.status === 'CANCELLED'
+                              ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400'
+                              : 'bg-slate-100 dark:bg-slate-800/80 text-slate-800 dark:text-slate-200'
+                          }`}
                         >
-                          <span className="font-bold text-teal-700 dark:text-teal-400">#{a.token_number}</span> {a.patient_name}
+                          <span className="font-bold">#{a.token_number}</span> {a.patient_name}
                         </div>
                       ))}
-                      {dayAppts.length > 3 && (
+                      {/* Past day: show how many were missed */}
+                      {isPast && !isToday && scheduledAppts.length > 0 && (
+                        <span className="text-[9px] text-amber-500 font-semibold pl-1">
+                          {scheduledAppts.length} missed
+                        </span>
+                      )}
+                      {displayAppts.length > 2 && (
                         <span className="text-[9px] text-slate-400 font-semibold pl-1">
-                          +{dayAppts.length - 3} more
+                          +{displayAppts.length - 2} more
                         </span>
                       )}
                     </div>
@@ -641,7 +682,9 @@ export default function Appointments() {
           <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
             <div>
               <h2 className="text-lg font-semibold text-slate-900 dark:text-white">OPD Appointments Board</h2>
-              <p className="text-xs text-slate-500">Real-time status progression from scheduled to consultation completion</p>
+              <p className="text-xs text-slate-500">
+                Sirf aaj ke ({new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}) appointments — real-time status
+              </p>
             </div>
             <button
               onClick={() => handleTabChange('all')}
@@ -652,7 +695,7 @@ export default function Appointments() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {/* Column 1: SCHEDULED */}
+            {/* Column 1: SCHEDULED TODAY */}
             <div className="rounded-2xl bg-slate-50/70 dark:bg-slate-900/50 border border-slate-200/80 dark:border-slate-800 p-4 space-y-3">
               <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2.5">
                 <div className="flex items-center gap-2">
@@ -662,58 +705,66 @@ export default function Appointments() {
                   </span>
                 </div>
                 <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
-                  {filteredAppointments.filter((a) => a.status === 'SCHEDULED').length}
+                  {kanbanAppointments.filter((a) => a.status === 'SCHEDULED').length}
                 </span>
               </div>
 
               <div className="space-y-3 max-h-[600px] overflow-y-auto pr-1">
-                {filteredAppointments
-                  .filter((a) => a.status === 'SCHEDULED')
-                  .map((a) => {
-                    const doc = doctorsMap.get(a.doctor_id)
-                    return (
-                      <div
-                        key={a.id}
-                        className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111C44] p-3.5 shadow-2xs space-y-2.5 hover:shadow-sm transition-shadow"
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-teal-50 dark:bg-teal-950/50 text-teal-700 dark:text-teal-300 font-mono text-xs font-bold">
-                            Token #{a.token_number}
-                          </span>
-                          <span className="text-[11px] font-semibold text-slate-500">{a.time_slot || '09:00 AM'}</span>
+                {kanbanAppointments.filter((a) => a.status === 'SCHEDULED').length === 0 ? (
+                  <div className="py-10 text-center">
+                    <Clock className="h-8 w-8 text-slate-200 dark:text-slate-700 mx-auto mb-2" />
+                    <p className="text-xs text-slate-400">Aaj koi appointment scheduled nahi hai</p>
+                  </div>
+                ) : (
+                  kanbanAppointments
+                    .filter((a) => a.status === 'SCHEDULED')
+                    .sort((a, b) => a.token_number - b.token_number)
+                    .map((a) => {
+                      const doc = doctorsMap.get(a.doctor_id)
+                      return (
+                        <div
+                          key={a.id}
+                          className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111C44] p-3.5 shadow-2xs space-y-2.5 hover:shadow-sm transition-shadow"
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-teal-50 dark:bg-teal-950/50 text-teal-700 dark:text-teal-300 font-mono text-xs font-bold">
+                              Token #{a.token_number}
+                            </span>
+                            <span className="text-[11px] font-semibold text-slate-500">{a.time_slot || '09:00 AM'}</span>
+                          </div>
+                          <div>
+                            <Link to={`/admin/patients/${a.patient_id}`} className="text-sm font-bold text-slate-900 dark:text-white hover:text-teal-600 block">
+                              {a.patient_name}
+                            </Link>
+                            <span className="text-[11px] font-mono text-slate-400">{a.patient_uhid}</span>
+                          </div>
+                          <div className="border-t border-slate-100 dark:border-slate-800 pt-2 text-[11px]">
+                            <p className="font-semibold text-slate-800 dark:text-slate-200">{a.doctor_name}</p>
+                            <p className="text-teal-600 dark:text-teal-400 font-medium">{doc?.department_name || 'Ayurveda'}</p>
+                          </div>
+                          <div className="flex items-center justify-end gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
+                            <button
+                              onClick={() => handlePrint(a)}
+                              className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-white rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
+                              title="Print Token Slip"
+                            >
+                              <Printer className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              onClick={() => handleUpdateStatus(a, 'COMPLETED')}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold"
+                            >
+                              <Check className="h-3 w-3" /> Attend
+                            </button>
+                          </div>
                         </div>
-                        <div>
-                          <Link to={`/admin/patients/${a.patient_id}`} className="text-sm font-bold text-slate-900 dark:text-white hover:text-teal-600 block">
-                            {a.patient_name}
-                          </Link>
-                          <span className="text-[11px] font-mono text-slate-400">{a.patient_uhid}</span>
-                        </div>
-                        <div className="border-t border-slate-100 dark:border-slate-800 pt-2 text-[11px]">
-                          <p className="font-semibold text-slate-800 dark:text-slate-200">{a.doctor_name}</p>
-                          <p className="text-teal-600 dark:text-teal-400 font-medium">{doc?.department_name || 'Ayurveda'}</p>
-                        </div>
-                        <div className="flex items-center justify-end gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
-                          <button
-                            onClick={() => handlePrint(a)}
-                            className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-white rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
-                            title="Print Token Slip"
-                          >
-                            <Printer className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            onClick={() => handleUpdateStatus(a, 'COMPLETED')}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold"
-                          >
-                            <Check className="h-3 w-3" /> Attend
-                          </button>
-                        </div>
-                      </div>
-                    )
-                  })}
+                      )
+                    })
+                )}
               </div>
             </div>
 
-            {/* Column 2: COMPLETED */}
+            {/* Column 2: COMPLETED TODAY */}
             <div className="rounded-2xl bg-slate-50/70 dark:bg-slate-900/50 border border-slate-200/80 dark:border-slate-800 p-4 space-y-3">
               <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2.5">
                 <div className="flex items-center gap-2">
@@ -723,30 +774,37 @@ export default function Appointments() {
                   </span>
                 </div>
                 <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
-                  {filteredAppointments.filter((a) => a.status === 'COMPLETED').length}
+                  {kanbanAppointments.filter((a) => a.status === 'COMPLETED').length}
                 </span>
               </div>
 
               <div className="space-y-3 max-h-[600px] overflow-y-auto pr-1">
-                {filteredAppointments
-                  .filter((a) => a.status === 'COMPLETED')
-                  .map((a) => (
-                    <div
-                      key={a.id}
-                      className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111C44] p-3.5 shadow-2xs space-y-2 opacity-90"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-mono text-emerald-600 font-bold">Token #{a.token_number}</span>
-                        <span className="text-[10px] text-slate-400">{formatDate(a.appointment_date)}</span>
+                {kanbanAppointments.filter((a) => a.status === 'COMPLETED').length === 0 ? (
+                  <div className="py-10 text-center">
+                    <CheckCircle2 className="h-8 w-8 text-slate-200 dark:text-slate-700 mx-auto mb-2" />
+                    <p className="text-xs text-slate-400">Aaj koi visit complete nahi hua abhi</p>
+                  </div>
+                ) : (
+                  kanbanAppointments
+                    .filter((a) => a.status === 'COMPLETED')
+                    .map((a) => (
+                      <div
+                        key={a.id}
+                        className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111C44] p-3.5 shadow-2xs space-y-2 opacity-90"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-mono text-emerald-600 font-bold">Token #{a.token_number}</span>
+                          <span className="text-[10px] text-slate-400">{a.time_slot || '—'}</span>
+                        </div>
+                        <h4 className="text-sm font-semibold text-slate-900 dark:text-white">{a.patient_name}</h4>
+                        <p className="text-[11px] text-slate-500">{a.doctor_name}</p>
                       </div>
-                      <h4 className="text-sm font-semibold text-slate-900 dark:text-white">{a.patient_name}</h4>
-                      <p className="text-[11px] text-slate-500">{a.doctor_name}</p>
-                    </div>
-                  ))}
+                    ))
+                )}
               </div>
             </div>
 
-            {/* Column 3: CANCELLED */}
+            {/* Column 3: CANCELLED TODAY */}
             <div className="rounded-2xl bg-slate-50/70 dark:bg-slate-900/50 border border-slate-200/80 dark:border-slate-800 p-4 space-y-3">
               <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2.5">
                 <div className="flex items-center gap-2">
@@ -756,26 +814,33 @@ export default function Appointments() {
                   </span>
                 </div>
                 <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300">
-                  {filteredAppointments.filter((a) => a.status === 'CANCELLED').length}
+                  {kanbanAppointments.filter((a) => a.status === 'CANCELLED').length}
                 </span>
               </div>
 
               <div className="space-y-3 max-h-[600px] overflow-y-auto pr-1">
-                {filteredAppointments
-                  .filter((a) => a.status === 'CANCELLED')
-                  .map((a) => (
-                    <div
-                      key={a.id}
-                      className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111C44] p-3.5 shadow-2xs space-y-2 opacity-75"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-mono text-rose-500 font-bold">Token #{a.token_number}</span>
-                        <span className="text-[10px] text-slate-400">{formatDate(a.appointment_date)}</span>
+                {kanbanAppointments.filter((a) => a.status === 'CANCELLED').length === 0 ? (
+                  <div className="py-10 text-center">
+                    <XCircle className="h-8 w-8 text-slate-200 dark:text-slate-700 mx-auto mb-2" />
+                    <p className="text-xs text-slate-400">Aaj koi appointment cancel nahi hua</p>
+                  </div>
+                ) : (
+                  kanbanAppointments
+                    .filter((a) => a.status === 'CANCELLED')
+                    .map((a) => (
+                      <div
+                        key={a.id}
+                        className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111C44] p-3.5 shadow-2xs space-y-2 opacity-75"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-mono text-rose-500 font-bold">Token #{a.token_number}</span>
+                          <span className="text-[10px] text-slate-400">{a.time_slot || '—'}</span>
+                        </div>
+                        <h4 className="text-sm font-semibold text-slate-900 dark:text-white">{a.patient_name}</h4>
+                        <p className="text-[11px] text-slate-500">{a.doctor_name}</p>
                       </div>
-                      <h4 className="text-sm font-semibold text-slate-900 dark:text-white">{a.patient_name}</h4>
-                      <p className="text-[11px] text-slate-500">{a.doctor_name}</p>
-                    </div>
-                  ))}
+                    ))
+                )}
               </div>
             </div>
           </div>
@@ -957,9 +1022,15 @@ export default function Appointments() {
             </div>
           </div>
 
+          {/* Mobile Swipe Hint */}
+          <div className="flex items-center justify-between px-4 py-2 bg-slate-50/90 dark:bg-slate-900/80 border-b border-slate-200/80 dark:border-slate-800 text-[11px] font-medium text-slate-500 sm:hidden">
+            <span>← स्वाइप करके पूरा टेबल देखें (Swipe) →</span>
+            <span className="font-semibold text-slate-700 dark:text-slate-300">{filteredAppointments.length} Appointments</span>
+          </div>
+
           {/* Table Container */}
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+          <div className="overflow-x-auto touch-pan-x">
+            <table className="w-full text-left text-sm whitespace-nowrap">
               <thead className="bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200/80 dark:border-slate-800 text-slate-600 dark:text-slate-400 text-xs font-semibold uppercase tracking-wider">
                 <tr>
                   <th className="py-3.5 px-4 w-10 text-center">
@@ -1271,22 +1342,15 @@ export default function Appointments() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {/* Select Patient */}
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
-                    Select Patient <span className="text-rose-500">*</span>
-                  </label>
-                  <select
+                  <PatientCombobox
+                    patients={patients}
                     value={form.patient_id}
-                    onChange={(e) => setForm({ ...form, patient_id: e.target.value })}
+                    onChange={(patientId) => setForm({ ...form, patient_id: patientId })}
                     required
-                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#111C44] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-[#25388c]"
-                  >
-                    <option value="">— Select registered patient —</option>
-                    {patients.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.full_name} ({p.uhid}) {p.mobile ? `· ${p.mobile}` : ''}
-                      </option>
-                    ))}
-                  </select>
+                    label="Select Patient"
+                    hint="Search by Name, UHID, or Mobile"
+                    placeholder="Search by Patient Name, UHID, or Mobile number..."
+                  />
                   <p className="text-[11px] text-slate-400 mt-1">
                     Patient not registered?{' '}
                     <Link to="/admin/patients/new" className="text-[#25388c] dark:text-teal-400 font-bold hover:underline">

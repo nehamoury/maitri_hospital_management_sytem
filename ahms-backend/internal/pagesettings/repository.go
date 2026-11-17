@@ -41,7 +41,10 @@ func (r *repository) Seed(definitions []Definition) error {
 				// Enabled carries a default:true tag on the model, which makes
 				// GORM omit a false value on insert; Select forces the column
 				// so disabled-by-default rows actually seed as disabled.
-				if err := tx.Select("PageKey", "PageName", "RoutePath", "Category", "Description", "Enabled").
+				// ID must be in the select list too: BaseModel assigns the UUID
+				// in BeforeCreate, and a restricted Select that omits ID writes
+				// a NULL primary key (fatal on a fresh database).
+				if err := tx.Select("ID", "PageKey", "PageName", "RoutePath", "Category", "Description", "Enabled").
 					Create(&setting).Error; err != nil {
 					return err
 				}

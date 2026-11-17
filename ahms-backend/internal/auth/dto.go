@@ -7,9 +7,11 @@ type LoginRequest struct {
 	Password string `json:"password" binding:"required,min=6"`
 }
 
-// RefreshRequest is the payload for POST /api/v1/auth/refresh.
+// RefreshRequest is the payload for POST /api/v1/auth/refresh. The refresh
+// token may come from the body (backwards compatibility) or from the
+// HttpOnly refresh cookie.
 type RefreshRequest struct {
-	RefreshToken string `json:"refresh_token" binding:"required"`
+	RefreshToken string `json:"refresh_token" binding:"omitempty"`
 }
 
 // UpdateProfileRequest is the payload for PUT /api/v1/auth/me.

@@ -2,6 +2,7 @@ package pharmacy
 
 import (
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/ahms/backend/internal/models"
@@ -15,6 +16,7 @@ type Service interface {
 	GetMedicine(id uuid.UUID) (*models.Medicine, error)
 	UpdateMedicine(id uuid.UUID, req UpdateMedicineRequest) (*models.Medicine, error)
 	AdjustStock(id uuid.UUID, req StockAdjustRequest, userID uuid.UUID) (*models.Medicine, error)
+	ReceiveIntoBatch(id uuid.UUID, req ReceiveStockRequest, userID uuid.UUID) (*models.MedicineBatch, error)
 	ReturnStock(id uuid.UUID, req ReturnStockRequest, userID uuid.UUID) (*models.Medicine, error)
 	ListTransactions(id uuid.UUID) ([]models.InventoryTransaction, error)
 	Dispense(prescriptionID uuid.UUID, req DispenseRequest, userID uuid.UUID, scope *models.DataScope) (*models.Dispensing, bool, error)
@@ -41,6 +43,18 @@ type Service interface {
 
 	// Phase 5: purchase returns to supplier.
 	ReturnPurchaseLine(invoiceID uuid.UUID, req PurchaseReturnRequest, userID uuid.UUID) (*models.PurchaseInvoice, error)
+
+	// IPD medication issues.
+	ListIPDOrders(status, admissionID, search string) ([]IPDOrderView, error)
+	IssueIPDOrder(req IPDIssueRequest, userID uuid.UUID) (*models.IPDMedicationIssue, bool, error)
+	ListIPDIssues(f IPDIssueFilter) ([]models.IPDMedicationIssue, error)
+	ReturnIPDIssue(issueID string, req IPDReturnRequest, userID uuid.UUID) (*models.IPDMedicationReturn, bool, error)
+
+	// Dashboard KPIs, dispensing queue and recent activity.
+	Dashboard(scope *models.DataScope) (*PharmacyDashboard, error)
+
+	// Patient-scoped dispensing / return history for the patient detail view.
+	PatientDispensingHistory(patientID uuid.UUID, scope *models.DataScope) (*PatientDispensingHistoryResponse, error)
 }
 
 type service struct {
@@ -50,6 +64,11 @@ type service struct {
 // NewService builds a Service.
 func NewService(repo Repository) Service {
 	return &service{repo: repo}
+}
+
+// Dashboard returns the pharmacist dashboard snapshot.
+func (s *service) Dashboard(scope *models.DataScope) (*PharmacyDashboard, error) {
+	return s.repo.Dashboard(scope)
 }
 
 func (s *service) CreateMedicine(req CreateMedicineRequest) (*models.Medicine, error) {
@@ -191,6 +210,19 @@ func (s *service) AdjustStock(id uuid.UUID, req StockAdjustRequest, userID uuid.
 	return s.repo.FindMedicineByID(id)
 }
 
+// ReceiveIntoBatch validates a manual stock receipt and books it into the batch
+// ledger. Receipts are additive by definition; removals are corrections and go
+// through AdjustBatch instead.
+func (s *service) ReceiveIntoBatch(id uuid.UUID, req ReceiveStockRequest, userID uuid.UUID) (*models.MedicineBatch, error) {
+	if req.Quantity <= 0 {
+		return nil, errors.New("quantity must be greater than zero")
+	}
+	if strings.TrimSpace(req.BatchNumber) == "" {
+		return nil, errors.New("batch number is required")
+	}
+	return s.repo.ReceiveIntoBatch(id, req, userID)
+}
+
 func (s *service) ReturnStock(id uuid.UUID, req ReturnStockRequest, userID uuid.UUID) (*models.Medicine, error) {
 	m, err := s.repo.FindMedicineByID(id)
 	if err != nil {
@@ -210,6 +242,20 @@ func (s *service) Dispense(prescriptionID uuid.UUID, req DispenseRequest, userID
 	rx, err := s.repo.FindPrescriptionWithItems(prescriptionID, scope)
 	if err != nil {
 		return nil, false, err
+	}
+
+	// Early lifecycle check for a clear error before touching stock. The
+	// repository re-checks under a row lock, so a concurrent cancellation that
+	// commits between these two reads is still rejected. Idempotent replays are
+	// exempt: a retried request must still return the original dispensing even
+	// though the prescription has since become DISPENSED.
+	if req.IdempotencyKey == "" {
+		switch {
+		case rx.Status == models.PrescriptionCancelled:
+			return nil, false, ErrPrescriptionCancelled
+		case !models.PrescriptionIsDispensable(rx.Status):
+			return nil, false, ErrPrescriptionNotVerified
+		}
 	}
 
 	lines := make([]dispenseLine, 0, len(req.Items))

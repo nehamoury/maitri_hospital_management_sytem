@@ -20,6 +20,9 @@ type Patient struct {
 	Mobile           string `gorm:"type:varchar(15);index;not null" json:"mobile"`
 	AlternateMobile  string `gorm:"type:varchar(15)" json:"alternate_mobile"`
 	Email            string `gorm:"type:varchar(150)" json:"email"`
+	// PortalPasswordHash is the bcrypt hash of the patient's portal password.
+	// NULL until the patient activates (first use) or reception sets one.
+	PortalPasswordHash *string `gorm:"type:varchar(120)" json:"-"`
 	BloodGroup       string `gorm:"type:varchar(5)" json:"blood_group"`
 	MaritalStatus    string `gorm:"type:varchar(20)" json:"marital_status"`
 	Occupation       string `gorm:"type:varchar(100)" json:"occupation"`

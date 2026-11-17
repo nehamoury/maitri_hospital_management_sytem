@@ -25,16 +25,16 @@ export function DepartmentCard({ name, description, subtitle, code, type, fee, s
     <motion.div
       variants={fadeUp}
       whileHover={{ y: -6, transition: { duration: 0.3, ease: 'easeOut' } }}
-      className="group relative overflow-hidden rounded-3xl bg-card text-card-foreground flex flex-col h-full border border-primary/10 shadow-soft hover:shadow-lift transition-all duration-300 hover:border-primary/25"
+      className="group relative overflow-hidden rounded-2xl sm:rounded-3xl bg-card text-card-foreground flex flex-col h-full border border-primary/10 shadow-soft hover:shadow-lift transition-all duration-300 hover:border-primary/25"
     >
-      <div className="p-8 flex flex-col h-full">
+      <div className="p-5 sm:p-7 md:p-8 flex flex-col h-full">
         {/* Top: Icon + code badge */}
-        <div className="mb-6 flex-shrink-0 flex items-start justify-between">
-          <div className="h-12 w-12 rounded-full flex items-center justify-center bg-primary text-primary-foreground">
-            <Stethoscope className="h-5 w-5" />
+        <div className="mb-4 sm:mb-6 flex-shrink-0 flex items-start justify-between">
+          <div className="h-10 w-10 sm:h-12 sm:w-12 rounded-full flex items-center justify-center bg-primary text-primary-foreground">
+            <Stethoscope className="h-4 w-4 sm:h-5 sm:w-5" />
           </div>
           {code && (
-            <span className="rounded-md px-2 py-1 text-[10px] font-bold tracking-wider bg-primary/10 text-primary border border-primary/20">
+            <span className="rounded-md px-2 py-0.5 sm:py-1 text-[10px] font-bold tracking-wider bg-primary/10 text-primary border border-primary/20">
               {code}
             </span>
           )}
@@ -47,9 +47,9 @@ export function DepartmentCard({ name, description, subtitle, code, type, fee, s
           </h3>
 
           {(type || subtitle) && (
-            <div className="flex flex-wrap items-center gap-2 mt-2 mb-4">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mt-1.5 sm:mt-2 mb-3 sm:mb-4">
               {type && (
-                <span className="rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide bg-primary/10 text-primary border border-primary/20">
+                <span className="rounded-full px-2 sm:px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide bg-primary/10 text-primary border border-primary/20">
                   {type}
                 </span>
               )}
@@ -61,7 +61,7 @@ export function DepartmentCard({ name, description, subtitle, code, type, fee, s
             </div>
           )}
 
-          <p className="text-sm leading-relaxed mb-8 flex-1 text-muted-foreground">
+          <p className="text-xs sm:text-sm leading-relaxed mb-6 sm:mb-8 flex-1 text-muted-foreground">
             {(() => {
               let displayDesc = description || 'Specialized Ayurvedic care with traditional treatments and modern diagnostics.';
               try {
@@ -392,33 +392,33 @@ export function TestimonialCard({ name, city, quote, rating, treatment }: Testim
     <motion.div
       variants={fadeUp}
       whileHover={{ y: -8, scale: 1.02, transition: { duration: 0.3 } }}
-      className="relative rounded-3xl p-8 h-full bg-card shadow-soft border border-primary/10 hover:shadow-lift hover:border-primary/30 transition-all cursor-pointer group"
+      className="relative rounded-2xl sm:rounded-3xl p-5 sm:p-7 md:p-8 h-full bg-card shadow-soft border border-primary/10 hover:shadow-lift hover:border-primary/30 transition-all cursor-pointer group"
     >
       {/* Quote icon */}
-      <div className="absolute top-6 right-6 text-6xl font-serif leading-none select-none text-gold/15"
+      <div className="absolute top-4 right-4 sm:top-6 sm:right-6 text-5xl sm:text-6xl font-serif leading-none select-none text-gold/15"
         style={{ fontFamily: 'Georgia, serif' }}>
         "
       </div>
 
       <div className="relative">
         {/* Rating stars */}
-        <div className="flex gap-1 mb-4">
+        <div className="flex gap-1 mb-3 sm:mb-4">
           {Array.from({ length: rating }).map((_, i) => (
-            <span key={i} className="text-lg text-gold">★</span>
+            <span key={i} className="text-base sm:text-lg text-gold">★</span>
           ))}
         </div>
 
-        <p className="text-base leading-relaxed mb-6 italic text-foreground">
+        <p className="text-sm sm:text-base leading-relaxed mb-4 sm:mb-6 italic text-foreground">
           "{quote}"
         </p>
 
         <div className="flex items-center gap-3">
-          <div className="h-11 w-11 rounded-full flex items-center justify-center text-sm font-bold bg-primary text-primary-foreground flex-shrink-0">
+          <div className="h-9 w-9 sm:h-11 sm:w-11 rounded-full flex items-center justify-center text-xs sm:text-sm font-bold bg-primary text-primary-foreground flex-shrink-0">
             {name.charAt(0)}
           </div>
           <div>
-            <p className="font-semibold text-sm text-foreground">{name}</p>
-            <p className="text-xs text-muted-foreground">{city} · {treatment}</p>
+            <p className="font-semibold text-xs sm:text-sm text-foreground">{name}</p>
+            <p className="text-[11px] sm:text-xs text-muted-foreground">{city} · {treatment}</p>
           </div>
         </div>
       </div>
@@ -439,15 +439,15 @@ export function TreatmentCard({ name, desc, icon }: TreatmentCardProps) {
     <motion.div
       variants={fadeUp}
       whileHover={{ y: -4, transition: { duration: 0.25 } }}
-      className="group relative rounded-3xl p-6 overflow-hidden cursor-default bg-card border border-primary/10 shadow-soft"
+      className="group relative rounded-2xl sm:rounded-3xl p-5 sm:p-6 overflow-hidden cursor-default bg-card border border-primary/10 shadow-soft"
     >
       <div className="absolute -right-6 -bottom-6 w-24 h-24 rounded-full opacity-5 transition-opacity group-hover:opacity-10 bg-primary" />
 
-      <div className="text-3xl mb-4">{icon}</div>
-      <h4 className="font-semibold text-base mb-2 font-[family-name:var(--font-display)] text-foreground">
+      <div className="text-2xl sm:text-3xl mb-3 sm:mb-4">{icon}</div>
+      <h4 className="font-semibold text-sm sm:text-base mb-1.5 sm:mb-2 font-[family-name:var(--font-display)] text-foreground">
         {name}
       </h4>
-      <p className="text-sm leading-relaxed text-muted-foreground">
+      <p className="text-xs sm:text-sm leading-relaxed text-muted-foreground">
         {desc}
       </p>
 

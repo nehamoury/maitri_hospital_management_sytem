@@ -29,9 +29,22 @@ type CreatePrescriptionRequest struct {
 	Items []PrescriptionItemInput `json:"items" binding:"required,min=1,dive"`
 }
 
-// UpdatePrescriptionStatusRequest is the payload for PATCH /prescriptions/{id}/status.
+// CancelPrescriptionRequest is the payload for POST /prescriptions/{id}/cancel.
+// The reason is mandatory; the service also trims and length-checks it.
+type CancelPrescriptionRequest struct {
+	Reason string `json:"reason" binding:"required,min=3,max=500"`
+}
+
+// UpdatePrescriptionStatusRequest is retained for the disabled legacy route.
 type UpdatePrescriptionStatusRequest struct {
-	Status string `json:"status" binding:"required,oneof=PRESCRIBED PARTIALLY_DISPENSED DISPENSED"`
+	Status string `json:"status" binding:"required,oneof=PRESCRIBED VERIFIED PARTIALLY_DISPENSED DISPENSED CANCELLED"`
+}
+
+// PrescriptionActionResponse wraps verify/cancel output. Duplicate=true means
+// the requested state was already in place (an idempotent replay).
+type PrescriptionActionResponse struct {
+	Prescription PrescriptionResponse `json:"prescription"`
+	Duplicate    bool                 `json:"duplicate"`
 }
 
 // PrescriptionItemResponse is the public shape of a prescription item.
@@ -49,6 +62,17 @@ type PrescriptionItemResponse struct {
 	DispensedQty int    `json:"dispensed_qty"`
 }
 
+// PrescriptionStatusEvent is one immutable lifecycle transition.
+type PrescriptionStatusEvent struct {
+	ID            string `json:"id"`
+	FromStatus    string `json:"from_status"`
+	ToStatus      string `json:"to_status"`
+	Reason        string `json:"reason"`
+	ChangedByID   string `json:"changed_by_user_id"`
+	ChangedByName string `json:"changed_by_name"`
+	CreatedAt     string `json:"created_at"`
+}
+
 // PrescriptionResponse is the public shape of a prescription with its items.
 type PrescriptionResponse struct {
 	ID          string                     `json:"id"`
@@ -59,6 +83,17 @@ type PrescriptionResponse struct {
 	Notes       string                     `json:"notes"`
 	Items       []PrescriptionItemResponse `json:"items"`
 	CreatedAt   string                     `json:"created_at"`
+
+	VerifiedAt     string `json:"verified_at,omitempty"`
+	VerifiedByID   string `json:"verified_by_user_id,omitempty"`
+	VerifiedByName string `json:"verified_by_name,omitempty"`
+
+	CancelledAt        string `json:"cancelled_at,omitempty"`
+	CancelledByID      string `json:"cancelled_by_user_id,omitempty"`
+	CancelledByName    string `json:"cancelled_by_name,omitempty"`
+	CancellationReason string `json:"cancellation_reason,omitempty"`
+
+	StatusHistory []PrescriptionStatusEvent `json:"status_history,omitempty"`
 }
 
 func toItemResponse(it *models.PrescriptionItem) PrescriptionItemResponse {
@@ -77,6 +112,41 @@ func toItemResponse(it *models.PrescriptionItem) PrescriptionItemResponse {
 	}
 }
 
+// formatTime renders an optional timestamp for the API ("" when unset).
+func formatTime(t *time.Time) string {
+	if t == nil || t.IsZero() {
+		return ""
+	}
+	return t.Format(time.RFC3339)
+}
+
+func userName(u *models.User) string {
+	if u == nil {
+		return ""
+	}
+	return u.FullName
+}
+
+func toStatusEvents(history []models.PrescriptionStatusHistory) []PrescriptionStatusEvent {
+	if len(history) == 0 {
+		return nil
+	}
+	out := make([]PrescriptionStatusEvent, 0, len(history))
+	for i := range history {
+		h := &history[i]
+		out = append(out, PrescriptionStatusEvent{
+			ID:            h.ID.String(),
+			FromStatus:    h.FromStatus,
+			ToStatus:      h.ToStatus,
+			Reason:        h.Reason,
+			ChangedByID:   h.ChangedByUserID.String(),
+			ChangedByName: h.ChangedBy.FullName,
+			CreatedAt:     h.CreatedAt.Format(time.RFC3339),
+		})
+	}
+	return out
+}
+
 func toResponse(p *models.Prescription) PrescriptionResponse {
 	resp := PrescriptionResponse{
 		ID:          p.ID.String(),
@@ -86,6 +156,21 @@ func toResponse(p *models.Prescription) PrescriptionResponse {
 		Status:      p.Status,
 		Notes:       p.Notes,
 		CreatedAt:   p.CreatedAt.Format(time.RFC3339),
+
+		VerifiedAt:     formatTime(p.VerifiedAt),
+		VerifiedByName: userName(p.VerifiedBy),
+
+		CancelledAt:        formatTime(p.CancelledAt),
+		CancelledByName:    userName(p.CancelledBy),
+		CancellationReason: p.CancellationReason,
+
+		StatusHistory: toStatusEvents(p.StatusHistory),
+	}
+	if p.VerifiedByUserID != nil {
+		resp.VerifiedByID = p.VerifiedByUserID.String()
+	}
+	if p.CancelledByUserID != nil {
+		resp.CancelledByID = p.CancelledByUserID.String()
 	}
 	for i := range p.Items {
 		resp.Items = append(resp.Items, toItemResponse(&p.Items[i]))
@@ -103,8 +188,15 @@ type PrescriptionListItem struct {
 	Notes       string                     `json:"notes"`
 	PatientName string                     `json:"patient_name"`
 	PatientUHID string                     `json:"patient_uh_id"`
+	PatientID   string                     `json:"patient_id"`
 	Items       []PrescriptionItemResponse `json:"items"`
 	CreatedAt   string                     `json:"created_at"`
+
+	VerifiedAt         string `json:"verified_at,omitempty"`
+	VerifiedByName     string `json:"verified_by_name,omitempty"`
+	CancelledAt        string `json:"cancelled_at,omitempty"`
+	CancelledByName    string `json:"cancelled_by_name,omitempty"`
+	CancellationReason string `json:"cancellation_reason,omitempty"`
 }
 
 func toListItem(p *models.Prescription) PrescriptionListItem {
@@ -115,10 +207,17 @@ func toListItem(p *models.Prescription) PrescriptionListItem {
 		Status:      p.Status,
 		Notes:       p.Notes,
 		CreatedAt:   p.CreatedAt.Format(time.RFC3339),
+
+		VerifiedAt:         formatTime(p.VerifiedAt),
+		VerifiedByName:     userName(p.VerifiedBy),
+		CancelledAt:        formatTime(p.CancelledAt),
+		CancelledByName:    userName(p.CancelledBy),
+		CancellationReason: p.CancellationReason,
 	}
 	if p.Encounter.Patient.ID != uuid.Nil {
 		resp.PatientName = p.Encounter.Patient.FullName
 		resp.PatientUHID = p.Encounter.Patient.UHID
+		resp.PatientID = p.Encounter.Patient.ID.String()
 	}
 	for i := range p.Items {
 		resp.Items = append(resp.Items, toItemResponse(&p.Items[i]))

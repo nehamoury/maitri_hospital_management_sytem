@@ -86,12 +86,12 @@ export default function Gallery() {
 
       <Section>
         {/* Category Filters */}
-        <div className="flex flex-wrap justify-center gap-3 mb-12">
+        <div className="flex flex-wrap justify-center gap-2 sm:gap-3 mb-8 sm:mb-12">
           {categories.map(cat => (
             <button
               key={cat}
               onClick={() => setActiveCategory(cat)}
-              className={`px-6 py-2 rounded-full text-sm font-medium transition-colors ${activeCategory === cat
+              className={`px-4 sm:px-6 py-1.5 sm:py-2 rounded-full text-xs sm:text-sm font-medium transition-colors ${activeCategory === cat
                 ? 'bg-teal-700 text-white shadow-md'
                 : 'bg-muted text-muted-foreground hover:bg-slate-200'
                 }`}
@@ -102,7 +102,7 @@ export default function Gallery() {
         </div>
 
         {/* Bento Image Grid */}
-        <motion.div layout className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 md:gap-6 auto-rows-[250px] md:auto-rows-[300px] grid-flow-row dense">
+        <motion.div layout className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5 sm:gap-4 md:gap-6 auto-rows-[200px] sm:auto-rows-[250px] md:auto-rows-[300px] grid-flow-row dense">
           <AnimatePresence mode="popLayout">
             {filteredImages.map((img, index) => (
               <motion.div
@@ -116,7 +116,7 @@ export default function Gallery() {
                   delay: prefersReducedMotion ? 0 : index * 0.05,
                   layout: { duration: 0.4, ease: "easeOut" }
                 }}
-                className={`group relative rounded-3xl overflow-hidden bg-muted cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 ${getBentoClasses(index)}`}
+                className={`group relative rounded-2xl sm:rounded-3xl overflow-hidden bg-muted cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 ${getBentoClasses(index)}`}
                 onClick={() => setSelectedImage(img)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
@@ -138,11 +138,11 @@ export default function Gallery() {
                 />
 
                 {/* Soft dark green overlay on hover */}
-                <div className="absolute inset-0 bg-gradient-to-t from-[#004d40]/80 via-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex flex-col justify-end p-6 pointer-events-none">
-                  <span className="text-white font-medium text-lg md:text-xl transform translate-y-2 group-hover:translate-y-0 transition-transform duration-300">
+                <div className="absolute inset-0 bg-gradient-to-t from-[#004d40]/80 via-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex flex-col justify-end p-4 sm:p-6 pointer-events-none">
+                  <span className="text-white font-medium text-base sm:text-lg md:text-xl transform translate-y-2 group-hover:translate-y-0 transition-transform duration-300">
                     {img.alt}
                   </span>
-                  <span className="text-teal-200 text-sm mt-1 transform translate-y-2 group-hover:translate-y-0 transition-transform duration-300 delay-75">
+                  <span className="text-teal-200 text-xs sm:text-sm mt-1 transform translate-y-2 group-hover:translate-y-0 transition-transform duration-300 delay-75">
                     View Image →
                   </span>
                 </div>

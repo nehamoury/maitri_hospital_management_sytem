@@ -4,6 +4,7 @@ import { Award, BookOpen, GraduationCap, Star, ShieldAlert, Languages, Clock } f
 import { PageHero, Section } from '../../design-system/Layout'
 import { LinkButton } from '../../design-system/Buttons'
 import { fetchDoctors } from '../../lib/public-site'
+import { getDoctorPhoto, getDoctorInitials } from '../../lib/doctor-avatars'
 import { SEO } from '../../components/SEO'
 import { Reveal } from '../../components/site/Reveal'
 import { useOnlineBookingEnabled } from '../../lib/pageVisibility'
@@ -73,7 +74,7 @@ export default function DoctorDetail() {
         description={`${d.title} in the ${d.department} department. Experience: ${d.experience} years. Availability: ${d.availability}.`}
       />
 
-      <div className="relative overflow-hidden bg-slate-900 pt-32 pb-20 lg:pt-40 lg:pb-28">
+      <div className="relative overflow-hidden bg-slate-900 pt-24 pb-12 sm:pt-28 sm:pb-16 lg:pt-36 lg:pb-24">
         {/* Decorative background glows */}
         <div className="absolute top-0 left-1/4 h-[400px] w-[600px] -translate-x-1/2 rounded-full bg-emerald-500/10 blur-[120px]" />
         <div className="absolute bottom-0 right-1/4 h-[300px] w-[500px] rounded-full bg-teal-500/10 blur-[100px]" />
@@ -81,25 +82,25 @@ export default function DoctorDetail() {
         {/* Subtle grid pattern overlay */}
         <div className="absolute inset-0 bg-[linear-gradient(to_right,#0f172a_1px,transparent_1px),linear-gradient(to_bottom,#0f172a_1px,transparent_1px)] bg-[size:4rem_4rem] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_50%,#000_70%,transparent_100%)] opacity-30" />
 
-        <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-center md:items-start gap-10 z-10 text-white animate-fade-up">
+        <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-center md:items-start gap-6 sm:gap-8 md:gap-10 z-10 text-white animate-fade-up">
           {/* Doctor Image Container */}
           <div className="relative group shrink-0">
             <div className="absolute -inset-1.5 rounded-[2rem] bg-gradient-to-tr from-teal-500 to-[#C8A14D] opacity-40 blur-lg transition duration-1000 group-hover:opacity-70 group-hover:duration-200" />
-            {d.image ? (
-              <img
-                src={d.image}
-                alt={d.name}
-                className="relative h-32 w-32 md:h-36 md:w-36 rounded-[1.75rem] object-cover border-2 border-white/20 shadow-2xl transition duration-500 hover:scale-[1.02]"
-                onError={(e) => {
-                  e.currentTarget.style.display = 'none';
-                }}
-              />
-            ) : (
-              <div className="relative bg-gradient-to-tr from-teal-800 to-emerald-700 border-2 border-white/20 text-white grid h-32 w-32 md:h-36 md:w-36 place-items-center rounded-[1.75rem] font-display text-4xl font-bold shadow-2xl">
-                {d.name.split(" ")[1]?.[0]}
-                {d.name.split(" ")[2]?.[0] || d.name.split(" ")[1]?.[1]?.toUpperCase()}
-              </div>
-            )}
+            {(() => {
+              const photo = getDoctorPhoto(d)
+              const initials = getDoctorInitials(d.name)
+              return photo ? (
+                <img
+                  src={photo}
+                  alt={d.name}
+                  className="relative h-28 w-28 sm:h-32 sm:w-32 md:h-36 md:w-36 rounded-[1.5rem] sm:rounded-[1.75rem] object-cover border-2 border-white/20 shadow-2xl transition duration-500 hover:scale-[1.02]"
+                />
+              ) : (
+                <div className="relative bg-gradient-to-tr from-[#0A382C] to-emerald-800 border-2 border-white/20 text-white grid h-28 w-28 sm:h-32 sm:w-32 md:h-36 md:w-36 place-items-center rounded-[1.5rem] sm:rounded-[1.75rem] font-display text-2xl sm:text-3xl font-bold shadow-2xl">
+                  {initials}
+                </div>
+              )
+            })()}
           </div>
 
           <div className="flex-grow text-center md:text-left">
@@ -107,42 +108,38 @@ export default function DoctorDetail() {
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
               {d.department}
             </div>
-            <h1 className="mt-4 text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-extrabold text-white tracking-tight break-words" style={{ fontFamily: "'Poppins', sans-serif" }}>
+            <h1 className="mt-3 sm:mt-4 text-2xl sm:text-4xl md:text-5xl lg:text-6xl font-extrabold text-white tracking-tight break-words" style={{ fontFamily: "'Poppins', sans-serif" }}>
               {d.name}
             </h1>
-            <p className="mt-3 text-emerald-200/80 text-lg md:text-xl font-medium max-w-3xl leading-relaxed">
+            <p className="mt-2 sm:mt-3 text-emerald-200/80 text-base sm:text-lg md:text-xl font-medium max-w-3xl leading-relaxed">
               {d.title}
             </p>
-            <div className="mt-6 flex flex-wrap justify-center md:justify-start gap-4 text-sm">
+            <div className="mt-5 sm:mt-6 flex flex-wrap justify-center md:justify-start gap-2.5 sm:gap-4 text-xs sm:text-sm">
               {d.designation && (
-                <span className="bg-white/5 backdrop-blur-md border border-white/10 rounded-2xl px-4 py-2 flex items-center font-medium shadow-inner text-emerald-300">
-                  <Award className="mr-2 h-4 w-4 text-teal-400" />
+                <span className="bg-white/5 backdrop-blur-md border border-white/10 rounded-2xl px-3 sm:px-4 py-1.5 sm:py-2 flex items-center font-medium shadow-inner text-emerald-300">
+                  <Award className="mr-1.5 sm:mr-2 h-3.5 w-3.5 sm:h-4 sm:w-4 text-teal-400" />
                   {d.designation}
                 </span>
               )}
               {d.registration_no && (
-                <span className="bg-white/5 backdrop-blur-md border border-white/10 rounded-2xl px-4 py-2 flex items-center font-medium shadow-inner font-mono text-emerald-300">
-                  <span className="mr-2 text-xs uppercase text-emerald-400 font-sans font-bold">Reg:</span>
+                <span className="bg-white/5 backdrop-blur-md border border-white/10 rounded-2xl px-3 sm:px-4 py-1.5 sm:py-2 flex items-center font-medium shadow-inner font-mono text-emerald-300">
+                  <span className="mr-1.5 sm:mr-2 text-xs uppercase text-emerald-400 font-sans font-bold">Reg:</span>
                   {d.registration_no}
                 </span>
               )}
-              <span className="bg-white/5 backdrop-blur-md border border-white/10 rounded-2xl px-4 py-2 flex items-center font-medium shadow-inner">
-                <Star className="mr-2 h-4 w-4 text-[#C8A14D] fill-current" />
+              <span className="bg-white/5 backdrop-blur-md border border-white/10 rounded-2xl px-3 sm:px-4 py-1.5 sm:py-2 flex items-center font-medium shadow-inner">
+                <Star className="mr-1.5 sm:mr-2 h-3.5 w-3.5 sm:h-4 sm:w-4 text-[#C8A14D] fill-current" />
                 {d.rating} Rating
               </span>
-              <span className="bg-white/5 backdrop-blur-md border border-white/10 rounded-2xl px-4 py-2 flex items-center font-medium shadow-inner">
-                <Clock className="mr-2 h-4 w-4 text-teal-400" />
+              <span className="bg-white/5 backdrop-blur-md border border-white/10 rounded-2xl px-3 sm:px-4 py-1.5 sm:py-2 flex items-center font-medium shadow-inner">
+                <Clock className="mr-1.5 sm:mr-2 h-3.5 w-3.5 sm:h-4 sm:w-4 text-teal-400" />
                 {d.experience} Years Experience
-              </span>
-              <span className="bg-white/5 backdrop-blur-md border border-white/10 rounded-2xl px-4 py-2 flex items-center font-medium shadow-inner">
-                <span className="mr-2 font-semibold text-emerald-400">₹</span>
-                {d.fee} Consultation
               </span>
             </div>
           </div>
-          <div className="md:ml-auto self-center shrink-0 mt-6 md:mt-0">
+          <div className="w-full sm:w-auto md:ml-auto self-center shrink-0 mt-5 md:mt-0">
             {onlineBookingEnabled && (
-              <LinkButton to={`/appointment?dept=${encodeURIComponent(d.department)}&doc=${d.id}`} variant="gold" size="lg" className="rounded-full shadow-lg hover:shadow-gold/20 hover:-translate-y-0.5 transition-all">
+              <LinkButton to={`/appointment?dept=${encodeURIComponent(d.department)}&doc=${d.id}`} variant="gold" size="lg" className="w-full sm:w-auto justify-center rounded-full shadow-lg hover:shadow-gold/20 hover:-translate-y-0.5 transition-all">
                 Book Appointment
               </LinkButton>
             )}
@@ -151,7 +148,7 @@ export default function DoctorDetail() {
       </div>
 
       <Section>
-        <div className="grid gap-12 lg:grid-cols-[2fr_1fr]">
+        <div className="grid gap-8 lg:gap-12 lg:grid-cols-[2fr_1fr]">
           <div>
             {/* About Section */}
             <Reveal>
@@ -168,8 +165,8 @@ export default function DoctorDetail() {
                   { icon: Award, t: `${d.designation || 'Senior consultant'}, ${d.department} — Maitri Ayurveda`, s: `${d.experience} years` },
                   { icon: BookOpen, t: "Official State Registration", s: d.registration_no ? `Registration No: ${d.registration_no}` : "Registered with Ayurvedic Board" },
                 ].map((r, idx) => (
-                  <div key={idx} className="bg-card border border-border shadow-sm flex gap-4 rounded-2xl p-6 hover:shadow-md transition-shadow">
-                    <r.icon className="text-[#14B8A6] mt-0.5 h-6 w-6 shrink-0" />
+                  <div key={idx} className="bg-card border border-border shadow-sm flex gap-3 sm:gap-4 rounded-2xl p-4 sm:p-6 hover:shadow-md transition-shadow">
+                    <r.icon className="text-[#14B8A6] mt-0.5 h-5 w-5 sm:h-6 sm:w-6 shrink-0" />
                     <div>
                       <p className="text-sm font-semibold text-foreground">{r.t}</p>
                       <p className="text-muted-foreground mt-1 text-xs">{r.s}</p>
@@ -180,20 +177,20 @@ export default function DoctorDetail() {
             </Reveal>
 
             {/* Patient Reviews Section */}
-            <Reveal className="mt-14">
-              <h2 className="text-2xl font-semibold text-foreground mb-6" style={{ fontFamily: "'Poppins', sans-serif" }}>Patient reviews</h2>
+            <Reveal className="mt-10 sm:mt-14">
+              <h2 className="text-xl sm:text-2xl font-semibold text-foreground mb-4 sm:mb-6" style={{ fontFamily: "'Poppins', sans-serif" }}>Patient reviews</h2>
               <div className="grid gap-4 sm:grid-cols-2">
                 {[
                   { n: "R. Mehta", t: "Explained my prakriti in plain language and never rushed the consultation." },
                   { n: "S. Fernandes", t: "Follow-ups over video have been consistent and genuinely helpful." }
                 ].map((rev, idx) => (
-                  <div key={idx} className="bg-card border border-border shadow-sm rounded-2xl p-6">
-                    <div className="flex gap-1 text-[#C8A14D] mb-4">
+                  <div key={idx} className="bg-card border border-border shadow-sm rounded-2xl p-4 sm:p-6">
+                    <div className="flex gap-1 text-[#C8A14D] mb-3 sm:mb-4">
                       {Array.from({ length: 5 }).map((_, j) => (
                         <Star key={j} className="h-3.5 w-3.5 fill-current" />
                       ))}
                     </div>
-                    <p className="text-muted-foreground text-sm leading-relaxed mb-4">“{rev.t}”</p>
+                    <p className="text-muted-foreground text-sm leading-relaxed mb-3 sm:mb-4">“{rev.t}”</p>
                     <p className="text-xs font-semibold text-muted-foreground">{rev.n}</p>
                   </div>
                 ))}
@@ -201,8 +198,8 @@ export default function DoctorDetail() {
             </Reveal>
 
             {/* FAQ Section */}
-            <Reveal className="mt-14">
-              <h2 className="text-2xl font-semibold text-foreground mb-4" style={{ fontFamily: "'Poppins', sans-serif" }}>FAQ</h2>
+            <Reveal className="mt-10 sm:mt-14">
+              <h2 className="text-xl sm:text-2xl font-semibold text-foreground mb-4" style={{ fontFamily: "'Poppins', sans-serif" }}>FAQ</h2>
               <div className="mt-4 space-y-2">
                 {[
                   { q: "What should I bring to the first consultation?", a: "Any recent reports, current medication and a short note on your symptom timeline." },
@@ -210,15 +207,15 @@ export default function DoctorDetail() {
                   { q: "How long is a follow-up?", a: "Typically 15 minutes, scheduled two to four weeks after the first visit." },
                 ].map((f, idx) => (
                   <details key={idx} className="group bg-card border border-border/60 rounded-2xl overflow-hidden [&_summary::-webkit-details-marker]:hidden">
-                    <summary className="flex items-center justify-between p-5 text-sm font-semibold text-foreground cursor-pointer list-none select-none hover:bg-muted/30 transition-colors">
-                      <span>{f.q}</span>
-                      <span className="text-muted-foreground group-open:rotate-180 transition-transform duration-200">
+                    <summary className="flex items-center justify-between p-4 sm:p-5 text-sm font-semibold text-foreground cursor-pointer list-none select-none hover:bg-muted/30 transition-colors">
+                      <span className="pr-2">{f.q}</span>
+                      <span className="text-muted-foreground group-open:rotate-180 transition-transform duration-200 shrink-0">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                           <path d="m6 9 6 6 6-6"/>
                         </svg>
                       </span>
                     </summary>
-                    <div className="p-5 pt-0 text-muted-foreground text-sm leading-relaxed border-t border-border bg-muted/30/50">
+                    <div className="p-4 sm:p-5 pt-0 text-muted-foreground text-sm leading-relaxed border-t border-border bg-muted/30/50">
                       {f.a}
                     </div>
                   </details>
@@ -231,7 +228,7 @@ export default function DoctorDetail() {
           <div>
             <aside className="space-y-4 lg:sticky lg:top-28 lg:self-start">
               {/* Availability Box */}
-              <div className="bg-card border border-border shadow-sm rounded-3xl p-7">
+              <div className="bg-card border border-border shadow-sm rounded-2xl sm:rounded-3xl p-5 sm:p-7">
                 <h3 className="text-sm font-bold tracking-wide uppercase text-foreground mb-4">Availability</h3>
                 <div className="space-y-3">
                   <p className="text-muted-foreground flex items-start gap-2 text-sm">
@@ -247,7 +244,7 @@ export default function DoctorDetail() {
               </div>
 
               {/* Help Desk Box */}
-              <div className="bg-muted/30 border border-border rounded-3xl p-7">
+              <div className="bg-muted/30 border border-border rounded-2xl sm:rounded-3xl p-5 sm:p-7">
                 <p className="text-muted-foreground text-sm leading-relaxed">
                   Need help choosing a specialist? Our care desk responds within 15 minutes on weekdays.
                 </p>

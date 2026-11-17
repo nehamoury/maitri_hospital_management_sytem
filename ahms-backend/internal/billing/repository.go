@@ -6,6 +6,7 @@ import (
 	"github.com/ahms/backend/internal/models"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // ErrNotFound is returned when an id doesn't match any row.
@@ -27,6 +28,9 @@ type BillFilter struct {
 	Status    string
 	Query     string
 	PatientID string
+	// Type restricts the listing to one bill series (HOSPITAL or PHARMACY).
+	// Empty means every bill.
+	Type string
 }
 
 type repository struct {
@@ -76,24 +80,28 @@ func (r *repository) CreateBill(bill *models.Bill, items []models.BillItem) (*mo
 // its linked bills, so OPD records never drift from the billing state.
 func (r *repository) syncEncounterPayment(tx *gorm.DB, encounterID uuid.UUID) error {
 	var bills []models.Bill
-	if err := tx.Where("encounter_id = ?", encounterID).Find(&bills).Error; err != nil {
+	// Pharmacy counter sales are invoiced and settled at the pharmacy counter.
+	// They are deliberately excluded so a medicine purchase never changes the
+	// OPD encounter's billing status.
+	if err := tx.Where("encounter_id = ? AND (bill_type IS NULL OR bill_type <> ?)", encounterID, models.BillTypePharmacy).
+		Find(&bills).Error; err != nil {
 		return err
 	}
 	status := models.PaymentUnpaid
 	if len(bills) > 0 {
-		var totalNet, totalPaid float64
+		var totalNetCents, totalPaidCents int64
 		anyPaid, allPaid := false, true
 		for _, b := range bills {
-			totalNet += b.NetAmount
-			totalPaid += b.PaidAmount
-			if b.PaidAmount > 0 {
+			totalNetCents += cents(b.NetAmount)
+			totalPaidCents += cents(b.PaidAmount)
+			if cents(b.PaidAmount) > 0 {
 				anyPaid = true
 			}
 			if b.PaymentStatus != models.BillPaid {
 				allPaid = false
 			}
 		}
-		if allPaid && totalPaid > 0 && totalPaid >= totalNet {
+		if allPaid && totalPaidCents > 0 && totalPaidCents >= totalNetCents {
 			status = models.PaymentPaid
 		} else if anyPaid {
 			status = models.PaymentPartial
@@ -130,14 +138,18 @@ func (r *repository) ListBills(filter BillFilter, scope *models.DataScope) ([]mo
 	query := r.db.Preload("Patient").Preload("Items").Preload("BilledBy", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).Where("bills.deleted_at IS NULL").Order("bills.created_at desc")
 	applyDoctorScope(query, scope)
 	if filter.Status != "" {
-		query = query.Where("payment_status = ?", filter.Status)
+		query = query.Where("bills.payment_status = ?", filter.Status)
 	}
 	if filter.Query != "" {
 		like := "%" + filter.Query + "%"
-		query = query.Where("bill_no ILIKE ?", like)
+		query = query.Joins("LEFT JOIN patients ON patients.id = bills.patient_id").
+			Where("bills.bill_no ILIKE ? OR patients.full_name ILIKE ? OR patients.uh_id ILIKE ?", like, like, like)
 	}
 	if filter.PatientID != "" {
-		query = query.Where("patient_id = ?", filter.PatientID)
+		query = query.Where("bills.patient_id = ?", filter.PatientID)
+	}
+	if filter.Type != "" {
+		query = query.Where("bills.bill_type = ?", filter.Type)
 	}
 	var list []models.Bill
 	err := query.Find(&list).Error
@@ -150,7 +162,7 @@ func (r *repository) NextBillNumber(year int) (string, error) {
 	var no string
 	err := r.db.Transaction(func(tx *gorm.DB) error {
 		var counter models.BillCounter
-		if err := tx.Set("gorm:query_option", "FOR UPDATE").
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 			FirstOrCreate(&counter, models.BillCounter{Year: year}).Error; err != nil {
 			return err
 		}

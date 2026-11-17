@@ -347,17 +347,109 @@ export function generateResponsiveCSS(settings: ResponsiveDesignSettings): strin
   border-radius: var(--rd-card-radius);
 }
 
-/* Safe touch target standards (minimum 44x44px where applicable on mobile) */
+/* Safe touch target standards and device-wide responsive styling */
 @media (max-width: ${breakpoints.mobileMax}px) {
-  .public-site button:not([data-compact="true"]),
-  .public-site nav a {
-    min-height: 40px;
-  }
-  
-  /* Prevent horizontal layout spill */
+  /* Prevent horizontal layout spill & wobbly scrolling */
   html, body {
-    overflow-x: hidden;
+    overflow-x: hidden !important;
+    width: 100% !important;
+    max-width: 100vw !important;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  /* Responsive typography scaling */
+  .public-site h1, .admin-portal h1, .rd-h1 {
+    font-size: clamp(1.65rem, 5.5vw, var(--rd-h1-size)) !important;
+    line-height: 1.2 !important;
+    letter-spacing: -0.015em !important;
+    word-break: break-word;
+  }
+
+  .public-site h2, .admin-portal h2, .rd-h2 {
+    font-size: clamp(1.35rem, 4.5vw, var(--rd-h2-size)) !important;
+    line-height: 1.25 !important;
+    letter-spacing: -0.01em !important;
+    word-break: break-word;
+  }
+
+  .public-site h3, .admin-portal h3, .rd-h3 {
+    font-size: clamp(1.125rem, 3.8vw, var(--rd-h3-size)) !important;
+    line-height: 1.3 !important;
+  }
+
+  .public-site p, .admin-portal p, .rd-body {
+    word-break: break-word;
+  }
+
+  /* Mobile card padding and radius normalization */
+  .public-site .rounded-3xl,
+  .public-site .rounded-\[2rem\],
+  .public-site .rounded-\[2\.5rem\],
+  .public-site .rounded-\[40px\],
+  .admin-portal .rounded-3xl,
+  .admin-portal .rounded-\[2rem\] {
+    border-radius: var(--rd-card-radius) !important;
+  }
+
+  /* Normalize oversized desktop padding on phone cards */
+  .public-site .p-8,
+  .public-site .p-10,
+  .public-site .p-12,
+  .public-site .p-14,
+  .admin-portal .p-8,
+  .admin-portal .p-10,
+  .admin-portal .p-12 {
+    padding: clamp(1rem, 4vw, 1.375rem) !important;
+  }
+
+  /* Safe inputs on mobile (16px font prevents iOS automatic zoom) */
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
+  /* Touch targets minimum standard (42px) */
+  .public-site button:not([data-compact="true"]),
+  .public-site nav a,
+  .admin-portal button:not([data-compact="true"]) {
+    min-height: 42px;
+  }
+
+  /* Tables horizontal scroll insurance */
+  .overflow-x-auto {
+    -webkit-overflow-scrolling: touch;
     width: 100%;
+    max-width: 100%;
+  }
+
+  /* Modal/dialog constraints on phone */
+  [role="dialog"] {
+    max-width: calc(100vw - 1.5rem) !important;
+    margin: 0.75rem auto !important;
+  }
+}
+
+/* Tablet refinements (${breakpoints.tabletMin}px to ${breakpoints.tabletMax}px) */
+@media (min-width: ${breakpoints.tabletMin}px) and (max-width: ${breakpoints.tabletMax}px) {
+  .public-site h1, .admin-portal h1, .rd-h1 {
+    font-size: clamp(2.25rem, 4.2vw, var(--rd-h1-size)) !important;
+    line-height: 1.18 !important;
+  }
+
+  .public-site h2, .admin-portal h2, .rd-h2 {
+    font-size: clamp(1.75rem, 3.2vw, var(--rd-h2-size)) !important;
+    line-height: 1.22 !important;
+  }
+
+  .public-site .p-12,
+  .public-site .p-14,
+  .admin-portal .p-12 {
+    padding: clamp(1.5rem, 3.5vw, 2.25rem) !important;
+  }
+
+  .overflow-x-auto {
+    -webkit-overflow-scrolling: touch;
   }
 }
 `

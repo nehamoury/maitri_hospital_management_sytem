@@ -4,10 +4,12 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/ahms/backend/internal/audit"
 	"github.com/ahms/backend/internal/models"
+	"github.com/ahms/backend/internal/notifications"
 	"github.com/ahms/backend/internal/utils"
 	"github.com/ahms/backend/internal/websocket"
 	"github.com/gin-gonic/gin"
@@ -16,9 +18,10 @@ import (
 
 // Handler wires HTTP requests to the appointments Service.
 type Handler struct {
-	service Service
-	audit   *audit.Recorder
-	wsHub   *websocket.Hub
+	service      Service
+	audit        *audit.Recorder
+	wsHub        *websocket.Hub
+	notifService notifications.Service
 }
 
 // NewHandler builds a Handler.
@@ -28,6 +31,10 @@ func NewHandler(service Service) *Handler {
 
 // SetAuditRecorder attaches the audit recorder used to log data changes.
 func (h *Handler) SetAuditRecorder(r *audit.Recorder) { h.audit = r }
+
+// SetNotificationService attaches the notification service used to persist
+// and deliver role-scoped notifications.
+func (h *Handler) SetNotificationService(s notifications.Service) { h.notifService = s }
 
 // SetWebSocketHub sets the websocket hub for broadcasting messages.
 func (h *Handler) SetWebSocketHub(hub *websocket.Hub) { h.wsHub = hub }
@@ -174,9 +181,11 @@ func (h *Handler) Create(c *gin.Context) {
 	if h.audit != nil {
 		_ = h.audit.Log(c, "appointment.create", "appointment", appt.ID.String())
 	}
+	eventID := uuid.NewString()
 	if h.wsHub != nil {
 		payload := map[string]interface{}{
 			"type":             "NEW_APPOINTMENT",
+			"event_id":         eventID,
 			"appointment_id":   appt.ID.String(),
 			"patient_name":     appt.Patient.FullName,
 			"appointment_date": appt.AppointmentDate.Format("2006-01-02"),
@@ -185,6 +194,21 @@ func (h *Handler) Create(c *gin.Context) {
 		if b, err := json.Marshal(payload); err == nil {
 			h.wsHub.Broadcast(b)
 		}
+	}
+	if h.notifService != nil {
+		_ = h.notifService.Dispatch(
+			"NEW_APPOINTMENT",
+			"New Appointment Booked",
+			"Token "+strconv.Itoa(appt.TokenNumber)+" · "+appt.Patient.FullName+" · "+appt.AppointmentDate.Format("2006-01-02"),
+			"appointment",
+			"/admin/appointments",
+			"high",
+			map[string]interface{}{
+				"appointmentId": appt.ID.String(),
+				"patientId":     appt.PatientID.String(),
+				"event_id":      eventID,
+			},
+		)
 	}
 }
 
@@ -269,8 +293,10 @@ func (h *Handler) PublicCreate(c *gin.Context) {
 // Slots godoc
 // @Summary      Get real-time slot availability for a doctor on a date
 // @Description  No auth. Returns the clinic's standard OPD time-slot grid
-//               with each slot's live availability (a slot is taken when a
-//               non-cancelled appointment already holds it).
+//
+//	with each slot's live availability (a slot is taken when a
+//	non-cancelled appointment already holds it).
+//
 // @Tags         public
 // @Produce      json
 // @Param        doctor_id query string true "Doctor ID"

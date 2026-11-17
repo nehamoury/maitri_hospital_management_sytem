@@ -46,6 +46,14 @@ func (f *fakeRepo) SetPassword(id, hash string) error {
 	return nil
 }
 
+func (f *fakeRepo) StoreRefreshToken(entry models.RefreshToken) error { return nil }
+func (f *fakeRepo) FindRefreshTokenByHash(hash string) (*models.RefreshToken, error) {
+	return nil, errors.New("refresh token not found")
+}
+func (f *fakeRepo) RevokeRefreshToken(hash, reason string) error          { return nil }
+func (f *fakeRepo) RevokeRefreshTokensForUser(userID, reason string) error { return nil }
+func (f *fakeRepo) PruneExpiredRefreshTokens() error                      { return nil }
+
 func newTestAuthService(f *fakeRepo) Service {
 	return NewService(f, utils.NewJWTManager("test-secret-at-least-32-characters-long!!", time.Hour, 24*time.Hour), nil)
 }

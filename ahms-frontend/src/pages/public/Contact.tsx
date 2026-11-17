@@ -26,7 +26,7 @@ export default function Contact() {
   const contactCards = [
     {
       icon: (
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0F766E" strokeWidth="1.5" strokeLinecap="round">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0F766E" strokeWidth="1.75" strokeLinecap="round">
           <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" /><circle cx="12" cy="10" r="3" />
         </svg>
       ),
@@ -37,7 +37,7 @@ export default function Contact() {
     },
     {
       icon: (
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0F766E" strokeWidth="1.5" strokeLinecap="round">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0F766E" strokeWidth="1.75" strokeLinecap="round">
           <path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 013.07 10.8a19.79 19.79 0 01-3.07-8.63A2 2 0 012 0h3a2 2 0 012 1.72 12.84 12.84 0 00.7 2.81 2 2 0 01-.45 2.11L6.09 7.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45 12.84 12.84 0 002.81.7A2 2 0 0122 14.92z" />
         </svg>
       ),
@@ -48,7 +48,7 @@ export default function Contact() {
     },
     {
       icon: (
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0F766E" strokeWidth="1.5" strokeLinecap="round">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0F766E" strokeWidth="1.75" strokeLinecap="round">
           <rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 7l9 6 9-6" />
         </svg>
       ),
@@ -59,7 +59,7 @@ export default function Contact() {
     },
     {
       icon: (
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0F766E" strokeWidth="1.5" strokeLinecap="round">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0F766E" strokeWidth="1.75" strokeLinecap="round">
           <rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" />
         </svg>
       ),
@@ -105,53 +105,64 @@ export default function Contact() {
           initial="hidden"
           whileInView="visible"
           viewport={viewportOpts}
-          className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4 mb-16"
+          className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4 mb-8 max-w-7xl mx-auto"
         >
           {contactCards.map((card) => (
             <motion.div
               key={card.label}
               variants={fadeUp}
-              whileHover={{ y: -4, transition: { duration: 0.25 } }}
-              className="rounded-3xl p-6 bg-card"
-              style={{ boxShadow: '0 4px 24px rgba(15,118,110,0.08)', border: '1px solid rgba(15,118,110,0.08)' }}
+              whileHover={{ y: -3, transition: { duration: 0.2 } }}
+              className="rounded-2xl p-4 bg-card flex flex-col justify-between transition-all"
+              style={{ boxShadow: '0 2px 14px rgba(15,118,110,0.06)', border: '1px solid rgba(15,118,110,0.08)' }}
             >
-              <div className="mb-4 h-12 w-12 rounded-2xl flex items-center justify-center"
-                style={{ background: 'rgba(15,118,110,0.08)' }}>
-                {card.icon}
+              <div>
+                <div className="flex items-center gap-2.5 mb-2.5">
+                  <div
+                    className="h-8 w-8 rounded-lg flex items-center justify-center shrink-0"
+                    style={{ background: 'rgba(15,118,110,0.08)' }}
+                  >
+                    {card.icon}
+                  </div>
+                  <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: '#0F766E' }}>
+                    {card.label}
+                  </p>
+                </div>
+                <p className="text-xs leading-relaxed mb-2 whitespace-pre-line text-slate-600 dark:text-slate-300">
+                  {card.content}
+                </p>
               </div>
-              <p className="text-xs font-semibold uppercase tracking-wider mb-2" style={{ color: '#0F766E' }}>
-                {card.label}
-              </p>
-              <p className="text-sm leading-relaxed mb-3 whitespace-pre-line" style={{ color: '#334155' }}>
-                {card.content}
-              </p>
               {card.link && card.linkLabel && (
-                <a href={card.link} target={card.link.startsWith('http') ? '_blank' : undefined}
-                  rel="noreferrer"
-                  className="text-xs font-semibold transition-colors hover:opacity-80"
-                  style={{ color: '#0F766E' }}>
-                  {card.linkLabel}
-                </a>
+                <div className="pt-2 mt-auto border-t border-slate-100 dark:border-slate-800/60">
+                  <a
+                    href={card.link}
+                    target={card.link.startsWith('http') ? '_blank' : undefined}
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-xs font-semibold transition-colors hover:opacity-80"
+                    style={{ color: '#0F766E' }}
+                  >
+                    {card.linkLabel}
+                  </a>
+                </div>
               )}
             </motion.div>
           ))}
         </motion.div>
 
-        <div className="grid gap-10 lg:grid-cols-2">
+        <div className="grid gap-8 lg:grid-cols-2 max-w-7xl mx-auto">
           {/* Map */}
           <motion.div
             variants={fadeUp}
             initial="hidden"
             whileInView="visible"
             viewport={viewportOpts}
-            className="rounded-3xl overflow-hidden"
-            style={{ boxShadow: '0 8px 40px rgba(15,118,110,0.12)', minHeight: 400 }}
+            className="rounded-2xl sm:rounded-3xl overflow-hidden"
+            style={{ boxShadow: '0 8px 40px rgba(15,118,110,0.12)', minHeight: 320 }}
           >
             <iframe
               title="Maitri Ayurveda Location"
               src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3721.5!2d81.285!3d21.190!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3a294e91b11e89c9%3A0x7d9efcf13dd82bfe!2sDurg%2C%20Chhattisgarh!5e0!3m2!1sen!2sin!4v1620000000000!5m2!1sen!2sin"
-              className="w-full h-full"
-              style={{ border: 0, minHeight: 400 }}
+              className="w-full h-full min-h-[300px] sm:min-h-[380px]"
+              style={{ border: 0 }}
               loading="lazy"
               referrerPolicy="no-referrer-when-downgrade"
               allowFullScreen
@@ -165,7 +176,7 @@ export default function Contact() {
             whileInView="visible"
             viewport={viewportOpts}
           >
-            <div className="rounded-3xl p-8 bg-card mb-5"
+            <div className="rounded-2xl sm:rounded-3xl p-5 sm:p-8 bg-card mb-5"
               style={{ boxShadow: '0 4px 24px rgba(15,118,110,0.08)', border: '1px solid rgba(15,118,110,0.08)' }}>
               <h3 className="text-xl font-bold mb-1" style={{ fontFamily: "'Poppins', sans-serif", color: '#0F172A' }}>
                 Send an Inquiry

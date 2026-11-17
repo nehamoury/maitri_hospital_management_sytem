@@ -7,10 +7,14 @@ import (
 	"github.com/ahms/backend/internal/models"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // ErrNotFound is returned when an id doesn't match any row.
 var ErrNotFound = errors.New("record not found")
+
+// ErrInvalidInput is returned when a payload value cannot be interpreted.
+var ErrInvalidInput = errors.New("invalid input")
 
 // ErrInsufficientStock is returned when dispensing more than available.
 var ErrInsufficientStock = errors.New("insufficient stock")
@@ -37,6 +41,9 @@ type Repository interface {
 	ListMedicineBatches(medicineID uuid.UUID) ([]models.MedicineBatch, error)
 	FindMedicineByUniqueName(name string) (*models.Medicine, error)
 	ReceiveStock(medicineID uuid.UUID, qty float64, batchNumber string, expiry *time.Time, unitCost float64, reference string, userID uuid.UUID) error
+	// ReceiveIntoBatch books a physical stock receipt into a batch and
+	// recomputes the cached medicine balance from the batch ledger.
+	ReceiveIntoBatch(medicineID uuid.UUID, req ReceiveStockRequest, userID uuid.UUID) (*models.MedicineBatch, error)
 
 	CreatePurchase(inv *models.PurchaseInvoice, items []models.PurchaseInvoiceItem) error
 	UpdatePurchase(id uuid.UUID, inv *models.PurchaseInvoice, items []models.PurchaseInvoiceItem) error
@@ -56,6 +63,22 @@ type Repository interface {
 
 	// Purchase returns to supplier (Phase 5).
 	ReturnPurchaseLine(invoiceID uuid.UUID, req PurchaseReturnRequest, userID uuid.UUID) (*models.PurchaseInvoice, error)
+
+	// IPD medication issues (doctor order -> pharmacy issue -> IPD bill).
+	ListIPDOrders(status, admissionID, search string) ([]IPDOrderView, error)
+	FindIPDOrderByID(id uuid.UUID) (*models.IPDMedicationOrder, error)
+	CreateIPDIssue(orderID uuid.UUID, qty float64, batchID *uuid.UUID, idempotencyKey, notes string, userID uuid.UUID) (*models.IPDMedicationIssue, bool, error)
+	FindIPDIssueByID(id uuid.UUID) (*models.IPDMedicationIssue, error)
+	ListIPDIssues(f IPDIssueFilter) ([]models.IPDMedicationIssue, error)
+	FindIPDIssueItemByID(id uuid.UUID) (*models.IPDMedicationIssueItem, error)
+	SumIPDReturnedQty(itemID uuid.UUID) (float64, error)
+	ReturnIPDIssue(issueID, itemID uuid.UUID, qty float64, reason string, restockable bool, idempotencyKey string, userID uuid.UUID) (*models.IPDMedicationReturn, bool, error)
+
+	// Dashboard (KPIs, dispensing queue and recent activity).
+	Dashboard(scope *models.DataScope) (*PharmacyDashboard, error)
+
+	// Patient-scoped dispensing / return history for the patient detail view.
+	PatientDispensingHistory(patientID uuid.UUID, scope *models.DataScope) (*PatientDispensingHistoryResponse, error)
 }
 
 type repository struct {
@@ -125,7 +148,7 @@ func (r *repository) UpdateMedicine(m *models.Medicine) error {
 func (r *repository) AdjustStock(m *models.Medicine, qty float64, batchNumber string, notes string, userID uuid.UUID) error {
 	return r.db.Transaction(func(tx *gorm.DB) error {
 		var locked models.Medicine
-		if err := tx.Set("gorm:query_option", "FOR UPDATE").First(&locked, "id = ?", m.ID).Error; err != nil {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&locked, "id = ?", m.ID).Error; err != nil {
 			return err
 		}
 		newBalance := locked.StockQty + qty
@@ -162,7 +185,7 @@ func txTypeFor(qty float64) string {
 func (r *repository) ReturnStock(m *models.Medicine, qty float64, batchNumber string, notes string, userID uuid.UUID) error {
 	return r.db.Transaction(func(tx *gorm.DB) error {
 		var locked models.Medicine
-		if err := tx.Set("gorm:query_option", "FOR UPDATE").First(&locked, "id = ?", m.ID).Error; err != nil {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&locked, "id = ?", m.ID).Error; err != nil {
 			return err
 		}
 		newBalance := locked.StockQty + qty
@@ -194,8 +217,9 @@ func (r *repository) ListTransactions(medicineID uuid.UUID) ([]models.InventoryT
 
 func (r *repository) FindPrescriptionWithItems(id uuid.UUID, scope *models.DataScope) (*models.Prescription, error) {
 	var p models.Prescription
-	query := r.db.Preload("Doctor.User").Preload("Items").Where("prescriptions.id = ?", id)
-	applyDoctorScope(query, scope)
+	query := r.db.Preload("Doctor.User").Preload("Items").Preload("VerifiedBy").Preload("CancelledBy").
+		Where("prescriptions.id = ?", id)
+	query = applyDoctorScope(query, scope)
 	err := query.First(&p).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, ErrNotFound

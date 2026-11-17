@@ -474,11 +474,7 @@ func (s *service) requireActiveAdmission(id string, scope *models.DataScope) (*m
 }
 
 func (s *service) AddNote(id string, req NoteRequest, userID uuid.UUID, scope *models.DataScope) (*models.ProgressNote, error) {
-	admissionID, err := parseUUID(id)
-	if err != nil {
-		return nil, err
-	}
-	a, err := s.repo.FindAdmissionByID(admissionID, scope)
+	a, err := s.requireActiveAdmission(id, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -506,11 +502,7 @@ func (s *service) AddNote(id string, req NoteRequest, userID uuid.UUID, scope *m
 }
 
 func (s *service) AddOrder(id string, req OrderRequest, userID uuid.UUID, scope *models.DataScope) (*models.AdmissionOrder, error) {
-	admissionID, err := parseUUID(id)
-	if err != nil {
-		return nil, err
-	}
-	a, err := s.repo.FindAdmissionByID(admissionID, scope)
+	a, err := s.requireActiveAdmission(id, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -535,11 +527,7 @@ func (s *service) AddOrder(id string, req OrderRequest, userID uuid.UUID, scope 
 }
 
 func (s *service) UpdateOrderStatus(admissionID, orderID string, req OrderStatusRequest, scope *models.DataScope) (*models.AdmissionOrder, error) {
-	uid, err := parseUUID(admissionID)
-	if err != nil {
-		return nil, err
-	}
-	a, err := s.repo.FindAdmissionByID(uid, scope)
+	a, err := s.requireActiveAdmission(admissionID, scope)
 	if err != nil {
 		return nil, err
 	}

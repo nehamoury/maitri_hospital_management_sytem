@@ -27,6 +27,7 @@ import {
 } from 'lucide-react'
 import { PrescribeDietModal } from './diet/components/PrescribeDietModal'
 import { DietChart } from './diet/components/DietChart'
+import { printAdmissionSlip, printDischargeSlip } from '../../lib/patientPrint'
 
 interface BedInfo {
   id: string
@@ -245,7 +246,7 @@ export default function AdmissionDetail() {
           .then((r) => {
             if (r.data.success) setDietPlans(r.data.data)
           })
-          .catch(() => {})
+          .catch(() => { })
       })
       .catch((err) => setError(errorMessage(err, 'Failed to load admission')))
   }, [id])
@@ -255,7 +256,7 @@ export default function AdmissionDetail() {
     api
       .get<{ data: BedInfo[] }>('/beds')
       .then((res) => setBeds(res.data.data))
-      .catch(() => {})
+      .catch(() => { })
   }, [load])
 
   const availableBeds = beds.filter((b) => b.status === 'AVAILABLE' && b.id !== adm?.bed_id)
@@ -467,6 +468,12 @@ export default function AdmissionDetail() {
     .join('')
     .toUpperCase()
 
+  const cleanDoctorName = (name?: string) => {
+    if (!name) return ''
+    const trimmed = name.replace(/^(Dr\.?\s*)+/i, '').trim()
+    return trimmed ? `Dr. ${trimmed}` : 'Medical Officer'
+  }
+
   return (
     <div className="space-y-6">
       {/* ── TOP HERO BANNER: Clean, unified, single-glance patient & admission profile ── */}
@@ -476,9 +483,9 @@ export default function AdmissionDetail() {
           <div className="flex flex-wrap items-center gap-2">
             <Link
               to="/admin/admissions"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300/80 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
-              <ArrowLeft size={14} /> Back to Admissions
+              <ArrowLeft size={13} className="text-slate-500" /> Back to Admissions
             </Link>
             <span className="font-mono text-xs font-bold text-slate-600 bg-slate-200/70 dark:bg-slate-700 dark:text-slate-300 px-2.5 py-1 rounded-md">
               {adm.admission_no}
@@ -488,86 +495,89 @@ export default function AdmissionDetail() {
 
           <div className="flex flex-wrap items-center gap-2">
             <Link to={`/admin/patients/${adm.patient_id}`}>
-              <Button variant="secondary" className="px-3 py-1.5 text-xs h-8">
-                <User size={14} className="mr-1" /> View Patient
-              </Button>
+              <button
+                type="button"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50/90 px-3 py-1.5 text-xs font-semibold text-blue-700 shadow-2xs transition hover:bg-blue-100 hover:border-blue-300 active:scale-95 dark:border-blue-800/80 dark:bg-blue-950/60 dark:text-blue-300"
+              >
+                <User size={13} className="text-blue-600 dark:text-blue-400" /> View Patient
+              </button>
             </Link>
             {isActive && (
               <>
                 <Can permission="admission.update">
-                  <Button
-                    variant="secondary"
-                    className="px-3 py-1.5 text-xs h-8"
+                  <button
+                    type="button"
                     onClick={() => setActiveTab('bed')}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-purple-200 bg-purple-50/90 px-3 py-1.5 text-xs font-semibold text-purple-700 shadow-2xs transition hover:bg-purple-100 hover:border-purple-300 active:scale-95 dark:border-purple-800/80 dark:bg-purple-950/60 dark:text-purple-300"
                   >
-                    <Bed size={14} className="mr-1" /> Transfer Bed
-                  </Button>
+                    <Bed size={13} className="text-purple-600 dark:text-purple-400" /> Transfer Bed
+                  </button>
                 </Can>
                 <Can permission="diet.order">
-                  <Button
-                    variant="secondary"
-                    className="px-3 py-1.5 text-xs h-8"
+                  <button
+                    type="button"
                     onClick={() => setShowPrescribe(true)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50/90 px-3 py-1.5 text-xs font-semibold text-amber-800 shadow-2xs transition hover:bg-amber-100 hover:border-amber-300 active:scale-95 dark:border-amber-800/80 dark:bg-amber-950/60 dark:text-amber-300"
                   >
-                    <UtensilsCrossed size={14} className="mr-1" /> + Diet Plan
-                  </Button>
+                    <UtensilsCrossed size={13} className="text-amber-600 dark:text-amber-400" /> + Diet Plan
+                  </button>
                 </Can>
                 <Can permission="admission.discharge">
-                  <Button
-                    variant="danger"
-                    className="px-3.5 py-1.5 text-xs h-8 font-semibold"
+                  <button
+                    type="button"
                     onClick={() => setActiveTab('discharge')}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 px-3.5 py-1.5 text-xs font-bold text-white shadow-2xs transition active:scale-95 dark:bg-rose-600 dark:hover:bg-rose-500"
                   >
-                    <LogOut size={14} className="mr-1" /> Discharge
-                  </Button>
+                    <LogOut size={13} /> Discharge
+                  </button>
                 </Can>
                 <Can permission="admission.update">
-                  <Button
-                    variant="ghost"
-                    className="px-2.5 py-1.5 text-xs h-8 text-slate-500 hover:text-red-600"
+                  <button
+                    type="button"
                     onClick={cancelAdmission}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-500 shadow-2xs transition hover:bg-rose-50 hover:border-rose-200 hover:text-rose-600 active:scale-95 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400 dark:hover:text-rose-400"
                   >
                     Cancel
-                  </Button>
+                  </button>
                 </Can>
               </>
             )}
 
-            {/* Quick Print Dropdown / Buttons */}
-            <div className="flex items-center gap-1 border-l border-slate-200 pl-2 dark:border-slate-700">
-              <Button
-                variant="secondary"
-                className="px-2.5 py-1 text-xs h-8"
-                title="Print Admission Slip"
-                onClick={() => openDocPrint(`/admissions/${id}/admission-slip`).catch(() => {})}
+            {/* Quick Print Color-Coded Slip Buttons */}
+            <div className="flex items-center gap-1.5 border-l border-slate-200 pl-2.5 dark:border-slate-700">
+              <button
+                type="button"
+                title="Print Admission Confirmation Slip"
+                onClick={() => openDocPrint(`/admissions/${id}/admission-slip`).catch(() => { })}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300/90 bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-900 shadow-2xs transition hover:bg-amber-100 hover:border-amber-400 active:scale-95 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-200"
               >
-                <Printer size={13} className="mr-1" /> Admission Slip
-              </Button>
-              <Button
-                variant="secondary"
-                className="px-2.5 py-1 text-xs h-8"
-                title="Print Case File"
-                onClick={() => openDocPrint(`/admissions/${id}/case-file`).catch(() => {})}
+                <Printer size={13} className="text-amber-600 dark:text-amber-400" /> Admission Slip
+              </button>
+              <button
+                type="button"
+                title="Print Indoor Case File"
+                onClick={() => printAdmissionSlip(adm)}
+                className="inline-flex items-center gap-1.5 rounded-lg border-2 border-teal-500/80 bg-teal-50 px-3 py-1.5 text-xs font-bold text-teal-900 shadow-2xs transition hover:bg-teal-100 hover:border-teal-600 active:scale-95 dark:border-teal-500 dark:bg-teal-950/70 dark:text-teal-200"
               >
-                <Printer size={13} className="mr-1" /> Case File
-              </Button>
-              <Button
-                variant="secondary"
-                className="px-2.5 py-1 text-xs h-8"
+                <Printer size={13} className="text-teal-700 dark:text-teal-300" /> Case File
+              </button>
+              <button
+                type="button"
                 title="Print Vital Chart"
-                onClick={() => openDocPrint(`/admissions/${id}/vital-chart`).catch(() => {})}
+                onClick={() => openDocPrint(`/admissions/${id}/vital-chart`).catch(() => { })}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-2.5 py-1.5 text-xs font-semibold text-sky-800 shadow-2xs transition hover:bg-sky-100 hover:border-sky-400 active:scale-95 dark:border-sky-800 dark:bg-sky-950/50 dark:text-sky-300"
               >
-                <Activity size={13} className="mr-1" /> Vitals
-              </Button>
+                <Activity size={13} className="text-sky-600 dark:text-sky-400" /> Vitals
+              </button>
               {adm.discharge && (
-                <Button
-                  variant="secondary"
-                  className="px-2.5 py-1 text-xs h-8 text-emerald-700 dark:text-emerald-400"
+                <button
+                  type="button"
                   title="Print Discharge Slip"
-                  onClick={() => openDocPrint(`/admissions/${id}/discharge-slip`).catch(() => {})}
+                  onClick={() => printDischargeSlip(adm)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-800 shadow-2xs transition hover:bg-emerald-100 hover:border-emerald-400 active:scale-95 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200"
                 >
-                  <Printer size={13} className="mr-1" /> Discharge Slip
-                </Button>
+                  <Printer size={13} className="text-emerald-600 dark:text-emerald-400" /> Discharge Slip
+                </button>
               )}
             </div>
           </div>
@@ -578,11 +588,10 @@ export default function AdmissionDetail() {
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
             <div className="flex items-start gap-4">
               <div
-                className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl font-bold text-xl shadow-sm ${
-                  adm.gender?.toUpperCase() === 'FEMALE'
+                className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl font-bold text-xl shadow-sm ${adm.gender?.toUpperCase() === 'FEMALE'
                     ? 'bg-rose-50 text-rose-700 ring-2 ring-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:ring-rose-800'
                     : 'bg-teal-50 text-teal-700 ring-2 ring-teal-200 dark:bg-teal-950/40 dark:text-teal-300 dark:ring-teal-800'
-                }`}
+                  }`}
               >
                 {initials}
               </div>
@@ -607,7 +616,7 @@ export default function AdmissionDetail() {
                   {adm.doctor_name && (
                     <span className="inline-flex items-center gap-1 font-medium text-slate-700 dark:text-slate-300">
                       <Stethoscope size={14} className="text-teal-600" />
-                      Dr. {adm.doctor_name}
+                      {cleanDoctorName(adm.doctor_name)}
                     </span>
                   )}
                   {adm.admitted_by && (
@@ -620,23 +629,44 @@ export default function AdmissionDetail() {
               </div>
             </div>
 
-            {/* Current Bed Highlight Box */}
-            <div className="rounded-xl border border-teal-200/80 bg-gradient-to-br from-teal-50/80 to-emerald-50/40 p-4 shadow-sm dark:border-teal-800/50 dark:from-teal-950/30 dark:to-emerald-950/20">
+            {/* Current / Released Bed Highlight Box */}
+            <div
+              className={
+                isActive
+                  ? 'rounded-xl border border-teal-200/80 bg-gradient-to-br from-teal-50/80 to-emerald-50/40 p-4 shadow-sm dark:border-teal-800/50 dark:from-teal-950/30 dark:to-emerald-950/20'
+                  : 'rounded-xl border border-slate-200 bg-slate-50/80 p-4 shadow-xs dark:border-slate-700 dark:bg-slate-800/60'
+              }
+            >
               <div className="flex items-center gap-3.5">
-                <div className="rounded-xl bg-teal-600 p-2.5 text-white shadow-sm">
+                <div
+                  className={
+                    isActive
+                      ? 'rounded-xl bg-teal-600 p-2.5 text-white shadow-sm'
+                      : 'rounded-xl bg-slate-500 p-2.5 text-white shadow-xs'
+                  }
+                >
                   <BedDouble size={22} />
                 </div>
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-teal-800 dark:text-teal-300">
-                    Allocated Inpatient Bed
+                  <p
+                    className={
+                      isActive
+                        ? 'text-[10px] font-bold uppercase tracking-wider text-teal-800 dark:text-teal-300'
+                        : 'text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400'
+                    }
+                  >
+                    {isActive ? 'Allocated Inpatient Bed' : 'Last Bed (Released)'}
                   </p>
                   <p className="text-base font-bold text-slate-900 dark:text-slate-100">
                     {adm.bed_no ? `Bed ${adm.bed_no}` : 'No Bed Assigned'}
                     {adm.ward_name ? ` • ${adm.ward_name}` : ''}
                   </p>
                   <p className="text-xs text-slate-600 dark:text-slate-400">
-                    {adm.bed_type ? `${adm.bed_type} Bed` : 'Standard Ward'}
-                    {adm.status === 'TRANSFERRED' ? ' • Transferred' : ''}
+                    {isActive
+                      ? `${adm.bed_type ? `${adm.bed_type} Bed` : 'Standard Ward'}${adm.status === 'TRANSFERRED' ? ' • Transferred' : ''}`
+                      : adm.status === 'DISCHARGED'
+                        ? 'Bed released upon discharge'
+                        : 'Bed released (admission closed)'}
                   </p>
                 </div>
               </div>
@@ -658,11 +688,10 @@ export default function AdmissionDetail() {
               <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Admission Type</p>
               <div className="mt-1">
                 <span
-                  className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-bold ${
-                    adm.admission_type === 'EMERGENCY'
+                  className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-bold ${adm.admission_type === 'EMERGENCY'
                       ? 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300'
                       : 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300'
-                  }`}
+                    }`}
                 >
                   {adm.admission_type || 'NORMAL'}
                 </span>
@@ -677,13 +706,28 @@ export default function AdmissionDetail() {
             </div>
 
             <div className="rounded-xl bg-slate-50/80 p-3 border border-slate-100 dark:bg-slate-800/50 dark:border-slate-800">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Expected Discharge</p>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                {adm.status === 'DISCHARGED' ? 'Discharged On' : adm.status === 'CANCELLED' ? 'Closed Status' : 'Expected Discharge'}
+              </p>
               <p className="mt-1 text-xs font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                 <Clock size={13} className="text-slate-400" />
-                {adm.expected_discharge_date ? new Date(adm.expected_discharge_date).toLocaleDateString() : 'To be planned'}
+                {adm.status === 'DISCHARGED'
+                  ? (adm.discharged_at ? new Date(adm.discharged_at).toLocaleDateString() : 'Discharged')
+                  : adm.status === 'CANCELLED'
+                    ? 'Admission Cancelled'
+                    : (adm.expected_discharge_date ? new Date(adm.expected_discharge_date).toLocaleDateString() : 'To be planned')}
               </p>
             </div>
           </div>
+
+          {!isActive && (
+            <div className="mt-3.5 flex items-center gap-2 rounded-xl bg-slate-100 px-4 py-2.5 text-xs font-medium text-slate-700 border border-slate-200 dark:bg-slate-800/70 dark:text-slate-300 dark:border-slate-700">
+              <AlertCircle size={15} className="shrink-0 text-slate-500" />
+              <span>
+                This IPD admission is closed (<strong>{adm.status}</strong>). Patient chart, orders, diet regimens, and bed history are read-only.
+              </span>
+            </div>
+          )}
 
           {/* Integrated Admission Reason & Clinical Notes Banner */}
           {(adm.reason || adm.notes) && (
@@ -707,65 +751,83 @@ export default function AdmissionDetail() {
 
       {error && <div className="rounded-xl bg-red-50 p-4 text-sm font-medium text-red-700 border border-red-200">{error}</div>}
 
-      {/* ── CLEAN TABBED NAVIGATION: Organizes all modules cleanly without endless scrolling ── */}
-      <div className="flex border-b border-slate-200 dark:border-slate-800 space-x-1 sm:space-x-2 overflow-x-auto">
+      {/* ── CLEAN TABBED NAVIGATION: Organizes all modules cleanly without horizontal overflow ── */}
+      <div className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-1.5 shadow-2xs scrollbar-none">
         <button
           onClick={() => setActiveTab('chart')}
-          className={`flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold whitespace-nowrap transition-colors ${
+          className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs sm:text-xs font-semibold transition-all cursor-pointer ${
             activeTab === 'chart'
-              ? 'border-teal-600 text-teal-700 dark:border-teal-400 dark:text-teal-300'
-              : 'border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700 dark:text-slate-400'
-          }`}
+              ? 'bg-teal-700 text-white shadow-xs'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/70 dark:hover:bg-slate-800/60'
+            }`}
         >
-          <Activity size={16} />
-          <span>Clinical Chart & Vitals</span>
-          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+          <Activity size={15} />
+          <span>Chart &amp; Vitals</span>
+          <span
+            className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
+              activeTab === 'chart'
+                ? 'bg-teal-800 text-teal-100'
+                : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+            }`}
+          >
             {adm.progress_notes.length}
           </span>
         </button>
 
         <button
           onClick={() => setActiveTab('orders')}
-          className={`flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold whitespace-nowrap transition-colors ${
+          className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs sm:text-xs font-semibold transition-all cursor-pointer ${
             activeTab === 'orders'
-              ? 'border-teal-600 text-teal-700 dark:border-teal-400 dark:text-teal-300'
-              : 'border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700 dark:text-slate-400'
-          }`}
+              ? 'bg-teal-700 text-white shadow-xs'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/70 dark:hover:bg-slate-800/60'
+            }`}
         >
-          <Pill size={16} />
-          <span>Clinical Orders</span>
-          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+          <Pill size={15} />
+          <span>Orders</span>
+          <span
+            className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
+              activeTab === 'orders'
+                ? 'bg-teal-800 text-teal-100'
+                : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+            }`}
+          >
             {adm.orders.length}
           </span>
         </button>
 
         <button
           onClick={() => setActiveTab('diet')}
-          className={`flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold whitespace-nowrap transition-colors ${
+          className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs sm:text-xs font-semibold transition-all cursor-pointer ${
             activeTab === 'diet'
-              ? 'border-teal-600 text-teal-700 dark:border-teal-400 dark:text-teal-300'
-              : 'border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700 dark:text-slate-400'
-          }`}
+              ? 'bg-teal-700 text-white shadow-xs'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/70 dark:hover:bg-slate-800/60'
+            }`}
         >
-          <UtensilsCrossed size={16} />
-          <span>Diet & Pathya</span>
-          {dietPlans.some((p) => p.is_active) && (
-            <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" title="Active Diet Plan Prescribed" />
+          <UtensilsCrossed size={15} />
+          <span>Diet &amp; Pathya</span>
+          {isActive && dietPlans.some((p) => p.is_active) && (
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" title="Active Diet Plan Prescribed" />
           )}
         </button>
 
         <button
           onClick={() => setActiveTab('bed')}
-          className={`flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold whitespace-nowrap transition-colors ${
+          className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs sm:text-xs font-semibold transition-all cursor-pointer ${
             activeTab === 'bed'
-              ? 'border-teal-600 text-teal-700 dark:border-teal-400 dark:text-teal-300'
-              : 'border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700 dark:text-slate-400'
-          }`}
+              ? 'bg-teal-700 text-white shadow-xs'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/70 dark:hover:bg-slate-800/60'
+            }`}
         >
-          <Bed size={16} />
-          <span>Bed Management</span>
+          <Bed size={15} />
+          <span>Bed &amp; Ward</span>
           {adm.bed_history.length > 0 && (
-            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+            <span
+              className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
+                activeTab === 'bed'
+                  ? 'bg-teal-800 text-teal-100'
+                  : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+              }`}
+            >
               {adm.bed_history.length}
             </span>
           )}
@@ -773,17 +835,23 @@ export default function AdmissionDetail() {
 
         <button
           onClick={() => setActiveTab('discharge')}
-          className={`flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold whitespace-nowrap transition-colors ${
+          className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs sm:text-xs font-semibold transition-all cursor-pointer ${
             activeTab === 'discharge'
-              ? 'border-teal-600 text-teal-700 dark:border-teal-400 dark:text-teal-300'
-              : 'border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700 dark:text-slate-400'
-          }`}
+              ? 'bg-teal-700 text-white shadow-xs'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/70 dark:hover:bg-slate-800/60'
+            }`}
         >
-          <LogOut size={16} />
-          <span>Discharge Summary</span>
+          <LogOut size={15} />
+          <span>Discharge</span>
           {adm.status === 'DISCHARGED' && (
-            <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
-              Discharged
+            <span
+              className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
+                activeTab === 'discharge'
+                  ? 'bg-emerald-800 text-emerald-100'
+                  : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+              }`}
+            >
+              Done
             </span>
           )}
         </button>
@@ -864,13 +932,13 @@ export default function AdmissionDetail() {
                   )}
                   {adm.status === 'ADMITTED' && (
                     <Can permission="admission.view">
-                      <Button variant="secondary" onClick={() => openDocPrint(`/admissions/${id}/case-file`).catch(() => {})}>
+                      <Button variant="secondary" onClick={() => printAdmissionSlip(adm)}>
                         Print Case File
                       </Button>
-                      <Button variant="secondary" onClick={() => openDocPrint(`/admissions/${id}/vital-chart`).catch(() => {})}>
+                      <Button variant="secondary" onClick={() => openDocPrint(`/admissions/${id}/vital-chart`).catch(() => { })}>
                         Print Vital Chart
                       </Button>
-                      <Button variant="secondary" onClick={() => openDocPrint(`/admissions/${id}/progress-slip`).catch(() => {})}>
+                      <Button variant="secondary" onClick={() => openDocPrint(`/admissions/${id}/progress-slip`).catch(() => { })}>
                         Print Progress
                       </Button>
                     </Can>
@@ -1047,7 +1115,7 @@ export default function AdmissionDetail() {
                   <Button
                     variant="secondary"
                     className="px-2.5 py-1 text-xs"
-                    onClick={() => openDocPrint(`/admissions/${id}/vital-chart`).catch(() => {})}
+                    onClick={() => openDocPrint(`/admissions/${id}/vital-chart`).catch(() => { })}
                   >
                     <Printer size={13} className="mr-1" /> Print Vital Chart
                   </Button>
@@ -1383,16 +1451,22 @@ export default function AdmissionDetail() {
               </h4>
               {dietPlans.filter((p) => p.is_active).length === 0 ? (
                 <div className="rounded-xl border border-dashed border-slate-300 p-6 text-center dark:border-slate-700">
-                  <p className="text-sm text-slate-500">No active diet plan currently prescribed.</p>
-                  <Can permission="diet.order">
-                    <Button
-                      variant="secondary"
-                      className="mt-3 text-xs"
-                      onClick={() => setShowPrescribe(true)}
-                    >
-                      Prescribe Diet Plan Now
-                    </Button>
-                  </Can>
+                  <p className="text-sm text-slate-500">
+                    {isActive
+                      ? 'No active diet plan currently prescribed.'
+                      : 'No active diet plan (patient record is closed).'}
+                  </p>
+                  {isActive && (
+                    <Can permission="diet.order">
+                      <Button
+                        variant="secondary"
+                        className="mt-3 text-xs"
+                        onClick={() => setShowPrescribe(true)}
+                      >
+                        Prescribe Diet Plan Now
+                      </Button>
+                    </Can>
+                  )}
                 </div>
               ) : (
                 dietPlans
@@ -1408,38 +1482,40 @@ export default function AdmissionDetail() {
                             <h3 className="text-base font-semibold text-teal-900 dark:text-teal-200">
                               {plan.diet_type}
                             </h3>
-                            <Badge color="green">Active</Badge>
+                            <Badge color={isActive ? 'green' : 'slate'}>{isActive ? 'Active' : 'Closed'}</Badge>
                           </div>
                           <p className="text-xs text-teal-700 dark:text-teal-400 mt-1">
                             Validity: {new Date(plan.start_date).toLocaleDateString()} to{' '}
                             {new Date(plan.end_date).toLocaleDateString()}
                           </p>
                         </div>
-                        <div className="flex gap-1.5">
-                          <Can permission="diet.order">
-                            <Button
-                              variant="secondary"
-                              className="px-2.5 py-1 text-xs h-7"
-                              onClick={() => setEditPlan(plan)}
-                            >
-                              Edit
-                            </Button>
-                            <Button
-                              variant="secondary"
-                              className="px-2.5 py-1 text-xs h-7"
-                              onClick={() => openRenew(plan)}
-                            >
-                              Renew
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              className="px-2.5 py-1 text-xs h-7 text-rose-600 hover:text-rose-700 hover:bg-rose-50"
-                              onClick={() => openCancelPlan(plan)}
-                            >
-                              Cancel
-                            </Button>
-                          </Can>
-                        </div>
+                        {isActive && (
+                          <div className="flex gap-1.5">
+                            <Can permission="diet.order">
+                              <Button
+                                variant="secondary"
+                                className="px-2.5 py-1 text-xs h-7"
+                                onClick={() => setEditPlan(plan)}
+                              >
+                                Edit
+                              </Button>
+                              <Button
+                                variant="secondary"
+                                className="px-2.5 py-1 text-xs h-7"
+                                onClick={() => openRenew(plan)}
+                              >
+                                Renew
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                className="px-2.5 py-1 text-xs h-7 text-rose-600 hover:text-rose-700 hover:bg-rose-50"
+                                onClick={() => openCancelPlan(plan)}
+                              >
+                                Cancel
+                              </Button>
+                            </Can>
+                          </div>
+                        )}
                       </div>
 
                       <div className="mt-3.5 grid gap-3 sm:grid-cols-2">
@@ -1561,21 +1637,49 @@ export default function AdmissionDetail() {
             />
             <div className="p-5 space-y-6">
               {/* Current Allocation Snapshot */}
-              <div className="rounded-2xl border border-teal-200 bg-teal-50/40 p-5 dark:border-teal-900 dark:bg-teal-950/20">
+              <div
+                className={
+                  isActive
+                    ? 'rounded-2xl border border-teal-200 bg-teal-50/40 p-5 dark:border-teal-900 dark:bg-teal-950/20'
+                    : 'rounded-2xl border border-slate-200 bg-slate-50/70 p-5 dark:border-slate-700 dark:bg-slate-800/50'
+                }
+              >
                 <div className="flex items-center gap-4">
-                  <div className="rounded-xl bg-teal-600 p-3 text-white shadow-md">
+                  <div
+                    className={
+                      isActive
+                        ? 'rounded-xl bg-teal-600 p-3 text-white shadow-md'
+                        : 'rounded-xl bg-slate-500 p-3 text-white shadow-xs'
+                    }
+                  >
                     <BedDouble size={26} />
                   </div>
                   <div>
-                    <p className="text-xs font-semibold uppercase tracking-wider text-teal-800 dark:text-teal-300">
-                      Currently Assigned Bed
+                    <p
+                      className={
+                        isActive
+                          ? 'text-xs font-semibold uppercase tracking-wider text-teal-800 dark:text-teal-300'
+                          : 'text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400'
+                      }
+                    >
+                      {isActive ? 'Currently Assigned Bed' : 'Bed Allocation Closed (Released)'}
                     </p>
                     <p className="text-xl font-bold text-slate-900 dark:text-slate-100">
-                      {adm.bed_no ? `Bed ${adm.bed_no}` : 'No Bed Currently Assigned'}
+                      {isActive
+                        ? (adm.bed_no ? `Bed ${adm.bed_no}` : 'No Bed Currently Assigned')
+                        : 'No Active Bed Assigned'}
                     </p>
                     <p className="text-sm text-slate-600 dark:text-slate-300">
-                      Ward: <span className="font-semibold">{adm.ward_name || 'General Inpatient'}</span> • Type:{' '}
-                      <span className="font-semibold">{adm.bed_type || 'Standard'}</span>
+                      {isActive ? (
+                        <>
+                          Ward: <span className="font-semibold">{adm.ward_name || 'General Inpatient'}</span> • Type:{' '}
+                          <span className="font-semibold">{adm.bed_type || 'Standard'}</span>
+                        </>
+                      ) : (
+                        <>
+                          {adm.bed_no ? `Last occupied: Bed ${adm.bed_no} (${adm.ward_name || 'Ward'})` : 'No bed record'} — released on {adm.status.toLowerCase()}.
+                        </>
+                      )}
                     </p>
                   </div>
                 </div>
@@ -1672,9 +1776,8 @@ export default function AdmissionDetail() {
             <Card className="border-emerald-200/80 shadow-sm dark:border-emerald-900">
               <CardHeader
                 title="Official Discharge Summary"
-                subtitle={`Discharge Outcome: ${adm.discharge.discharge_type}${
-                  adm.discharged_at ? ` • Discharged on ${new Date(adm.discharged_at).toLocaleDateString()}` : ''
-                }${adm.discharged_by ? ` • By ${adm.discharged_by}` : ''}`}
+                subtitle={`Discharge Outcome: ${adm.discharge.discharge_type}${adm.discharged_at ? ` • Discharged on ${new Date(adm.discharged_at).toLocaleDateString()}` : ''
+                  }${adm.discharged_by ? ` • By ${adm.discharged_by}` : ''}`}
                 action={
                   <div className="flex items-center gap-2">
                     {adm.discharge.discharge_type === 'EXPIRED' ? (
@@ -1684,7 +1787,7 @@ export default function AdmissionDetail() {
                     )}
                     <Button
                       variant="secondary"
-                      onClick={() => openDocPrint(`/admissions/${id}/discharge-slip`).catch(() => {})}
+                      onClick={() => printDischargeSlip(adm)}
                     >
                       <Printer size={14} className="mr-1" /> Print Discharge Slip
                     </Button>
@@ -1876,7 +1979,7 @@ export default function AdmissionDetail() {
       )}
 
       {/* ── MODALS (Diet Regimen Prescribe, Renew, Cancel) ── */}
-      {(showPrescribe || editPlan) && (
+      {isActive && (showPrescribe || editPlan) && (
         <PrescribeDietModal
           admissionId={adm.id}
           patientId={adm.patient_id}
@@ -1894,7 +1997,7 @@ export default function AdmissionDetail() {
       )}
 
       {/* Renew Diet Plan Modal */}
-      {renewPlan && (
+      {isActive && renewPlan && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
           <div className="bg-card rounded-2xl border border-border w-full max-w-md shadow-2xl overflow-hidden flex flex-col">
             <div className="flex items-center justify-between px-6 py-5 border-b border-border">
@@ -1925,7 +2028,7 @@ export default function AdmissionDetail() {
       )}
 
       {/* Cancel Diet Plan Modal */}
-      {cancelPlan && (
+      {isActive && cancelPlan && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
           <div className="bg-card rounded-2xl border border-border w-full max-w-md shadow-2xl overflow-hidden flex flex-col">
             <div className="flex items-center justify-between px-6 py-5 border-b border-border">

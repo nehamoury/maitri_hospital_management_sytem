@@ -32,6 +32,10 @@ type Repository interface {
 	FindDietPlanMenus(planIDs []uuid.UUID) ([]models.DietPlanMenu, error)
 	CreateAppointmentWithToken(appt *models.Appointment) error
 	FindRolePermissionsByName(name string) ([]string, error)
+	SetPortalPasswordHash(patientID uuid.UUID, hash string) error
+	StoreRefreshToken(entry models.RefreshToken) error
+	RevokeRefreshToken(hash, reason string) error
+	RevokeRefreshTokensForUser(userID, reason string) error
 }
 
 type repository struct {
@@ -41,6 +45,30 @@ type repository struct {
 // NewRepository builds a portal Repository.
 func NewRepository(db *gorm.DB) Repository {
 	return &repository{db: db}
+}
+
+func (r *repository) SetPortalPasswordHash(patientID uuid.UUID, hash string) error {
+	return r.db.Model(&models.Patient{}).
+		Where("id = ?", patientID).
+		Update("portal_password_hash", hash).Error
+}
+
+func (r *repository) StoreRefreshToken(entry models.RefreshToken) error {
+	return r.db.Create(&entry).Error
+}
+
+func (r *repository) RevokeRefreshToken(hash, reason string) error {
+	now := time.Now()
+	return r.db.Model(&models.RefreshToken{}).
+		Where("token_hash = ? AND revoked_at IS NULL", hash).
+		Updates(map[string]interface{}{"revoked_at": now, "revoked_reason": reason}).Error
+}
+
+func (r *repository) RevokeRefreshTokensForUser(userID, reason string) error {
+	now := time.Now()
+	return r.db.Model(&models.RefreshToken{}).
+		Where("user_id = ? AND revoked_at IS NULL", userID).
+		Updates(map[string]interface{}{"revoked_at": now, "revoked_reason": reason}).Error
 }
 
 func (r *repository) FindPatientByUhidMobile(uhid, mobile string) (*models.Patient, error) {

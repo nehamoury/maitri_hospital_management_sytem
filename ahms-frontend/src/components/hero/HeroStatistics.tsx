@@ -50,10 +50,10 @@ export function HeroStatistics() {
   return (
     <motion.div
       variants={fadeUp}
-      className="hidden md:flex absolute bottom-0 right-8 lg:right-16 translate-y-1/2 z-30"
+      className="hidden md:flex absolute bottom-0 right-4 sm:right-8 lg:right-16 translate-y-1/2 z-30"
     >
       <div 
-        className="rounded-3xl p-8 flex items-center gap-12 shadow-[0_20px_60px_rgba(15,118,110,0.15)]"
+        className="rounded-2xl lg:rounded-3xl p-5 md:p-6 lg:p-8 flex items-center gap-6 md:gap-8 lg:gap-12 shadow-[0_20px_60px_rgba(15,118,110,0.15)]"
         style={{
           background: 'rgba(255, 255, 255, 0.85)',
           backdropFilter: 'blur(20px)',

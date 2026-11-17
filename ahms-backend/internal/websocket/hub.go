@@ -1,12 +1,14 @@
 package websocket
 
 import (
+	"encoding/json"
 	"log"
 	"net/http"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 )
 
@@ -21,6 +23,12 @@ const (
 // subprotocol header. Keeping the token out of the URL means it never
 // reaches access logs.
 const wsProtocolPrefix = "ahms."
+
+// backlogWindow is how far back a reconnecting client is caught up.
+const backlogWindow = 30 * time.Minute
+
+// backlogLimit caps the buffer so memory stays bounded on busy days.
+const backlogLimit = 200
 
 // TokenFromRequest extracts the bearer token from the negotiated
 // Sec-WebSocket-Protocol subprotocol (e.g. "ahms.<jwt>") rather than from a
@@ -47,6 +55,24 @@ type Client struct {
 	hub  *Hub
 	conn *websocket.Conn
 	send chan []byte
+
+	// canReceive, when non-nil, is the exact set of event types this session
+	// may receive. nil means the full stream (admin roles).
+	canReceive map[string]bool
+}
+
+// allows reports whether an event type may be delivered to this session.
+func (c *Client) allows(eventType string) bool {
+	if c.canReceive == nil {
+		return true
+	}
+	return c.canReceive[eventType]
+}
+
+// backlogEntry is one buffered realtime event.
+type backlogEntry struct {
+	at  time.Time
+	msg []byte
 }
 
 type Hub struct {
@@ -55,6 +81,12 @@ type Hub struct {
 	register   chan *Client
 	unregister chan *Client
 	mu         sync.Mutex
+
+	// recent keeps a short rolling window of already-decorated events so a
+	// client that briefly disconnects (laptop sleep, proxy restart, flaky
+	// Wi-Fi) can catch up on the events it missed instead of losing them.
+	// Only the hub goroutine touches recent.
+	recent []backlogEntry
 }
 
 func NewHub() *Hub {
@@ -66,6 +98,71 @@ func NewHub() *Hub {
 	}
 }
 
+// decorate stamps a stable event_id and sent_at onto every payload so the
+// same event always maps to the same client-side notification. Without a
+// stable id a replayed backlog would show duplicate toasts.
+func decorate(message []byte) []byte {
+	var payload map[string]interface{}
+	if err := json.Unmarshal(message, &payload); err != nil {
+		return message
+	}
+	if _, ok := payload["event_id"]; !ok {
+		payload["event_id"] = uuid.NewString()
+	}
+	if _, ok := payload["sent_at"]; !ok {
+		payload["sent_at"] = time.Now().UTC().Format(time.RFC3339Nano)
+	}
+	b, err := json.Marshal(payload)
+	if err != nil {
+		return message
+	}
+	return b
+}
+
+// replaying sends the buffered events to a freshly registered client,
+// oldest first, without blocking the hub goroutine.
+//
+// Every replayed frame is stamped with "replay": true. The client still
+// stores it (so the bell backfills what was missed) but must not pop a toast
+// for it: a 30-minute backlog replayed on each connect is what made old
+// alerts look like they "arrived again" on every page load.
+func (h *Hub) replaying(client *Client) {
+	for _, entry := range h.recent {
+		if !client.allows(messageType(entry.msg)) {
+			continue
+		}
+		msg := entry.msg
+		var payload map[string]interface{}
+		if err := json.Unmarshal(msg, &payload); err == nil {
+			payload["replay"] = true
+			if b, err := json.Marshal(payload); err == nil {
+				msg = b
+			}
+		}
+		select {
+		case client.send <- msg:
+		default:
+			return
+		}
+	}
+}
+
+// remember appends one event to the backlog and prunes old/excess entries.
+func (h *Hub) remember(message []byte) {
+	h.recent = append(h.recent, backlogEntry{at: time.Now(), msg: message})
+	cutoff := time.Now().Add(-backlogWindow)
+	first := 0
+	for first < len(h.recent) && h.recent[first].at.Before(cutoff) {
+		first++
+	}
+	if over := len(h.recent) - first - backlogLimit; over > 0 {
+		first += over
+	}
+	if first > 0 {
+		h.recent = append([]backlogEntry(nil), h.recent[first:]...)
+	}
+}
+
 func (h *Hub) Run() {
 	for {
 		select {
@@ -73,6 +170,8 @@ func (h *Hub) Run() {
 			h.mu.Lock()
 			h.clients[client] = true
 			h.mu.Unlock()
+			// Catch the client up on anything it missed while disconnected.
+			h.replaying(client)
 		case client := <-h.unregister:
 			h.mu.Lock()
 			if _, ok := h.clients[client]; ok {
@@ -81,8 +180,14 @@ func (h *Hub) Run() {
 			}
 			h.mu.Unlock()
 		case message := <-h.broadcast:
+			message = decorate(message)
+			h.remember(message)
+			msgType := messageType(message)
 			h.mu.Lock()
 			for client := range h.clients {
+				if !client.allows(msgType) {
+					continue
+				}
 				select {
 				case client.send <- message:
 				default:
@@ -132,20 +237,11 @@ func (c *Client) writePump() {
 				c.conn.WriteMessage(websocket.CloseMessage, []byte{})
 				return
 			}
-			w, err := c.conn.NextWriter(websocket.TextMessage)
-			if err != nil {
-				return
-			}
-			w.Write(message)
-
-			// Add queued chat messages to the current websocket message.
-			n := len(c.send)
-			for i := 0; i < n; i++ {
-				w.Write([]byte{'\n'})
-				w.Write(<-c.send)
-			}
-
-			if err := w.Close(); err != nil {
+			// One event per frame. Batching several payloads into a single
+			// frame (newline separated) breaks JSON parsing on the client and
+			// silently drops events, which is exactly what must not happen
+			// with live notifications.
+			if err := c.conn.WriteMessage(websocket.TextMessage, message); err != nil {
 				return
 			}
 		case <-ticker.C:
@@ -157,7 +253,7 @@ func (c *Client) writePump() {
 	}
 }
 
-func ServeWs(hub *Hub, w http.ResponseWriter, r *http.Request) {
+func ServeWs(hub *Hub, w http.ResponseWriter, r *http.Request, allowed map[string]bool) {
 	// Negotiate the client-proposed subprotocol. RFC-6455 / WHATWG require
 	// the server to echo the selected Sec-WebSocket-Protocol in its 101
 	// response; if it omits one while the client offered protocols, the
@@ -183,7 +279,7 @@ func ServeWs(hub *Hub, w http.ResponseWriter, r *http.Request) {
 		log.Println("websocket upgrade error:", err)
 		return
 	}
-	client := &Client{hub: hub, conn: conn, send: make(chan []byte, 256)}
+	client := &Client{hub: hub, conn: conn, send: make(chan []byte, 256), canReceive: allowed}
 	client.hub.register <- client
 
 	go client.writePump()

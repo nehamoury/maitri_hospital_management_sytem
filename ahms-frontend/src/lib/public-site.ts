@@ -12,6 +12,8 @@ export interface PublicDoctor {
   title: string
   department: string
   designation?: string
+  qualification?: string
+  specialization?: string
   registration_no?: string
   experience: number
   languages: string[]
@@ -97,6 +99,8 @@ export async function fetchDoctors(): Promise<PublicDoctor[]> {
         title: title || staticDoc?.title || 'Consultant',
         department: d.department || 'General Ayurveda',
         designation: d.designation || '',
+        qualification: d.qualification || '',
+        specialization: d.specialization || '',
         registration_no: d.registration_no || '',
         experience: d.experience_years ?? staticDoc?.experience ?? 0,
         languages: staticDoc?.languages || DEFAULT_LANGUAGES,

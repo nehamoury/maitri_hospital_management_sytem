@@ -59,6 +59,7 @@ type PaymentResponse struct {
 type BillResponse struct {
 	ID            string             `json:"id"`
 	BillNo        string             `json:"bill_no"`
+	BillType      string             `json:"bill_type"`
 	PatientID     string             `json:"patient_id"`
 	PatientName   string             `json:"patient_name"`
 	PatientUHID   string             `json:"patient_uhid"`
@@ -80,6 +81,7 @@ func toBillResponse(b *models.Bill) BillResponse {
 	resp := BillResponse{
 		ID:            b.ID.String(),
 		BillNo:        b.BillNo,
+		BillType:      b.BillType,
 		PatientID:     b.PatientID.String(),
 		PatientName:   b.Patient.FullName,
 		PatientUHID:   b.Patient.UHID,

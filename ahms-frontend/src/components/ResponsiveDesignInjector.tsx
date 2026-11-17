@@ -22,9 +22,18 @@ export function ResponsiveDesignInjector() {
     }
 
     // 3. Listen to postMessage (when running inside admin live device preview iframe)
+    // Only same-origin messages are accepted. Anything else is ignored so
+    // third-party frames cannot smuggle CSS/layout payloads.
     const handleMessage = (e: MessageEvent) => {
-      if (e.data && e.data.type === 'AHMS_RESPONSIVE_UPDATE' && e.data.settings) {
-        applyResponsiveDesignSettings(e.data.settings, document)
+      if (e.origin !== window.location.origin) {
+        return
+      }
+      const data = e.data
+      if (!data || typeof data !== 'object') {
+        return
+      }
+      if (data.type === 'AHMS_RESPONSIVE_UPDATE' && data.settings && typeof data.settings === 'object') {
+        applyResponsiveDesignSettings(data.settings, document)
       }
     }
 

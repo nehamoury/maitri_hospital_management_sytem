@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, errorMessage } from '../../lib/api'
+import { useCan } from '../../lib/can'
 import { Card, CardHeader, Badge, Table, EmptyState, Spinner, PageHeader, Button } from '../../components/ui'
 
 interface Role {
@@ -18,9 +19,12 @@ interface Permission {
 }
 
 export default function Roles() {
+  const { can } = useCan()
+  const canManageRoles = can('role.manage')
   const [roles, setRoles] = useState<Role[] | null>(null)
   const [error, setError] = useState('')
   const [editingRole, setEditingRole] = useState<Role | null>(null)
+  const [viewingRole, setViewingRole] = useState<Role | null>(null)
   const [catalog, setCatalog] = useState<Permission[]>([])
   const [selectedSet, setSelectedSet] = useState<Set<string>>(new Set())
   const [loading, setLoading] = useState(false)
@@ -37,6 +41,8 @@ export default function Roles() {
   }, [])
 
   const startEdit = async (role: Role) => {
+    if (!canManageRoles) return
+    setViewingRole(null)
     setEditingRole(role)
     setError('')
     try {
@@ -76,12 +82,52 @@ export default function Roles() {
     return module.charAt(0).toUpperCase() + module.slice(1)
   }
 
+  const startView = (role: Role) => {
+    setEditingRole(null)
+    setViewingRole(role)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
   return (
     <div>
-      <PageHeader title="Roles & Permissions" subtitle="Role-based access control" />
+      <PageHeader
+        title="Roles & Permissions"
+        subtitle={canManageRoles ? 'Role-based access control' : 'Role-based access control (View only)'}
+      />
       {error && <div className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
 
-      {editingRole && (
+      {viewingRole && !canManageRoles && (
+        <Card className="mb-6">
+          <CardHeader
+            title={`${viewingRole.display_name} — Assigned Permissions`}
+            subtitle={viewingRole.description || 'Read-only view of permissions assigned to this role'}
+            action={
+              <div className="flex items-center gap-2">
+                <Badge color="slate">View Only</Badge>
+                <Button variant="ghost" className="px-3 py-1.5 text-xs" onClick={() => setViewingRole(null)}>
+                  Close
+                </Button>
+              </div>
+            }
+          />
+          <div className="flex flex-wrap gap-2 p-5">
+            {viewingRole.permissions.length === 0 ? (
+              <span className="text-sm text-slate-500">No permissions assigned.</span>
+            ) : (
+              viewingRole.permissions.map((p) => (
+                <span
+                  key={p.id}
+                  className="rounded-lg border border-border bg-muted/30 px-2.5 py-1 font-mono text-xs text-slate-700 dark:text-slate-200"
+                >
+                  {p.name}
+                </span>
+              ))
+            )}
+          </div>
+        </Card>
+      )}
+
+      {editingRole && canManageRoles && (
         <Card className="mb-6">
           <CardHeader
             title={`Edit ${editingRole.display_name}`}
@@ -149,9 +195,15 @@ export default function Roles() {
                   <Badge color="blue">{r.permissions.length} permissions</Badge>
                 </td>
                 <td className="px-4 py-3">
-                  <Button variant="secondary" className="px-3 py-1.5 text-xs font-semibold" onClick={() => startEdit(r)}>
-                    Edit Permissions
-                  </Button>
+                  {canManageRoles ? (
+                    <Button variant="secondary" className="px-3 py-1.5 text-xs font-semibold" onClick={() => startEdit(r)}>
+                      Edit Permissions
+                    </Button>
+                  ) : (
+                    <Button variant="secondary" className="px-3 py-1.5 text-xs font-semibold" onClick={() => startView(r)}>
+                      View Permissions
+                    </Button>
+                  )}
                 </td>
               </tr>
             ))}

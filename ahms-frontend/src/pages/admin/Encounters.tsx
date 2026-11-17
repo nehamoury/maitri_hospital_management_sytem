@@ -231,16 +231,6 @@ export default function Encounters() {
               </Select>
             </Field>
 
-            <Field label="Consultation Fee (₹)">
-              <Input
-                type="number"
-                min={0}
-                placeholder="₹ 0"
-                value={form.consultation_fee}
-                onChange={(e) => setForm({ ...form, consultation_fee: e.target.value })}
-              />
-            </Field>
-
             <Field label="Visit Type">
               <Select value={form.visit_type} onChange={(e) => setForm({ ...form, visit_type: e.target.value })}>
                 <option value="NEW">New Consultation</option>
@@ -252,19 +242,19 @@ export default function Encounters() {
               <Input type="date" value={form.visit_date} onChange={(e) => setForm({ ...form, visit_date: e.target.value })} />
             </Field>
 
-            <div className="sm:col-span-2 flex items-center justify-between pt-2 border-t border-slate-100">
-              <div className="flex items-center gap-2 text-xs text-slate-500">
+            <div className="sm:col-span-2 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pt-2 border-t border-slate-100">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 font-semibold border border-emerald-200">
                   <Stethoscope className="w-3.5 h-3.5" /> Encounter Type: OPD
                 </span>
-                <span>(IPD admissions are managed on the dedicated IPD Admissions page)</span>
+                <span className="hidden sm:inline">(IPD admissions are managed on the dedicated IPD Admissions page)</span>
               </div>
-              <div className="flex gap-2">
-                <Button type="button" variant="secondary" onClick={() => setShowForm(false)}>
+              <div className="flex gap-2 w-full sm:w-auto">
+                <Button type="button" variant="secondary" onClick={() => setShowForm(false)} className="flex-1 sm:flex-initial justify-center">
                   Cancel
                 </Button>
-                <Button type="submit" disabled={loading}>
-                  {loading ? 'Generating Token...' : 'Confirm & Generate Token'}
+                <Button type="submit" disabled={loading} className="flex-1 sm:flex-initial justify-center">
+                  {loading ? 'Generating...' : 'Confirm & Generate'}
                 </Button>
               </div>
             </div>
@@ -273,21 +263,21 @@ export default function Encounters() {
       )}
 
       {/* Tabs: OPD Visits (Default) vs All Visits */}
-      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-slate-200 pb-2">
-        <div className="flex items-center gap-2">
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-slate-200 dark:border-slate-800 pb-2">
+        <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap scrollbar-none pb-1 sm:pb-0">
           <button
             type="button"
             onClick={() => setActiveTab('OPD')}
             className={`flex items-center gap-2 pb-2 px-3 text-sm font-semibold border-b-2 transition-colors ${
               activeTab === 'OPD'
-                ? 'border-emerald-600 text-emerald-700'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
+                ? 'border-emerald-600 text-emerald-700 dark:text-emerald-400 dark:border-emerald-500'
+                : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
             }`}
           >
             <Stethoscope className="w-4 h-4" />
             <span>OPD Visits</span>
             <span className={`text-xs px-2 py-0.5 rounded-full font-mono ${
-              activeTab === 'OPD' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'
+              activeTab === 'OPD' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
             }`}>
               {opdCount}
             </span>
@@ -298,13 +288,13 @@ export default function Encounters() {
             onClick={() => setActiveTab('ALL')}
             className={`flex items-center gap-2 pb-2 px-3 text-sm font-semibold border-b-2 transition-colors ${
               activeTab === 'ALL'
-                ? 'border-emerald-600 text-emerald-700'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
+                ? 'border-emerald-600 text-emerald-700 dark:text-emerald-400 dark:border-emerald-500'
+                : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
             }`}
           >
             <span>All Encounters (Overview)</span>
             <span className={`text-xs px-2 py-0.5 rounded-full font-mono ${
-              activeTab === 'ALL' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'
+              activeTab === 'ALL' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
             }`}>
               {totalCount}
             </span>
@@ -353,11 +343,11 @@ export default function Encounters() {
           />
         ) : (
           <div>
-            <div className="overflow-y-auto max-h-[550px] border border-slate-100 rounded-t-lg">
+            <div className="overflow-y-auto max-h-[550px] border border-slate-100 dark:border-slate-800 rounded-t-lg">
               <Table headers={['Date', 'Token', 'Patient', 'Department', 'Doctor', 'Visit Type', 'Status', 'Actions']}>
                 {paginatedEncounters.map((e) => (
-                  <tr key={e.id} className="hover:bg-slate-50/80 transition-colors">
-                    <td className="px-4 py-3 text-slate-600 whitespace-nowrap text-xs">
+                  <tr key={e.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
+                    <td className="px-4 py-3 text-slate-600 dark:text-slate-300 whitespace-nowrap text-xs">
                       {new Date(e.visit_date).toLocaleDateString('en-IN', {
                         day: '2-digit',
                         month: '2-digit',
@@ -373,7 +363,7 @@ export default function Encounters() {
                       <div className="flex flex-col">
                         <Link
                           to={`/admin/patients/${e.patient_id}`}
-                          className="font-medium text-slate-800 hover:text-emerald-700 transition-colors"
+                          className="font-medium text-slate-800 dark:text-slate-100 hover:text-emerald-700 dark:hover:text-emerald-400 transition-colors"
                         >
                           {e.patient_name?.trim() ? e.patient_name : <span className="italic text-slate-400">Unnamed Patient</span>}
                         </Link>
@@ -384,8 +374,8 @@ export default function Encounters() {
                         )}
                       </div>
                     </td>
-                    <td className="px-4 py-3 text-slate-600 text-xs">{e.department_name}</td>
-                    <td className="px-4 py-3 text-slate-700 text-xs font-medium">
+                    <td className="px-4 py-3 text-slate-600 dark:text-slate-300 text-xs">{e.department_name}</td>
+                    <td className="px-4 py-3 text-slate-700 dark:text-slate-200 text-xs font-medium">
                       {e.doctor_name?.trim() ? (
                         e.doctor_name
                       ) : (
@@ -419,18 +409,24 @@ export default function Encounters() {
                     </td>
                     <td className="px-4 py-3 text-right">
                       <div className="flex items-center justify-end gap-1.5 text-xs">
-                        <Link
-                          to={`/admin/encounters/${e.id}/consultation`}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300 hover:bg-teal-100 dark:hover:bg-teal-900/60 font-medium transition-all border border-teal-200/50 shadow-2xs group"
-                          title="Doctor Consultation"
-                        >
-                          <Stethoscope className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 group-hover:scale-110 transition-transform" />
-                          <span className="hidden xl:inline">Consultation</span>
-                        </Link>
+                        {/* Consultation is a clinical action: only roles with
+                            consultation.view (doctors / admins) get the entry
+                            point. The route is permission-gated too, so a
+                            receptionist never lands on a 403 page. */}
+                        <Can permission="consultation.view">
+                          <Link
+                            to={`/admin/encounters/${e.id}/consultation`}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300 hover:bg-teal-100 dark:hover:bg-teal-900/60 font-medium transition-all border border-teal-200/50 shadow-2xs group"
+                            title="Doctor Consultation"
+                          >
+                            <Stethoscope className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 group-hover:scale-110 transition-transform" />
+                            <span className="hidden xl:inline">Consultation</span>
+                          </Link>
+                        </Can>
                         <Link
                           to={`/admin/encounters/${e.id}/prescriptions`}
                           className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 font-medium transition-all border border-indigo-200/50 shadow-2xs group"
-                          title="Prescription (Rx)"
+                          title="Prescription (Rx) — view details"
                         >
                           <FileText className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 group-hover:scale-110 transition-transform" />
                           <span className="hidden xl:inline">Rx</span>
@@ -453,7 +449,7 @@ export default function Encounters() {
               </Table>
             </div>
             {totalPages > 1 && (
-              <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/50 px-4 py-3 rounded-b-lg sm:px-6">
+              <div className="flex items-center justify-between border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 px-4 py-3 rounded-b-lg sm:px-6">
                 <div className="flex flex-1 justify-between sm:hidden">
                   <Button
                     variant="secondary"
@@ -472,7 +468,7 @@ export default function Encounters() {
                 </div>
                 <div className="hidden sm:flex sm:flex-1 sm:items-center sm:justify-between">
                   <div>
-                    <p className="text-sm text-slate-700">
+                    <p className="text-sm text-slate-700 dark:text-slate-300">
                       Showing <span className="font-medium">{startIndex + 1}</span> to{' '}
                       <span className="font-medium">
                         {Math.min(startIndex + ITEMS_PER_PAGE, filteredEncounters.length)}
@@ -481,9 +477,9 @@ export default function Encounters() {
                     </p>
                   </div>
                   <div className="flex items-center gap-4">
-                    <span className="text-sm text-slate-700">
-                      Page <span className="font-semibold text-slate-900">{currentPage}</span> of{' '}
-                      <span className="font-semibold text-slate-900">{totalPages}</span>
+                    <span className="text-sm text-slate-700 dark:text-slate-300">
+                      Page <span className="font-semibold text-slate-900 dark:text-slate-100">{currentPage}</span> of{' '}
+                      <span className="font-semibold text-slate-900 dark:text-slate-100">{totalPages}</span>
                     </span>
                     <div className="flex gap-2">
                       <Button

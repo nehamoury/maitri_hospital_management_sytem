@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, useMemo } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
-import { api, errorMessage } from '../../lib/api'
+import { api, errorMessage, openDocPrint } from '../../lib/api'
 import { Can } from '../../lib/can'
+import { usePatientAccess } from '../../lib/patientAccess'
 import { Badge, EmptyState, Spinner } from '../../components/ui'
+import { toast } from 'sonner'
 import {
   Printer,
   Edit3,
@@ -30,8 +32,14 @@ import {
   Thermometer,
   History,
   Eye,
+  BedDouble,
+  Building2,
+  CheckCircle2,
+  Filter,
+  CalendarPlus,
+  Package,
 } from 'lucide-react'
-import { printPatientSlip } from '../../lib/patientPrint'
+import { printPatientSlip, printAppointmentSlip } from '../../lib/patientPrint'
 
 interface PatientRecord {
   id: string
@@ -199,6 +207,31 @@ interface TimelineAdmission {
   diet_orders: TimelineAdmissionDiet[]
 }
 
+interface TimelineLabItem {
+  test_name: string
+  status: string
+  result_value?: string
+  result_unit?: string
+  result_text?: string
+  result_flag?: string
+  reference_range?: string
+  remarks?: string
+}
+
+interface TimelineLabOrder {
+  order_id: string
+  order_no: string
+  ordered_by: string
+  priority: string
+  status: string
+  clinical_notes?: string
+  reviewed_by?: string
+  doctor_remarks?: string
+  sample_collected: boolean
+  created_at: string
+  items: TimelineLabItem[]
+}
+
 interface Timeline {
   patient_id: string
   uhid: string
@@ -209,16 +242,28 @@ interface Timeline {
   encounters: TimelineEncounter[]
   treatment_plans: TimelineTreatmentPlan[]
   admissions: TimelineAdmission[]
+  lab_orders: TimelineLabOrder[]
 }
 
 interface Appointment {
   id: string
+  patient_id?: string
+  doctor_id?: string
   doctor_name: string
   appointment_date: string
   token_number: number
+  time_slot?: string
   status: string
   reason: string
   created_at: string
+}
+
+interface DoctorInfo {
+  id: string
+  full_name: string
+  department_name?: string
+  specialization?: string
+  room_no?: string
 }
 
 interface PrescriptionBadgeItem {
@@ -286,10 +331,48 @@ interface PatientDocument {
   created_at: string
 }
 
+interface DispensingItem {
+  medicine: string
+  quantity: number
+  unit_price: number
+  amount: number
+  batch_numbers?: string[]
+}
+
+interface DispensingEntry {
+  id: string
+  prescription_id: string
+  prescription_status: string
+  status: string
+  dispensed_at: string
+  bill_no?: string
+  bill_id?: string
+  net_amount: number
+  dispensed_by: string
+  notes?: string
+  items: DispensingItem[]
+}
+
+interface DispensingReturn {
+  dispensing_id: string
+  returned_at: string
+  reason: string
+  bill_no?: string
+  refund_amount: number
+  items: DispensingItem[]
+}
+
+interface PharmacyHistory {
+  patient_id: string
+  dispensings: DispensingEntry[]
+  returns: DispensingReturn[]
+  total_dispensed_amount: number
+}
+
 const DOC_TYPES = ['REPORT', 'ID_PROOF', 'CONSENT', 'REFERRAL', 'DISCHARGE', 'OTHER']
 const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']
 
-type TabKey = 'personal' | 'timeline' | 'appointments' | 'prescriptions' | 'bills' | 'documents' | 'lab'
+type TabKey = 'personal' | 'timeline' | 'appointments' | 'prescriptions' | 'bills' | 'documents' | 'lab' | 'dispensing'
 
 function KeyValueRow({
   label,
@@ -319,6 +402,7 @@ function KeyValueRow({
 export default function PatientDetail() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const access = usePatientAccess()
   const [data, setData] = useState<Timeline | null>(null)
   const [patient, setPatient] = useState<PatientRecord | null>(null)
   const [error, setError] = useState('')
@@ -327,10 +411,14 @@ export default function PatientDetail() {
   const [saving, setSaving] = useState(false)
   const [activeTab, setActiveTab] = useState<TabKey>('personal')
   const [appointments, setAppointments] = useState<Appointment[]>([])
+  const [doctors, setDoctors] = useState<DoctorInfo[]>([])
+  const [appointmentFilter, setAppointmentFilter] = useState<'ALL' | 'SCHEDULED' | 'PAST' | 'COMPLETED' | 'CANCELLED'>('ALL')
+  const [updatingApptId, setUpdatingApptId] = useState<string | null>(null)
   const [prescriptions, setPrescriptions] = useState<PrescriptionBadge[]>([])
   const [bills, setBills] = useState<Bill[]>([])
   const [docs, setDocs] = useState<PatientDocument[]>([])
   const [labOrders, setLabOrders] = useState<any[]>([])
+  const [pharmacyHistory, setPharmacyHistory] = useState<PharmacyHistory | null>(null)
   const [docError, setDocError] = useState('')
   const [uploading, setUploading] = useState(false)
   const [selFile, setSelFile] = useState<File | null>(null)
@@ -375,85 +463,142 @@ export default function PatientDetail() {
     is_active: true,
   })
 
-  const loadData = useCallback(() => {
+  const loadData = useCallback(async () => {
     setLoading(true)
     setError('')
-    Promise.all([
-      api.get<{ data: Timeline }>(`/patients/${id}/timeline`).catch(() => ({
-        data: {
-          data: {
-            patient_id: '',
-            uhid: '',
-            patient_name: '',
-            gender: '',
-            age: 0,
-            mobile: '',
-            encounters: [],
-            treatment_plans: [],
-            admissions: [],
-          },
-        },
-      })),
-      api.get<{ data: PatientRecord }>(`/patients/${id}`),
-      api.get<{ data: Appointment[] }>(`/appointments?patient_id=${id}`).catch(() => ({ data: { data: [] } })),
-      api.get<{ data: PrescriptionBadge[] }>(`/prescriptions?patient_id=${id}`).catch(() => ({ data: { data: [] } })),
-      api.get<{ data: Bill[] }>(`/bills?patient_id=${id}`).catch(() => ({ data: { data: [] } })),
-      api.get<{ data: PatientDocument[] }>(`/patients/${id}/documents`).catch(() => ({ data: { data: [] } })),
-      api.get<{ data: any[] }>(`/patients/${id}/lab-orders`).catch(() => ({ data: { data: [] } })),
-    ])
-      .then(([tl, pat, appts, rx, bls, dcs, labs]) => {
-        setData(tl.data.data)
-        const p = pat.data.data
-        setPatient(p)
-        setAppointments(appts.data.data || [])
-        setPrescriptions(rx.data.data || [])
-        setBills(bls.data.data || [])
-        setDocs(dcs.data.data || [])
-        setLabOrders(labs.data.data || [])
-        // Populate edit form
-        setForm({
-          full_name: p.full_name || '',
-          gender: p.gender || 'MALE',
-          dob: p.dob ? p.dob.split('T')[0] : '',
-          age: String(p.age ?? 0),
-          mobile: p.mobile || '',
-          alternate_mobile: p.alternate_mobile || '',
-          email: p.email || '',
-          blood_group: p.blood_group || '',
-          marital_status: p.marital_status || '',
-          occupation: p.occupation || '',
-          photo_url: p.photo_url || '',
-          address: p.address || '',
-          city: p.city || '',
-          state: p.state || '',
-          district: p.district || '',
-          pincode: p.pincode || '',
-          country: p.country || 'India',
-          emergency_contact_name: p.emergency_contact_name || '',
-          emergency_contact_relation: p.emergency_contact_relation || '',
-          emergency_contact: p.emergency_contact || '',
-          emergency_contact_address: p.emergency_contact_address || '',
-          height_cm: p.height_cm ? String(p.height_cm) : '',
-          weight_kg: p.weight_kg ? String(p.weight_kg) : '',
-          blood_pressure: p.blood_pressure || '',
-          pulse: p.pulse || '',
-          sugar: p.sugar || '',
-          allergies: p.allergies || '',
-          chronic_diseases: p.chronic_diseases || '',
-          current_medication: p.current_medication || '',
-          registration_type: p.registration_type || 'WALK_IN',
-          referred_by: p.referred_by || '',
-          remarks: p.remarks || '',
-          is_active: p.is_active ?? true,
-        })
+    try {
+      const timelinePromise = access.canSeeTimeline
+        ? api.get<{ data: Timeline }>(`/patients/${id}/timeline`).catch(() => null)
+        : Promise.resolve(null)
+      const patientPromise = api.get<{ data: PatientRecord }>(`/patients/${id}`)
+      const appointmentsPromise = access.canSeeAppointments
+        ? api.get<{ data: Appointment[] }>(`/appointments?patient_id=${id}`).catch(() => null)
+        : Promise.resolve(null)
+      const prescriptionsPromise = access.canSeePrescriptions
+        ? api.get<{ data: PrescriptionBadge[] }>(`/prescriptions?patient_id=${id}`).catch(() => null)
+        : Promise.resolve(null)
+      const billsPromise = access.canSeeBilling
+        ? api.get<{ data: Bill[] }>(`/bills?patient_id=${id}${access.isPharmacist ? '&type=PHARMACY' : ''}`).catch(() => null)
+        : Promise.resolve(null)
+      const docsPromise = access.canSeeDocuments
+        ? api.get<{ data: PatientDocument[] }>(`/patients/${id}/documents`).catch(() => null)
+        : Promise.resolve(null)
+      const labPromise = access.canSeeLabModule
+        ? api.get<{ data: any[] }>(`/patients/${id}/lab-orders`).catch(() => null)
+        : Promise.resolve(null)
+      const doctorsPromise =
+        access.canSeeAppointments && access.can('doctor.view')
+          ? api.get<{ data: DoctorInfo[] }>('/doctors').catch(() => null)
+          : Promise.resolve(null)
+      const pharmacyPromise = access.canSeeDispensing
+        ? api.get<{ data: PharmacyHistory }>(`/patients/${id}/pharmacy-history`).catch(() => null)
+        : Promise.resolve(null)
+
+      const [tlRes, patRes, apptRes, rxRes, billRes, docRes, labRes, docLookupRes, pharmRes] = await Promise.all([
+        timelinePromise,
+        patientPromise,
+        appointmentsPromise,
+        prescriptionsPromise,
+        billsPromise,
+        docsPromise,
+        labPromise,
+        doctorsPromise,
+        pharmacyPromise,
+      ])
+
+      if (tlRes?.data?.data) setData(tlRes.data.data)
+      else setData({
+        patient_id: '',
+        uhid: '',
+        patient_name: '',
+        gender: '',
+        age: 0,
+        mobile: '',
+        encounters: [],
+        treatment_plans: [],
+        admissions: [],
+        lab_orders: [],
       })
-      .catch((err) => setError(errorMessage(err, 'Failed to load patient profile')))
-      .finally(() => setLoading(false))
-  }, [id])
+
+      const p = patRes.data.data
+      setPatient(p)
+      if (apptRes?.data?.data) setAppointments(apptRes.data.data || [])
+      else setAppointments([])
+      if (rxRes?.data?.data) setPrescriptions(rxRes.data.data || [])
+      else setPrescriptions([])
+      if (billRes?.data?.data) setBills(billRes.data.data || [])
+      else setBills([])
+      if (docRes?.data?.data) setDocs(docRes.data.data || [])
+      else setDocs([])
+      if (labRes?.data?.data) setLabOrders(labRes.data.data || [])
+      else setLabOrders([])
+      if (docLookupRes?.data?.data) setDoctors(docLookupRes.data.data || [])
+      else setDoctors([])
+      if (pharmRes?.data?.data) setPharmacyHistory(pharmRes.data.data)
+      else setPharmacyHistory(null)
+
+      // Populate edit form
+      setForm({
+        full_name: p.full_name || '',
+        gender: p.gender || 'MALE',
+        dob: p.dob ? p.dob.split('T')[0] : '',
+        age: String(p.age ?? 0),
+        mobile: p.mobile || '',
+        alternate_mobile: p.alternate_mobile || '',
+        email: p.email || '',
+        blood_group: p.blood_group || '',
+        marital_status: p.marital_status || '',
+        occupation: p.occupation || '',
+        photo_url: p.photo_url || '',
+        address: p.address || '',
+        city: p.city || '',
+        state: p.state || '',
+        district: p.district || '',
+        pincode: p.pincode || '',
+        country: p.country || 'India',
+        emergency_contact_name: p.emergency_contact_name || '',
+        emergency_contact_relation: p.emergency_contact_relation || '',
+        emergency_contact: p.emergency_contact || '',
+        emergency_contact_address: p.emergency_contact_address || '',
+        height_cm: p.height_cm ? String(p.height_cm) : '',
+        weight_kg: p.weight_kg ? String(p.weight_kg) : '',
+        blood_pressure: p.blood_pressure || '',
+        pulse: p.pulse || '',
+        sugar: p.sugar || '',
+        allergies: p.allergies || '',
+        chronic_diseases: p.chronic_diseases || '',
+        current_medication: p.current_medication || '',
+        registration_type: p.registration_type || 'WALK_IN',
+        referred_by: p.referred_by || '',
+        remarks: p.remarks || '',
+        is_active: p.is_active ?? true,
+      })
+    } catch (err) {
+      setError(errorMessage(err, 'Failed to load patient profile'))
+    } finally {
+      setLoading(false)
+    }
+  }, [id, access])
 
   useEffect(() => {
     loadData()
   }, [loadData])
+
+  const allowedTabs = useMemo(() => {
+    const keys: TabKey[] = ['personal']
+    if (access.canSeeAppointments) keys.push('appointments')
+    if (access.canSeeTimeline) keys.push('timeline')
+    if (access.canSeePrescriptions) keys.push('prescriptions')
+    if (access.canSeeBilling) keys.push('bills')
+    if (access.canSeeDocuments) keys.push('documents')
+    if (access.canSeeLabResults) keys.push('lab')
+    if (access.canSeeDispensing) keys.push('dispensing')
+    return keys
+  }, [access])
+
+  useEffect(() => {
+    if (!allowedTabs.includes(activeTab)) setActiveTab('personal')
+  }, [allowedTabs, activeTab])
 
   const uploadDoc = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -538,20 +683,164 @@ export default function PatientDetail() {
     }
   }
 
-  if (error && !patient) return <EmptyState message={error} />
-  if (loading || !data || !patient) return <Spinner label="Loading patient profile..." />
-
   const statusColor = (s: string) =>
     s === 'COMPLETED' ? 'green' : s === 'CANCELLED' ? 'red' : s === 'IN_CONSULTATION' ? 'blue' : 'amber'
 
+  // Doctors lookup map
+  const doctorsMap = useMemo(() => new Map(doctors.map((d) => [d.id, d])), [doctors])
+
+  // Clean doctor name helper (fixes "Dr. Dr. Shilpa Shetty" and "Dr.")
+  const cleanDoctorName = (rawName?: string) => {
+    if (!rawName || !rawName.trim()) return 'Consulting Vaidya'
+    let name = rawName.trim()
+    name = name.replace(/^(Dr\.?\s*)+/i, '').trim()
+    return name ? `Dr. ${name}` : 'Consulting Vaidya'
+  }
+
+  // Doctor avatar initials
+  const getDoctorInitials = (name?: string) => {
+    const clean = (name || '').replace(/^(Dr\.?\s*)+/i, '').trim()
+    if (!clean) return 'MD'
+    const parts = clean.split(' ').filter(Boolean)
+    if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+    return clean.slice(0, 2).toUpperCase()
+  }
+
+  // Parse [In-person (OPD)] reason format
+  const parseReason = (rawReason?: string) => {
+    if (!rawReason) return { mode: 'In-person (OPD)', cleanReason: '' }
+    const match = rawReason.match(/^\[(.*?)\]\s*(.*)$/)
+    if (match) {
+      return { mode: match[1] || 'In-person (OPD)', cleanReason: match[2].trim() }
+    }
+    return { mode: 'In-person (OPD)', cleanReason: rawReason.trim() }
+  }
+
+  // Past & Today appointment check helpers
+  const isPastAppointment = (dateStr?: string) => {
+    if (!dateStr) return false
+    const today = new Date()
+    today.setHours(0, 0, 0, 0)
+    const apptDate = new Date(dateStr)
+    apptDate.setHours(0, 0, 0, 0)
+    return apptDate.getTime() < today.getTime()
+  }
+
+  const isTodayAppointment = (dateStr?: string) => {
+    if (!dateStr) return false
+    const today = new Date()
+    today.setHours(0, 0, 0, 0)
+    const apptDate = new Date(dateStr)
+    apptDate.setHours(0, 0, 0, 0)
+    return apptDate.getTime() === today.getTime()
+  }
+
+  // Active IPD admission check (ADMITTED or TRANSFERRED)
+  const activeAdmission = useMemo(() => {
+    return data?.admissions?.find((a) => a.status === 'ADMITTED' || a.status === 'TRANSFERRED')
+  }, [data?.admissions])
+
+  // Sort appointments so newest / live real-time bookings appear at the top!
+  const sortedAppointments = useMemo(() => {
+    return [...appointments].sort((a, b) => {
+      const dateA = new Date(a.appointment_date).getTime()
+      const dateB = new Date(b.appointment_date).getTime()
+      if (dateB !== dateA) return dateB - dateA
+      return new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime()
+    })
+  }, [appointments])
+
+  // Appointment metrics
+  const apptStats = useMemo(() => {
+    const total = appointments.length
+    // Active scheduled are upcoming or today's appointments awaiting consultation
+    const scheduled = appointments.filter((a) => a.status === 'SCHEDULED' && !isPastAppointment(a.appointment_date)).length
+    // Past uncompleted appointments whose date has already passed
+    const pastMissed = appointments.filter((a) => a.status === 'SCHEDULED' && isPastAppointment(a.appointment_date)).length
+    const completed = appointments.filter((a) => a.status === 'COMPLETED').length
+    const cancelled = appointments.filter((a) => a.status === 'CANCELLED').length
+    return { total, scheduled, pastMissed, completed, cancelled }
+  }, [appointments])
+
+  // Filtered appointments
+  const filteredPatientAppointments = useMemo(() => {
+    if (appointmentFilter === 'ALL') return sortedAppointments
+    if (appointmentFilter === 'SCHEDULED') {
+      return sortedAppointments.filter((a) => a.status === 'SCHEDULED' && !isPastAppointment(a.appointment_date))
+    }
+    if (appointmentFilter === 'PAST') {
+      return sortedAppointments.filter((a) => a.status === 'SCHEDULED' && isPastAppointment(a.appointment_date))
+    }
+    return sortedAppointments.filter((a) => a.status === appointmentFilter)
+  }, [sortedAppointments, appointmentFilter])
+
+  if (error && !patient) return <EmptyState message={error} />
+  if (loading || !data || !patient) return <Spinner label="Loading patient profile..." />
+
+  // Print appointment slip
+  const handlePrintAppointment = (a: Appointment) => {
+    if (!patient) return
+    const doc = a.doctor_id ? doctorsMap.get(a.doctor_id) : undefined
+    const docName = cleanDoctorName(a.doctor_name || doc?.full_name)
+    const deptName = doc?.department_name || 'Ayurveda General OPD'
+    const spec = doc?.specialization || 'BAMS / MD (Ayu)'
+    const { cleanReason } = parseReason(a.reason)
+
+    printAppointmentSlip({
+      id: a.id,
+      token_number: a.token_number,
+      appointment_date: a.appointment_date,
+      time_slot: a.time_slot || '09:00 AM',
+      status: a.status,
+      patient_name: patient.full_name,
+      patient_uhid: patient.uhid,
+      patient_mobile: patient.mobile,
+      doctor_name: docName,
+      department_name: deptName,
+      specialization: spec,
+      consultation_fee: 0,
+      reason: cleanReason || a.reason,
+    })
+  }
+
+  // Quick update appointment status
+  const updateAppointmentStatus = async (apptId: string, newStatus: 'COMPLETED' | 'CANCELLED') => {
+    setUpdatingApptId(apptId)
+    try {
+      await api.put(`/appointments/${apptId}/status`, { status: newStatus })
+      toast.success(`Appointment marked as ${newStatus}`)
+      const res = await api.get<{ data: Appointment[] }>(`/appointments?patient_id=${id}`)
+      setAppointments(res.data.data || [])
+    } catch (err) {
+      toast.error(errorMessage(err, 'Failed to update appointment status'))
+    } finally {
+      setUpdatingApptId(null)
+    }
+  }
+
   const TABS: { key: TabKey; label: string; icon: any; count?: number }[] = [
     { key: 'personal', label: 'Profile', icon: User },
-    { key: 'appointments', label: 'Appointments', icon: Calendar, count: appointments.length },
-    { key: 'timeline', label: 'Care Timeline', icon: Clock, count: data?.encounters?.length || 0 },
-    { key: 'prescriptions', label: 'Prescriptions', icon: Pill, count: prescriptions.length },
-    { key: 'bills', label: 'Billing & Invoices', icon: Receipt, count: bills.length },
-    { key: 'documents', label: 'Documents', icon: FileText, count: docs.length },
-    { key: 'lab', label: 'Lab Orders', icon: FlaskConical, count: labOrders.length },
+    ...(access.canSeeAppointments
+      ? [{ key: 'appointments' as TabKey, label: 'Appointments', icon: Calendar, count: appointments.length }]
+      : []),
+    ...(access.canSeeTimeline
+      ? [{ key: 'timeline' as TabKey, label: 'Care Timeline', icon: Clock, count: data?.encounters?.length || 0 }]
+      : []),
+    ...(access.canSeePrescriptions
+      ? [{ key: 'prescriptions' as TabKey, label: 'Prescriptions', icon: Pill, count: prescriptions.length }]
+      : []),
+    ...(access.canSeeBilling
+      ? [{ key: 'bills' as TabKey, label: access.isPharmacist ? 'Pharmacy Billing' : 'Billing & Invoices', icon: Receipt, count: bills.length }]
+      : []),
+    ...(access.canSeeDocuments
+      ? [{ key: 'documents' as TabKey, label: 'Documents', icon: FileText, count: docs.length }]
+      : []),
+    ...(access.canSeeLabResults
+      ? [{ key: 'lab' as TabKey, label: access.canSeeLabModule ? 'Lab Orders' : 'Lab Results', icon: FlaskConical, count: access.canSeeLabModule ? labOrders.length : (data?.lab_orders?.length || 0) }]
+      : []),
+    ...(access.canSeeDispensing
+      ? [{ key: 'dispensing' as TabKey, label: 'Dispensing', icon: Package, count: (pharmacyHistory?.dispensings?.length || 0) + (pharmacyHistory?.returns?.length || 0) }]
+      : []),
   ]
 
   return (
@@ -621,6 +910,31 @@ export default function PatientDetail() {
               </button>
             </Link>
           </Can>
+
+          {/* Admit to IPD or View Active IPD Admission */}
+          {access.canViewAdmission && (activeAdmission ? (
+            <Link to={`/admin/admissions/${activeAdmission.admission_id}`}>
+              <button
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 text-xs sm:text-sm font-bold shadow-xs hover:shadow transition-all cursor-pointer ring-2 ring-emerald-400/50"
+                title={`Patient is currently admitted (Bed: ${activeAdmission.bed_no || 'Assigned'}, Ward: ${activeAdmission.ward_name || 'General'}). Click to open IPD Case.`}
+              >
+                <BedDouble className="h-4 w-4" />
+                <span>Currently in IPD ({activeAdmission.bed_no ? `Bed ${activeAdmission.bed_no}` : 'Admitted'})</span>
+              </button>
+            </Link>
+          ) : (
+            <Can permission="admission.create">
+              <Link to={`/admin/admissions?patient_id=${patient.id}`}>
+                <button
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-2 text-xs sm:text-sm font-semibold shadow-xs hover:shadow transition-all cursor-pointer"
+                  title="Shift / Admit patient to IPD"
+                >
+                  <BedDouble className="h-4 w-4" />
+                  <span>Admit to IPD</span>
+                </button>
+              </Link>
+            </Can>
+          ))}
         </div>
       </div>
 
@@ -712,6 +1026,12 @@ export default function PatientDetail() {
                   </p>
 
                   <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    {access.canViewAdmission && activeAdmission && (
+                      <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300">
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                        IPD Inpatient ({activeAdmission.bed_no ? `Bed ${activeAdmission.bed_no}` : 'Admitted'})
+                      </span>
+                    )}
                     <span
                       className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
                         patient.is_active
@@ -721,7 +1041,7 @@ export default function PatientDetail() {
                     >
                       {patient.is_active ? 'Active' : 'Inactive'}
                     </span>
-                    {((data?.encounters?.length || 0) + appointments.length) > 1 ? (
+                    {((data?.encounters?.length || 0) + (access.canSeeAppointments ? appointments.length : 0)) > 1 ? (
                       <span className="inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-bold bg-purple-50 text-purple-700 ring-1 ring-purple-600/30 dark:bg-purple-950/50 dark:text-purple-300">
                         🔁 Returning ({data?.encounters?.length || 0} Visits)
                       </span>
@@ -752,7 +1072,7 @@ export default function PatientDetail() {
                   <KeyValueRow label="Registration Type" value={patient.registration_type || 'WALK_IN'} />
                   {patient.referred_by && <KeyValueRow label="Referred By" value={patient.referred_by} />}
                   <KeyValueRow label="Total Encounters" value={data?.encounters?.length || 0} />
-                  <KeyValueRow label="Total Bookings" value={appointments.length} />
+                  {access.canSeeAppointments && <KeyValueRow label="Total Bookings" value={appointments.length} />}
                 </div>
               </div>
 
@@ -785,7 +1105,7 @@ export default function PatientDetail() {
 
           {/* Right Column (8 Cols): Appointments, Vital Signs, Visit History */}
           <div className="lg:col-span-8 xl:col-span-8 space-y-5">
-            {/* Card 1: Appointments Section */}
+            {access.canSeeAppointments && (
             <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs">
               <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800 mb-4">
                 <h3 className="text-sm sm:text-base font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-2">
@@ -811,52 +1131,82 @@ export default function PatientDetail() {
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {appointments.slice(0, 2).map((appt) => (
-                    <div
-                      key={appt.id}
-                      className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 p-4 space-y-3"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span
-                          className={`inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-bold ${
-                            appt.status === 'COMPLETED'
-                              ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400'
-                              : appt.status === 'CANCELLED'
-                              ? 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-400'
-                              : 'bg-teal-50 text-teal-700 dark:bg-teal-950/40 dark:text-teal-400'
-                          }`}
-                        >
-                          {appt.status}
-                        </span>
-                        <div className="grid h-7 w-7 place-items-center rounded-lg bg-teal-100 dark:bg-teal-900/40 text-teal-700 dark:text-teal-300">
-                          <Calendar className="h-3.5 w-3.5" />
+                  {sortedAppointments.slice(0, 2).map((appt) => {
+                    const isPast = isPastAppointment(appt.appointment_date)
+                    const isToday = isTodayAppointment(appt.appointment_date)
+                    const displayStatus =
+                      appt.status === 'SCHEDULED' && isPast ? 'MISSED / PAST' : appt.status
+
+                    return (
+                      <div
+                        key={appt.id}
+                        className={`rounded-xl border p-4 space-y-3 transition-all ${
+                          isToday && appt.status === 'SCHEDULED'
+                            ? 'border-emerald-300 bg-emerald-50/40 dark:border-emerald-800 dark:bg-emerald-950/20 shadow-xs'
+                            : isPast && appt.status === 'SCHEDULED'
+                            ? 'border-slate-200/80 bg-slate-50/60 dark:border-slate-800 dark:bg-slate-800/30 opacity-90'
+                            : 'border-slate-200/80 bg-slate-50/50 dark:border-slate-800 dark:bg-slate-800/30'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className={`inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-bold ${
+                                displayStatus === 'COMPLETED'
+                                  ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400'
+                                  : displayStatus === 'CANCELLED'
+                                  ? 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-400'
+                                  : displayStatus === 'MISSED / PAST'
+                                  ? 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-300'
+                                  : 'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300'
+                              }`}
+                            >
+                              {displayStatus}
+                            </span>
+                            {isToday && appt.status === 'SCHEDULED' && (
+                              <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-100 dark:bg-emerald-950/60 px-1.5 py-0.5 rounded">
+                                Live Today
+                              </span>
+                            )}
+                            {isPast && appt.status === 'SCHEDULED' && (
+                              <span className="text-[10px] font-medium text-slate-400 dark:text-slate-500">
+                                (Old / Date Passed)
+                              </span>
+                            )}
+                          </div>
+                          <div className="grid h-7 w-7 place-items-center rounded-lg bg-teal-100 dark:bg-teal-900/40 text-teal-700 dark:text-teal-300">
+                            <Calendar className="h-3.5 w-3.5" />
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2 text-xs">
+                          <div>
+                            <p className="text-[10px] uppercase font-bold text-slate-400">Doctor</p>
+                            <p className="font-semibold text-slate-800 dark:text-slate-200 truncate">
+                              {cleanDoctorName(appt.doctor_name)}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-[10px] uppercase font-bold text-slate-400">Queue Token</p>
+                            <p className="font-semibold text-slate-800 dark:text-slate-200 truncate">Token #{appt.token_number}</p>
+                          </div>
+                          <div>
+                            <p className="text-[10px] uppercase font-bold text-slate-400">Date</p>
+                            <p className="font-semibold text-slate-800 dark:text-slate-200">
+                              {new Date(appt.appointment_date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-[10px] uppercase font-bold text-slate-400">Reason / Type</p>
+                            <p className="font-semibold text-slate-800 dark:text-slate-200 truncate">{appt.reason || 'OPD Consultation'}</p>
+                          </div>
                         </div>
                       </div>
-                      <div className="grid grid-cols-2 gap-2 text-xs">
-                        <div>
-                          <p className="text-[10px] uppercase font-bold text-slate-400">Doctor</p>
-                          <p className="font-semibold text-slate-800 dark:text-slate-200 truncate">{appt.doctor_name || 'Dr. Assigned'}</p>
-                        </div>
-                        <div>
-                          <p className="text-[10px] uppercase font-bold text-slate-400">Queue Token</p>
-                          <p className="font-semibold text-slate-800 dark:text-slate-200 truncate">Token #{appt.token_number}</p>
-                        </div>
-                        <div>
-                          <p className="text-[10px] uppercase font-bold text-slate-400">Date</p>
-                          <p className="font-semibold text-slate-800 dark:text-slate-200">
-                            {new Date(appt.appointment_date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-[10px] uppercase font-bold text-slate-400">Reason / Type</p>
-                          <p className="font-semibold text-slate-800 dark:text-slate-200 truncate">{appt.reason || 'OPD Consultation'}</p>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
+                    )
+                  })}
                 </div>
               )}
             </div>
+            )}
 
             {/* Card 2: Vital Signs Section */}
             <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs">
@@ -970,7 +1320,43 @@ export default function PatientDetail() {
               )}
             </div>
 
-            {/* Card 3: Visit History Section (Tabular View Matching User Reference Screenshot) */}
+            {access.canSeePrescriptions && (
+            <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800 mb-4">
+                <h3 className="text-sm sm:text-base font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                  <Pill className="h-4 w-4 text-teal-600 dark:text-teal-400" />
+                  Current Medications
+                </h3>
+              </div>
+              {(() => {
+                const active = prescriptions.filter((rx) => rx.status !== 'CANCELLED')
+                const latest = [...active].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())[0]
+                const items = latest?.items || []
+                return items.length === 0 ? (
+                  <div className="py-4 text-xs text-slate-500 dark:text-slate-400">
+                    {patient?.current_medication ? (
+                      <p className="text-slate-700 dark:text-slate-300">{patient.current_medication}</p>
+                    ) : (
+                      <p>No current medications recorded.</p>
+                    )}
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {items.map((it, i) => (
+                      <div key={i} className="flex items-center justify-between rounded-xl border border-slate-100 dark:border-slate-800 px-3 py-2 text-xs">
+                        <span className="font-semibold text-slate-800 dark:text-slate-200">{it.medicine}</span>
+                        <span className="text-slate-500 dark:text-slate-400">
+                          {[it.dose, it.frequency, it.duration].filter(Boolean).join(' • ')} · {it.dispensed_qty}/{it.quantity}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )
+              })()}
+            </div>
+            )}
+
+            {access.canSeeTimeline && (
             <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs">
               <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800 mb-4">
                 <h3 className="text-sm sm:text-base font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-2">
@@ -1098,6 +1484,8 @@ export default function PatientDetail() {
                 </div>
               )}
             </div>
+            )}
+
           </div>
         </div>
       )}
@@ -1204,10 +1592,14 @@ export default function PatientDetail() {
                                 ? 'green'
                                 : rx.status === 'PARTIALLY_DISPENSED'
                                 ? 'amber'
+                                : rx.status === 'VERIFIED'
+                                ? 'purple'
+                                : rx.status === 'CANCELLED'
+                                ? 'red'
                                 : 'blue'
                             }
                           >
-                            {rx.status}
+                            {rx.status.replace('_', ' ')}
                           </Badge>
                         </div>
                         <div className="overflow-x-auto">
@@ -1343,47 +1735,368 @@ export default function PatientDetail() {
         </div>
       )}
 
-      {/* 7. TAB CONTENT: Appointments */}
+      {/* 7. TAB CONTENT: Appointments (Redesigned & Enhanced) */}
       {activeTab === 'appointments' && (
-        <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
-          <div className="flex items-center justify-between pb-4 mb-5 border-b border-slate-100 dark:border-slate-800">
-            <div>
-              <h2 className="text-base font-semibold text-slate-800 dark:text-slate-100">Patient Appointments</h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">Scheduled OPD consultations and visits</p>
+        <div className="space-y-6 animate-in fade-in duration-200">
+          {/* Top Metric Strip */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+            <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-2xs">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Total Bookings</span>
+                <div className="h-8 w-8 rounded-xl bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 flex items-center justify-center font-bold">
+                  <Calendar className="h-4 w-4" />
+                </div>
+              </div>
+              <p className="mt-2 text-2xl font-bold text-slate-800 dark:text-slate-100 font-mono">{apptStats.total}</p>
+              <span className="text-[11px] text-slate-400">All recorded visits</span>
             </div>
-            <Can permission="appointment.create">
-              <Link to={`/admin/appointments?patient_id=${patient.id}&patient_name=${encodeURIComponent(patient.full_name)}`}>
-                <button className="rounded-full bg-teal-700 hover:bg-teal-800 text-white px-4 py-2 text-xs font-semibold shadow-sm cursor-pointer">
-                  + New Appointment
-                </button>
-              </Link>
-            </Can>
+
+            <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-2xs">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-amber-600 dark:text-amber-400 uppercase tracking-wider">Live Scheduled</span>
+                <div className="h-8 w-8 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                  <Clock className="h-4 w-4" />
+                </div>
+              </div>
+              <p className="mt-2 text-2xl font-bold text-amber-600 dark:text-amber-400 font-mono">{apptStats.scheduled}</p>
+              <span className="text-[11px] text-slate-400">Today &amp; Upcoming Visits</span>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-2xs">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider">Past / Missed</span>
+                <div className="h-8 w-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center">
+                  <History className="h-4 w-4" />
+                </div>
+              </div>
+              <p className="mt-2 text-2xl font-bold text-slate-700 dark:text-slate-300 font-mono">{apptStats.pastMissed}</p>
+              <span className="text-[11px] text-slate-400">Old date elapsed</span>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-2xs">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">Completed</span>
+                <div className="h-8 w-8 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                  <CheckCircle2 className="h-4 w-4" />
+                </div>
+              </div>
+              <p className="mt-2 text-2xl font-bold text-emerald-600 dark:text-emerald-400 font-mono">{apptStats.completed}</p>
+              <span className="text-[11px] text-slate-400">Consultation done</span>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-2xs">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-rose-600 dark:text-rose-400 uppercase tracking-wider">Cancelled</span>
+                <div className="h-8 w-8 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center">
+                  <X className="h-4 w-4" />
+                </div>
+              </div>
+              <p className="mt-2 text-2xl font-bold text-rose-600 dark:text-rose-400 font-mono">{apptStats.cancelled}</p>
+              <span className="text-[11px] text-slate-400">Cancelled visits</span>
+            </div>
           </div>
 
-          {appointments.length === 0 ? (
-            <EmptyState message="No appointments scheduled for this patient" />
-          ) : (
-            <div className="divide-y divide-slate-100 dark:divide-slate-800">
-              {appointments.map((a) => (
-                <div key={a.id} className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div>
-                    <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">Dr. {a.doctor_name}</h3>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                      {new Date(a.appointment_date).toLocaleDateString('en-IN', {
-                        weekday: 'short',
-                        day: 'numeric',
-                        month: 'short',
-                        year: 'numeric',
-                      })}{' '}
-                      • Token #{a.token_number}
-                    </p>
-                    {a.reason && <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">{a.reason}</p>}
-                  </div>
-                  <Badge color={statusColor(a.status)}>{a.status}</Badge>
-                </div>
-              ))}
+          {/* Main Card with Filter Pills & Appointment Cards List */}
+          <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 shadow-sm space-y-6">
+            {/* Header + Action Bar */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
+              <div>
+                <h2 className="text-base sm:text-lg font-bold text-slate-800 dark:text-slate-100">
+                  Patient Appointments &amp; OPD Visits
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Scheduled doctor consultations, token queue numbers, and clinical OPD visit history
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2 self-start sm:self-center">
+                <Can permission="appointment.create">
+                  <Link
+                    to={`/admin/appointments?patient_id=${patient.id}&patient_name=${encodeURIComponent(patient.full_name)}&tab=new`}
+                  >
+                    <button className="inline-flex items-center gap-1.5 rounded-full bg-teal-700 hover:bg-teal-800 text-white px-4 py-2 text-xs font-semibold shadow-xs hover:shadow transition-all cursor-pointer">
+                      <CalendarPlus className="h-4 w-4" />
+                      Book New Appointment
+                    </button>
+                  </Link>
+                </Can>
+              </div>
             </div>
-          )}
+
+            {/* Filter Pills */}
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mr-1">
+                <Filter className="h-3.5 w-3.5" /> Filter:
+              </span>
+              {(['ALL', 'SCHEDULED', 'PAST', 'COMPLETED', 'CANCELLED'] as const).map((st) => {
+                const count =
+                  st === 'ALL'
+                    ? apptStats.total
+                    : st === 'SCHEDULED'
+                    ? apptStats.scheduled
+                    : st === 'PAST'
+                    ? apptStats.pastMissed
+                    : st === 'COMPLETED'
+                    ? apptStats.completed
+                    : apptStats.cancelled
+                const isActive = appointmentFilter === st
+                const label =
+                  st === 'ALL'
+                    ? 'All Appointments'
+                    : st === 'PAST'
+                    ? 'Past / Missed'
+                    : st === 'SCHEDULED'
+                    ? 'Live Scheduled'
+                    : st.charAt(0) + st.slice(1).toLowerCase()
+                return (
+                  <button
+                    key={st}
+                    onClick={() => setAppointmentFilter(st)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                      isActive
+                        ? 'bg-teal-700 text-white shadow-xs'
+                        : 'bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700/80 text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    <span>{label}</span>
+                    <span
+                      className={`px-1.5 py-0.2 rounded-md text-[10px] font-mono font-bold ${
+                        isActive
+                          ? 'bg-white/20 text-white'
+                          : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
+                      }`}
+                    >
+                      {count}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+
+            {/* Appointments Cards Feed */}
+            {filteredPatientAppointments.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-12 px-4 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-850 text-center">
+                <div className="w-12 h-12 rounded-2xl bg-teal-50 dark:bg-teal-950/60 text-teal-600 flex items-center justify-center mb-3">
+                  <Calendar className="h-6 w-6" />
+                </div>
+                <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">
+                  {appointmentFilter === 'ALL'
+                    ? 'No appointments found'
+                    : `No ${appointmentFilter.toLowerCase()} appointments`}
+                </h3>
+                <p className="text-xs text-slate-400 dark:text-slate-500 mt-1 max-w-sm">
+                  {appointmentFilter === 'ALL'
+                    ? 'This patient has no appointments scheduled yet. Click below to schedule their first OPD visit.'
+                    : `There are currently no appointments matching "${appointmentFilter}".`}
+                </p>
+                {appointmentFilter === 'ALL' && (
+                  <Link
+                    to={`/admin/appointments?patient_id=${patient.id}&patient_name=${encodeURIComponent(patient.full_name)}&tab=new`}
+                    className="mt-4"
+                  >
+                    <button className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold shadow-xs">
+                      <CalendarPlus className="h-4 w-4" /> Book First Appointment
+                    </button>
+                  </Link>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {filteredPatientAppointments.map((a) => {
+                  const doc = a.doctor_id ? doctorsMap.get(a.doctor_id) : undefined
+                  const docName = cleanDoctorName(a.doctor_name || doc?.full_name)
+                  const deptName = doc?.department_name || 'Ayurveda General OPD'
+                  const specialization = doc?.specialization || 'BAMS / MD (Ayurveda)'
+                  const roomNo = doc?.room_no
+                  const { mode, cleanReason } = parseReason(a.reason)
+                  const isPast = isPastAppointment(a.appointment_date)
+                  const isToday = isTodayAppointment(a.appointment_date)
+                  const displayStatus = a.status === 'SCHEDULED' && isPast ? 'MISSED / PAST' : a.status
+
+                  const formattedDate = new Date(a.appointment_date).toLocaleDateString('en-IN', {
+                    weekday: 'long',
+                    day: 'numeric',
+                    month: 'short',
+                    year: 'numeric',
+                  })
+
+                  return (
+                    <div
+                      key={a.id}
+                      className={`rounded-2xl border bg-white dark:bg-slate-900 p-5 shadow-2xs hover:shadow-md transition-all space-y-4 ${
+                        isToday && a.status === 'SCHEDULED'
+                          ? 'border-emerald-300 dark:border-emerald-800'
+                          : isPast && a.status === 'SCHEDULED'
+                          ? 'border-slate-200 dark:border-slate-800 opacity-90'
+                          : 'border-slate-200/90 dark:border-slate-800'
+                      }`}
+                    >
+                      {/* Top Row: Doctor Info + Token Badge + Status */}
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-slate-100 dark:border-slate-800">
+                        <div className="flex items-center gap-3">
+                          <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-teal-600 to-emerald-700 text-white font-bold text-sm flex items-center justify-center shadow-xs shrink-0">
+                            {getDoctorInitials(docName)}
+                          </div>
+                          <div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                                {docName}
+                              </h3>
+                              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 border border-teal-200/60">
+                                {deptName}
+                              </span>
+                            </div>
+                            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-2">
+                              <span>{specialization}</span>
+                              {roomNo && (
+                                <>
+                                  <span className="text-slate-300 dark:text-slate-700">•</span>
+                                  <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                                    OPD Room {roomNo}
+                                  </span>
+                                </>
+                              )}
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* Token Pill & Status Badge */}
+                        <div className="flex items-center gap-2.5 self-start sm:self-center">
+                          <div className="px-3 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200/70 text-emerald-800 dark:text-emerald-300 text-xs font-bold font-mono">
+                            Token #{a.token_number}
+                          </div>
+                          {displayStatus === 'MISSED / PAST' ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-300 dark:border-slate-700">
+                              <History className="h-3 w-3" /> Past / Missed
+                            </span>
+                          ) : (
+                            <Badge color={statusColor(a.status)}>{a.status}</Badge>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Notice Banner for Live Today or Past Unattended */}
+                      {isToday && a.status === 'SCHEDULED' && (
+                        <div className="flex items-center gap-2 p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-emerald-800 dark:text-emerald-300 text-xs font-semibold">
+                          <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                          <span>आज का सक्रिय अपॉइंटमेंट (Today's Live Scheduled OPD Consultation)</span>
+                        </div>
+                      )}
+                      {isPast && a.status === 'SCHEDULED' && (
+                        <div className="flex items-center gap-2 p-2.5 rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-900/50 text-amber-800 dark:text-amber-300 text-xs font-medium">
+                          <Clock className="h-3.5 w-3.5 text-amber-600 shrink-0" />
+                          <span>यह अपॉइंटमेंट पिछली तारीख ({formattedDate}) का है और अटेंड नहीं हुआ था (Old Unattended Visit)।</span>
+                        </div>
+                      )}
+
+                      {/* Information Grid (Date, Slot, Mode) */}
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                        <div className="flex items-center gap-2.5 p-3 rounded-xl bg-slate-50/90 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
+                          <div className="p-2 rounded-lg bg-teal-100/70 dark:bg-teal-900/50 text-teal-700 dark:text-teal-300">
+                            <Calendar className="h-4 w-4" />
+                          </div>
+                          <div>
+                            <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">
+                              Appointment Date
+                            </span>
+                            <span className="font-semibold text-slate-800 dark:text-slate-200">
+                              {formattedDate}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2.5 p-3 rounded-xl bg-slate-50/90 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
+                          <div className="p-2 rounded-lg bg-blue-100/70 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300">
+                            <Clock className="h-4 w-4" />
+                          </div>
+                          <div>
+                            <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">
+                              OPD Time Slot
+                            </span>
+                            <span className="font-semibold text-slate-800 dark:text-slate-200">
+                              {a.time_slot || '09:00 AM (OPD Slot)'}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2.5 p-3 rounded-xl bg-slate-50/90 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
+                          <div className="p-2 rounded-lg bg-purple-100/70 dark:bg-purple-900/50 text-purple-700 dark:text-purple-300">
+                            <Building2 className="h-4 w-4" />
+                          </div>
+                          <div>
+                            <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">
+                              Visit Mode
+                            </span>
+                            <span className="font-semibold text-slate-800 dark:text-slate-200">
+                              {mode}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Chief Complaints / Clinical Reason Note Box */}
+                      {cleanReason ? (
+                        <div className="p-3 rounded-xl bg-amber-50/60 dark:bg-amber-950/30 border border-amber-200/60 dark:border-amber-900/40 text-xs">
+                          <span className="font-bold text-amber-900 dark:text-amber-300 uppercase text-[10px] tracking-wider block mb-0.5">
+                            Chief Complaints / Reason
+                          </span>
+                          <p className="text-slate-700 dark:text-slate-300">{cleanReason}</p>
+                        </div>
+                      ) : null}
+
+                      {/* Footer Actions */}
+                      <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+                        <button
+                          type="button"
+                          onClick={() => handlePrintAppointment(a)}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/60 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shadow-2xs cursor-pointer"
+                          title="Print Official Appointment Slip & Token"
+                        >
+                          <Printer className="h-3.5 w-3.5 text-teal-600" />
+                          Print Appointment Slip
+                        </button>
+
+                        <div className="flex items-center gap-2">
+                          {a.status === 'SCHEDULED' && access.canUpdateAppointment && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => updateAppointmentStatus(a.id, 'COMPLETED')}
+                                disabled={updatingApptId === a.id}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 text-xs font-semibold transition-all border border-emerald-200/80 cursor-pointer disabled:opacity-40"
+                                title="Mark consultation completed"
+                              >
+                                <Check className="h-3.5 w-3.5" />
+                                {updatingApptId === a.id ? 'Updating...' : 'Mark Completed'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => updateAppointmentStatus(a.id, 'CANCELLED')}
+                                disabled={updatingApptId === a.id}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 hover:bg-rose-100 text-xs font-semibold transition-all border border-rose-200/80 cursor-pointer disabled:opacity-40"
+                                title="Cancel this appointment"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                                Cancel
+                              </button>
+                            </>
+                          )}
+                          {access.can('encounter.view') && (
+                            <Link
+                              to="/admin/queue"
+                              className="inline-flex items-center gap-1 text-xs text-teal-700 dark:text-teal-400 hover:underline font-semibold ml-2"
+                            >
+                              Queue View &rarr;
+                            </Link>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -1411,8 +2124,8 @@ export default function PatientDetail() {
                       </p>
                       {rx.notes && <p className="mt-1 text-sm text-slate-700 dark:text-slate-300">{rx.notes}</p>}
                     </div>
-                    <Badge color={rx.status === 'DISPENSED' ? 'green' : rx.status === 'PARTIALLY_DISPENSED' ? 'amber' : 'blue'}>
-                      {rx.status}
+                    <Badge color={rx.status === 'DISPENSED' ? 'green' : rx.status === 'PARTIALLY_DISPENSED' ? 'amber' : rx.status === 'VERIFIED' ? 'purple' : rx.status === 'CANCELLED' ? 'red' : 'blue'}>
+                      {rx.status.replace('_', ' ')}
                     </Badge>
                   </div>
                   <div className="overflow-x-auto">
@@ -1452,8 +2165,8 @@ export default function PatientDetail() {
       {activeTab === 'bills' && (
         <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
           <div className="pb-4 mb-5 border-b border-slate-100 dark:border-slate-800">
-            <h2 className="text-base font-semibold text-slate-800 dark:text-slate-100">Billing & Invoices</h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">Hospital services, consultations & pharmacy charges</p>
+            <h2 className="text-base font-semibold text-slate-800 dark:text-slate-100">{access.isPharmacist ? 'Pharmacy Billing History' : 'Billing & Invoices'}</h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">{access.isPharmacist ? 'Pharmacy sales, invoices and payments' : 'Hospital services, consultations & pharmacy charges'}</p>
           </div>
 
           {bills.length === 0 ? (
@@ -1469,9 +2182,24 @@ export default function PatientDetail() {
                         {new Date(b.created_at).toLocaleDateString('en-IN')} • Billed by {b.billed_by}
                       </p>
                     </div>
-                    <Badge color={b.payment_status === 'PAID' ? 'green' : b.payment_status === 'PARTIAL' ? 'amber' : 'red'}>
-                      {b.payment_status}
-                    </Badge>
+                    <div className="flex items-center gap-2">
+                      <Can permission="bill.print">
+                        <button
+                          type="button"
+                          onClick={() => openDocPrint(`/bills/${b.id}/print`).catch(() => {
+                            alert('Could not open the printable invoice. Please allow popups or check your permissions.')
+                          })}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-teal-200 dark:border-teal-800 bg-teal-50/60 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300 px-3 py-1.5 text-xs font-semibold hover:bg-teal-100 dark:hover:bg-teal-900/40 transition-colors cursor-pointer"
+                          title="Print Invoice / Receipt"
+                        >
+                          <Printer className="h-4 w-4" />
+                          <span>Print Invoice</span>
+                        </button>
+                      </Can>
+                      <Badge color={b.payment_status === 'PAID' ? 'green' : b.payment_status === 'PARTIAL' ? 'amber' : 'red'}>
+                        {b.payment_status}
+                      </Badge>
+                    </div>
                   </div>
 
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 p-4">
@@ -1531,6 +2259,7 @@ export default function PatientDetail() {
       {/* 10. TAB CONTENT: Documents */}
       {activeTab === 'documents' && (
         <div className="space-y-6">
+          {access.canUploadDocuments && (
           <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
             <div className="pb-4 mb-4 border-b border-slate-100 dark:border-slate-800">
               <h2 className="text-base font-semibold text-slate-800 dark:text-slate-100">Upload New Document</h2>
@@ -1601,6 +2330,7 @@ export default function PatientDetail() {
               </form>
             </Can>
           </div>
+          )}
 
           <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
             <h2 className="text-base font-semibold text-slate-800 dark:text-slate-100 mb-4">Patient Document Library</h2>
@@ -1659,53 +2389,246 @@ export default function PatientDetail() {
         </div>
       )}
 
-      {/* 11. TAB CONTENT: Lab Orders */}
       {activeTab === 'lab' && (
         <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
-          <div className="pb-4 mb-5 border-b border-slate-100 dark:border-slate-800">
-            <h2 className="text-base font-semibold text-slate-800 dark:text-slate-100">Laboratory Investigation History</h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">Pathology, diagnostic tests and sample reports</p>
-          </div>
-
-          {labOrders.length === 0 ? (
-            <EmptyState message="No laboratory test orders recorded for this patient" />
-          ) : (
-            <div className="space-y-3">
-              {labOrders.map((order) => (
-                <div
-                  key={order.id}
-                  onClick={() => navigate(`/admin/lab?order_id=${order.id}`)}
-                  className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200/80 dark:border-slate-800 p-4 hover:border-teal-500/50 hover:bg-slate-50/50 dark:hover:bg-slate-800/40 transition-all cursor-pointer"
-                >
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs font-bold text-teal-700 dark:text-teal-400 bg-teal-50 dark:bg-teal-950/40 px-2 py-0.5 rounded">
-                        {order.order_no}
+          {access.canSeeLabModule ? (
+            <>
+              <div className="pb-4 mb-5 border-b border-slate-100 dark:border-slate-800">
+                <h2 className="text-base font-semibold text-slate-800 dark:text-slate-100">Laboratory Investigation History</h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Pathology, diagnostic tests and sample reports</p>
+              </div>
+              {labOrders.length === 0 ? (
+                <EmptyState message="No laboratory test orders recorded for this patient" />
+              ) : (
+                <div className="space-y-3">
+                  {labOrders.map((order) => (
+                    <div
+                      key={order.id}
+                      onClick={() => navigate(`/admin/lab?order_id=${order.id}`)}
+                      className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200/80 dark:border-slate-800 p-4 hover:border-teal-500/50 hover:bg-slate-50/50 dark:hover:bg-slate-800/40 transition-all cursor-pointer"
+                    >
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-xs font-bold text-teal-700 dark:text-teal-400 bg-teal-50 dark:bg-teal-950/40 px-2 py-0.5 rounded">
+                            {order.order_no}
+                          </span>
+                          <span className="text-xs text-slate-400">·</span>
+                          <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">{order.test_count} tests</span>
+                          {order.pending_count > 0 && (
+                            <span className="text-[11px] font-semibold text-amber-700 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded">
+                              {order.pending_count} pending
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                          Ordered on {new Date(order.created_at).toLocaleString('en-IN')}
+                        </p>
+                      </div>
+                      <span className="text-xs font-bold px-3 py-1 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 rounded-full font-mono uppercase tracking-wide">
+                        {order.status}
                       </span>
-                      <span className="text-xs text-slate-400">·</span>
-                      <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">{order.test_count} tests</span>
-                      {order.pending_count > 0 && (
-                        <span className="text-[11px] font-semibold text-amber-700 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded">
-                          {order.pending_count} pending
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              <div className="pb-4 mb-5 border-b border-slate-100 dark:border-slate-800">
+                <h2 className="text-base font-semibold text-slate-800 dark:text-slate-100">Laboratory Results (Read-only)</h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Pathology, diagnostic tests and sample reports</p>
+              </div>
+              {(data?.lab_orders?.length || 0) === 0 ? (
+                <EmptyState message="No laboratory test results recorded for this patient" />
+              ) : (
+                <div className="space-y-4">
+                  {data.lab_orders.map((order) => (
+                    <div key={order.order_id} className="rounded-xl border border-slate-200/80 dark:border-slate-800 p-4 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <span className="font-mono text-xs font-bold text-teal-700 dark:text-teal-400 bg-teal-50 dark:bg-teal-950/40 px-2 py-0.5 rounded">
+                            {order.order_no}
+                          </span>
+                          <span className="ml-2 text-xs text-slate-500 dark:text-slate-400">
+                            {new Date(order.created_at).toLocaleString('en-IN')}
+                            {order.ordered_by ? ` · ${order.ordered_by}` : ''}
+                          </span>
+                        </div>
+                        <span className="text-xs font-bold px-3 py-1 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 rounded-full font-mono uppercase tracking-wide">
+                          {order.status}
                         </span>
+                      </div>
+                      {order.items?.length ? (
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-sm">
+                            <thead>
+                              <tr className="border-b border-slate-100 dark:border-slate-800 text-left text-xs font-bold text-slate-400 uppercase">
+                                <th className="pb-2 pr-4">Test</th>
+                                <th className="pb-2 pr-4">Status</th>
+                                <th className="pb-2 pr-4">Result</th>
+                                <th className="pb-2 pr-4">Reference Range</th>
+                                <th className="pb-2 text-right">Flag</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
+                              {order.items.map((it, i) => (
+                                <tr key={i}>
+                                  <td className="py-2 pr-4 font-semibold text-slate-800 dark:text-slate-200">{it.test_name}</td>
+                                  <td className="py-2 pr-4 text-slate-600 dark:text-slate-400">{it.status}</td>
+                                  <td className="py-2 pr-4 text-slate-700 dark:text-slate-300">
+                                    {it.result_value ? `${it.result_value} ${it.result_unit || ''}`.trim() : it.result_text || '—'}
+                                  </td>
+                                  <td className="py-2 pr-4 text-slate-500 dark:text-slate-400">{it.reference_range || '—'}</td>
+                                  <td className="py-2 text-right">
+                                    {it.result_flag ? (
+                                      <span className={`text-xs font-bold ${it.result_flag.toUpperCase() === 'HIGH' ? 'text-rose-600' : it.result_flag.toUpperCase() === 'LOW' ? 'text-amber-600' : 'text-emerald-600'}`}>
+                                        {it.result_flag}
+                                      </span>
+                                    ) : '—'}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      ) : (
+                        <p className="text-xs text-slate-500 italic">No test results recorded.</p>
                       )}
                     </div>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                      Ordered on {new Date(order.created_at).toLocaleString('en-IN')}
-                    </p>
-                  </div>
-                  <span className="text-xs font-bold px-3 py-1 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 rounded-full font-mono uppercase tracking-wide">
-                    {order.status}
-                  </span>
+                  ))}
                 </div>
-              ))}
-            </div>
+              )}
+            </>
           )}
         </div>
       )}
 
+      {/* 12. TAB CONTENT: Dispensing & Returns */}
+      {activeTab === 'dispensing' && (
+        <div className="space-y-6">
+          <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
+            <div className="pb-4 mb-5 border-b border-slate-100 dark:border-slate-800">
+              <h2 className="text-base font-semibold text-slate-800 dark:text-slate-100">Previous Dispensing History</h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Completed pharmacy dispensing events and their bills</p>
+            </div>
+            {!pharmacyHistory || pharmacyHistory.dispensings.filter((d) => d.status !== 'REVERSED').length === 0 ? (
+              <EmptyState message="No previous dispensing history recorded for this patient" />
+            ) : (
+              <div className="space-y-4">
+                {pharmacyHistory.dispensings.filter((d) => d.status !== 'REVERSED').map((d) => (
+                  <div key={d.id} className="rounded-xl border border-slate-200/70 dark:border-slate-800 p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                          {new Date(d.dispensed_at).toLocaleString('en-IN')} · {d.dispensed_by || 'Pharmacy'}
+                        </p>
+                        {d.bill_no && <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Bill {d.bill_no}</p>}
+                      </div>
+                      <span className={`text-xs font-bold px-3 py-1 rounded-full ${d.status === 'COMPLETED' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400' : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'}`}>
+                        {d.status}
+                      </span>
+                    </div>
+                    {d.items?.length ? (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-sm">
+                          <thead>
+                            <tr className="border-b border-slate-100 dark:border-slate-800 text-left text-xs font-bold text-slate-400 uppercase">
+                              <th className="pb-2 pr-4">Medicine</th>
+                              <th className="pb-2 pr-4">Qty</th>
+                              <th className="pb-2 pr-4">Unit Price</th>
+                              <th className="pb-2 text-right">Amount</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
+                            {d.items.map((it, i) => (
+                              <tr key={i}>
+                                <td className="py-2 pr-4 font-semibold text-slate-800 dark:text-slate-200">{it.medicine}</td>
+                                <td className="py-2 pr-4 text-slate-600 dark:text-slate-400">{it.quantity}</td>
+                                <td className="py-2 pr-4 text-slate-600 dark:text-slate-400">₹{it.unit_price}</td>
+                                <td className="py-2 text-right font-medium text-slate-800 dark:text-slate-200">₹{it.amount}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : null}
+                    {d.net_amount > 0 && (
+                      <div className="text-xs text-slate-500 dark:text-slate-400 text-right">
+                        Net amount: ₹{d.net_amount}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
+            <div className="pb-4 mb-5 border-b border-slate-100 dark:border-slate-800">
+              <h2 className="text-base font-semibold text-slate-800 dark:text-slate-100">Medicine Return History</h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Recorded medicine returns and refunds</p>
+            </div>
+            {!pharmacyHistory || pharmacyHistory.returns.length === 0 ? (
+              <EmptyState message="No medicine return history recorded for this patient" />
+            ) : (
+              <div className="space-y-4">
+                {pharmacyHistory.returns.map((r) => (
+                  <div key={r.dispensing_id} className="rounded-xl border border-slate-200/70 dark:border-slate-800 p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                          Returned {new Date(r.returned_at).toLocaleString('en-IN')}
+                        </p>
+                        {r.bill_no && <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Bill {r.bill_no}</p>}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold px-3 py-1 rounded-full bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400">
+                          Returned
+                        </span>
+                        {r.refund_amount > 0 && (
+                          <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                            Refund ₹{r.refund_amount}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <p className="text-xs text-slate-700 dark:text-slate-300">
+                      <span className="font-semibold">Reason:</span> {r.reason}
+                    </p>
+                    {r.items?.length ? (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-sm">
+                          <thead>
+                            <tr className="border-b border-slate-100 dark:border-slate-800 text-left text-xs font-bold text-slate-400 uppercase">
+                              <th className="pb-2 pr-4">Medicine</th>
+                              <th className="pb-2 pr-4">Qty</th>
+                              <th className="pb-2 pr-4">Unit Price</th>
+                              <th className="pb-2 text-right">Amount</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
+                            {r.items.map((it, i) => (
+                              <tr key={i}>
+                                <td className="py-2 pr-4 font-semibold text-slate-800 dark:text-slate-200">{it.medicine}</td>
+                                <td className="py-2 pr-4 text-slate-600 dark:text-slate-400">{it.quantity}</td>
+                                <td className="py-2 pr-4 text-slate-600 dark:text-slate-400">₹{it.unit_price}</td>
+                                <td className="py-2 text-right font-medium text-slate-800 dark:text-slate-200">₹{it.amount}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* 12. IN-PLACE EDIT PATIENT MODAL (Clean, executive dialog overlay) */}
-      {isEditModalOpen && (
+      {isEditModalOpen && access.canEditPatient && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
           <div className="relative max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-800">
             {/* Modal Header */}

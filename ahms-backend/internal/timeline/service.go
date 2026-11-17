@@ -44,5 +44,21 @@ func (s *service) GetPatientTimeline(patientID uuid.UUID, scope *models.DataScop
 	if err != nil {
 		return TimelineResponse{}, err
 	}
-	return toResponse(patient, encounters, plans, admissions, orders, referrals), nil
+	medOrders, err := s.repo.FindMedicationOrders(patientID)
+	if err != nil {
+		return TimelineResponse{}, err
+	}
+	medAdmins, err := s.repo.FindMedicationAdministrations(patientID)
+	if err != nil {
+		return TimelineResponse{}, err
+	}
+	medDocs, err := s.repo.FindPrescriptionDocuments(patientID)
+	if err != nil {
+		return TimelineResponse{}, err
+	}
+	medIssues, err := s.repo.FindMedicationIssues(patientID)
+	if err != nil {
+		return TimelineResponse{}, err
+	}
+	return toResponse(patient, encounters, plans, admissions, orders, referrals, medOrders, medAdmins, medDocs, medIssues, scope), nil
 }

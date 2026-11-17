@@ -32,13 +32,17 @@ export const shadows = {
 
 export const hospitalInfo = {
   name:       'Maitri Ayurveda',
-  fullName:   'Maitri College of Ayurvedic Medical & Research Institute',
-  address:    'Anjora, Durg, Chhattisgarh — 491001',
-  phone:      '+91 98765 43210',
-  emergency:  '+91 98765 43210',
-  whatsapp:   '919876543210',
-  email:      'contact@maitriyurveda.in',
-  opdHours:   '9:00 AM – 5:00 PM, Monday–Saturday',
+  fullName:   'MAITRI COLLEGE OF AYURVEDIC MEDICAL & RESEARCH INSTITUTE',
+  collegeName:'MAITRI COLLEGE OF AYURVEDIC MEDICAL & RESEARCH INSTITUTE',
+  society:    'RUN BY : MAITRI EDUCATIONAL SOCIETY',
+  regNo:      'Reg. No. 3383',
+  address:    'G.E. ROAD, ANJORA, DURG (C.G.) 491001',
+  phone:      '0788-0788-2991355, 0788-2998135',
+  emergency:  '0788-0788-2991355',
+  whatsapp:   '917882991355',
+  email:      'mcdrcmcn@gmail.com',
+  opdHours:   '9:00 AM – 1:00 PM',
+  opdHoursHindi: 'परामर्श समय: प्रातः 9 बजे से दोपहर 1 बजे तक',
   mapEmbed:   'https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3721.2!2d81.28!3d21.19!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x0%3A0x0!2zMjHCsDExJzI0LjAiTiA4McKwMTYnNDguMCJF!5e0!3m2!1sen!2sin!4v1620000000000!5m2!1sen!2sin',
 } as const
 

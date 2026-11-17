@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams, Link } from 'react-router-dom'
 import { api, errorMessage } from '../../lib/api'
-import { Can } from '../../lib/can'
+import { Can, useCan } from '../../lib/can'
 import { Card, CardHeader, Badge, Table, EmptyState, Spinner, PageHeader, Button, Input, Select, Field } from '../../components/ui'
 import { Search, X, Pencil, Trash2, UserPlus } from 'lucide-react'
 
@@ -28,6 +28,7 @@ interface Role {
 }
 
 export default function Users() {
+  const { isSuperAdmin } = useCan()
   const [users, setUsers] = useState<User[] | null>(null)
   const [roles, setRoles] = useState<Role[]>([])
   const [error, setError] = useState('')
@@ -259,7 +260,7 @@ export default function Users() {
               <Select value={form.role_id} onChange={(e) => setForm({ ...form, role_id: e.target.value })} required>
                 <option value="">Select system role</option>
                 {roles
-                  .filter((r) => r.name !== 'PATIENT')
+                  .filter((r) => r.name !== 'PATIENT' && (isSuperAdmin || r.name !== 'SUPER_ADMIN'))
                   .map((r) => (
                     <option key={r.id} value={r.id}>
                       {r.display_name}
@@ -404,28 +405,32 @@ export default function Users() {
                   </td>
                   <td className="px-4 py-3 text-right">
                     <div className="flex items-center gap-2 justify-end">
-                      <Can permission="user.update">
-                        <button
-                          type="button"
-                          onClick={() => startEdit(u)}
-                          title="Edit Staff Member"
-                          aria-label="Edit"
-                          className="w-8 h-8 rounded-lg bg-emerald-100/90 hover:bg-emerald-200 text-emerald-600 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 dark:text-emerald-400 flex items-center justify-center transition-colors cursor-pointer border border-emerald-200/70 dark:border-emerald-800/50 shadow-xs active:scale-95"
-                        >
-                          <Pencil className="h-4 w-4" />
-                        </button>
-                      </Can>
-                      <Can permission="user.delete">
-                        <button
-                          type="button"
-                          onClick={() => remove(u.id)}
-                          title={u.is_active ? 'Deactivate Staff Login' : 'Reactivate Staff Login'}
-                          aria-label="Deactivate"
-                          className="w-8 h-8 rounded-lg bg-rose-100/90 hover:bg-rose-200 text-rose-500 dark:bg-rose-950/60 dark:hover:bg-rose-900/60 dark:text-rose-400 flex items-center justify-center transition-colors cursor-pointer border border-rose-200/70 dark:border-rose-800/50 shadow-xs active:scale-95"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </Can>
+                      {(isSuperAdmin || u.role_name !== 'SUPER_ADMIN') && (
+                        <Can permission="user.update">
+                          <button
+                            type="button"
+                            onClick={() => startEdit(u)}
+                            title="Edit Staff Member"
+                            aria-label="Edit"
+                            className="w-8 h-8 rounded-lg bg-emerald-100/90 hover:bg-emerald-200 text-emerald-600 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 dark:text-emerald-400 flex items-center justify-center transition-colors cursor-pointer border border-emerald-200/70 dark:border-emerald-800/50 shadow-xs active:scale-95"
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </button>
+                        </Can>
+                      )}
+                      {u.role_name !== 'SUPER_ADMIN' && (
+                        <Can permission="user.delete">
+                          <button
+                            type="button"
+                            onClick={() => remove(u.id)}
+                            title={u.is_active ? 'Deactivate Staff Login' : 'Reactivate Staff Login'}
+                            aria-label="Deactivate"
+                            className="w-8 h-8 rounded-lg bg-rose-100/90 hover:bg-rose-200 text-rose-500 dark:bg-rose-950/60 dark:hover:bg-rose-900/60 dark:text-rose-400 flex items-center justify-center transition-colors cursor-pointer border border-rose-200/70 dark:border-rose-800/50 shadow-xs active:scale-95"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </Can>
+                      )}
                     </div>
                   </td>
                 </tr>

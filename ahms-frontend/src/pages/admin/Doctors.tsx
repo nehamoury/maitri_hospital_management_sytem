@@ -282,10 +282,6 @@ export default function Doctors() {
                 <p className="font-semibold text-foreground mt-0.5">{viewingDoc.experience_years} Years</p>
               </div>
               <div>
-                <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Consultation Fee</p>
-                <p className="font-semibold text-foreground mt-0.5">₹{viewingDoc.consultation_fee.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
-              </div>
-              <div>
                 <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Mobile Number</p>
                 <p className="font-semibold text-foreground mt-0.5">{viewingDoc.mobile}</p>
               </div>
@@ -342,9 +338,6 @@ export default function Doctors() {
             </Field>
             <Field label="Experience (Years)">
               <Input type="number" min={0} value={form.experience_years} onChange={(e) => setForm({ ...form, experience_years: e.target.value })} />
-            </Field>
-            <Field label="Consultation Fee (₹)" hint="Leave 0 to inherit department default">
-              <Input type="number" min={0} value={form.consultation_fee} onChange={(e) => setForm({ ...form, consultation_fee: e.target.value })} />
             </Field>
             {editingId && (
               <Field label="Practitioner Status">

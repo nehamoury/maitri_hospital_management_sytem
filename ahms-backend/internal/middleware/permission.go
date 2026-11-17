@@ -25,6 +25,12 @@ func NewPermissionMiddleware(db *gorm.DB) *PermissionMiddleware {
 // RequirePermission returns a guard that permits the request only when
 // the current user's role holds the named permission.
 func (m *PermissionMiddleware) RequirePermission(permission string) gin.HandlerFunc {
+	return m.RequireAnyPermission(permission)
+}
+
+// RequireAnyPermission permits the request when the current user's role holds
+// at least one of the specified permissions.
+func (m *PermissionMiddleware) RequireAnyPermission(permissions ...string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		userIDStr, exists := c.Get("user_id")
 		if !exists {
@@ -40,16 +46,20 @@ func (m *PermissionMiddleware) RequirePermission(permission string) gin.HandlerF
 		}
 
 		var user models.User
-		if err := m.db.Preload("Role.Permissions").First(&user, "id = ?", userID).Error; err != nil {
+		if err := m.db.Preload("Role.Permissions").First(&user, "id = ?", userID).Error; err != nil || !user.IsActive {
 			utils.Fail(c, http.StatusForbidden, "you do not have permission to perform this action")
 			c.Abort()
 			return
 		}
+		// Keep role_name authoritative from the database rather than trusting JWT claims alone.
+		c.Set("role_name", user.Role.Name)
 
 		for _, p := range user.Role.Permissions {
-			if p.Name == permission {
-				c.Next()
-				return
+			for _, required := range permissions {
+				if p.Name == required {
+					c.Next()
+					return
+				}
 			}
 		}
 		utils.Fail(c, http.StatusForbidden, "you do not have permission to perform this action")

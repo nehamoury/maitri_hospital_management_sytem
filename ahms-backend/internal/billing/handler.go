@@ -1,12 +1,14 @@
 package billing
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 
 	"github.com/ahms/backend/internal/audit"
 	"github.com/ahms/backend/internal/models"
 	"github.com/ahms/backend/internal/utils"
+	"github.com/ahms/backend/internal/websocket"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 )
@@ -15,6 +17,7 @@ import (
 type Handler struct {
 	service Service
 	audit   *audit.Recorder
+	wsHub   *websocket.Hub
 }
 
 // NewHandler builds a Handler.
@@ -24,6 +27,19 @@ func NewHandler(service Service) *Handler {
 
 // SetAuditRecorder attaches the audit recorder used to log data changes.
 func (h *Handler) SetAuditRecorder(r *audit.Recorder) { h.audit = r }
+
+// SetWebSocketHub attaches the realtime hub used to push live notifications.
+func (h *Handler) SetWebSocketHub(hub *websocket.Hub) { h.wsHub = hub }
+
+// broadcast sends one realtime event to every connected staff session.
+func (h *Handler) broadcast(payload map[string]interface{}) {
+	if h.wsHub == nil {
+		return
+	}
+	if b, err := json.Marshal(payload); err == nil {
+		h.wsHub.Broadcast(b)
+	}
+}
 
 func currentUserID(c *gin.Context) uuid.UUID {
 	userIDStr, _ := c.Get("user_id")
@@ -66,10 +82,22 @@ func (h *Handler) CreateBill(c *gin.Context) {
 		utils.Fail(c, http.StatusBadRequest, err.Error())
 		return
 	}
-	utils.Success(c, http.StatusCreated, "bill created", toBillResponse(bill))
+	resp := toBillResponse(bill)
+	utils.Success(c, http.StatusCreated, "bill created", resp)
 	if h.audit != nil {
 		_ = h.audit.Log(c, "bill.create", "bill", bill.ID.String())
 	}
+	h.broadcast(map[string]interface{}{
+		"type":           "BILL_CREATED",
+		"bill_id":        resp.ID,
+		"bill_no":        resp.BillNo,
+		"patient_id":     resp.PatientID,
+		"patient_name":   resp.PatientName,
+		"net_amount":     resp.NetAmount,
+		"due_amount":     resp.DueAmount,
+		"payment_status": resp.PaymentStatus,
+		"created_at":     resp.CreatedAt,
+	})
 }
 
 // ListBills godoc
@@ -80,6 +108,7 @@ func (h *Handler) CreateBill(c *gin.Context) {
 // @Param        status query string false "Filter by payment status (UNPAID/PARTIAL/PAID)"
 // @Param        query query string false "Search by bill number"
 // @Param        patient_id query string false "Filter by patient ID"
+// @Param        type query string false "Filter by bill series (HOSPITAL/PHARMACY)"
 // @Success      200 {object} utils.APIResponse{data=[]BillResponse}
 // @Router       /bills [get]
 func (h *Handler) ListBills(c *gin.Context) {
@@ -89,7 +118,13 @@ func (h *Handler) ListBills(c *gin.Context) {
 			utils.Fail(c, http.StatusBadRequest, "invalid patient_id")
 			return
 		}
-		bills, err := h.service.ListBillsByPatient(id, billingScope(c))
+		billType := c.Query("type")
+		// A pharmacist's patient view is scoped to pharmacy billing history;
+		// never return hospital invoices to that role even on a direct call.
+		if role, _ := c.Get("role_name"); role == models.RolePharmacist {
+			billType = models.BillTypePharmacy
+		}
+		bills, err := h.service.ListBillsByPatientType(id, billType, billingScope(c))
 		if err != nil {
 			utils.Fail(c, http.StatusInternalServerError, "failed to fetch bills")
 			return
@@ -101,7 +136,7 @@ func (h *Handler) ListBills(c *gin.Context) {
 		utils.Success(c, http.StatusOK, "bills fetched", resp)
 		return
 	}
-	bills, err := h.service.ListBills(c.Query("status"), c.Query("query"), billingScope(c))
+	bills, err := h.service.ListBillsByType(c.Query("type"), c.Query("status"), c.Query("query"), billingScope(c))
 	if err != nil {
 		utils.Fail(c, http.StatusInternalServerError, "failed to fetch bills")
 		return
@@ -187,13 +222,33 @@ func (h *Handler) AddPayment(c *gin.Context) {
 			utils.Fail(c, http.StatusNotFound, "bill not found")
 			return
 		}
+		if errors.Is(err, ErrBillAlreadyPaid) {
+			utils.Fail(c, http.StatusConflict, err.Error())
+			return
+		}
+		if errors.Is(err, ErrReferenceConflict) {
+			utils.Fail(c, http.StatusConflict, err.Error())
+			return
+		}
 		utils.Fail(c, http.StatusBadRequest, err.Error())
 		return
 	}
-	utils.Success(c, http.StatusOK, "payment recorded", toBillResponse(bill))
+	resp := toBillResponse(bill)
+	utils.Success(c, http.StatusOK, "payment recorded", resp)
 	if h.audit != nil {
 		_ = h.audit.Log(c, "billing.payment", "bill", id.String())
 	}
+	h.broadcast(map[string]interface{}{
+		"type":           "BILL_PAYMENT",
+		"bill_id":        resp.ID,
+		"bill_no":        resp.BillNo,
+		"patient_id":     resp.PatientID,
+		"patient_name":   resp.PatientName,
+		"amount":         *req.Amount,
+		"paid_amount":    resp.PaidAmount,
+		"due_amount":     resp.DueAmount,
+		"payment_status": resp.PaymentStatus,
+	})
 }
 
 // RefundPayment godoc
@@ -226,8 +281,18 @@ func (h *Handler) RefundPayment(c *gin.Context) {
 		utils.Fail(c, http.StatusBadRequest, err.Error())
 		return
 	}
-	utils.Success(c, http.StatusOK, "refund recorded", toBillResponse(bill))
+	resp := toBillResponse(bill)
+	utils.Success(c, http.StatusOK, "refund recorded", resp)
 	if h.audit != nil {
 		_ = h.audit.Log(c, "billing.refund", "bill", id.String())
 	}
+	h.broadcast(map[string]interface{}{
+		"type":           "BILL_REFUND",
+		"bill_id":        resp.ID,
+		"bill_no":        resp.BillNo,
+		"patient_name":   resp.PatientName,
+		"amount":         *req.Amount,
+		"due_amount":     resp.DueAmount,
+		"payment_status": resp.PaymentStatus,
+	})
 }

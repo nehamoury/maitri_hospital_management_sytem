@@ -338,7 +338,7 @@ export default function KitchenDashboard() {
       </div>
 
       {/* Module tabs: kitchen operations vs diet plans vs food master */}
-      <div className="flex flex-wrap gap-2 border-b border-border pb-1">
+      <div className="flex gap-2 border-b border-border pb-1 overflow-x-auto whitespace-nowrap scrollbar-none">
         <button
           type="button"
           onClick={() => setView('sheet')}

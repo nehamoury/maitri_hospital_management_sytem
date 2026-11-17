@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/ahms/backend/internal/audit"
 	"github.com/ahms/backend/internal/models"
 	"github.com/ahms/backend/internal/utils"
 	"github.com/gin-gonic/gin"
@@ -13,12 +14,16 @@ import (
 // Handler wires HTTP requests to the roles Service.
 type Handler struct {
 	service Service
+	audit   *audit.Recorder
 }
 
 // NewHandler builds a Handler.
 func NewHandler(service Service) *Handler {
 	return &Handler{service: service}
 }
+
+// SetAuditRecorder attaches the audit recorder.
+func (h *Handler) SetAuditRecorder(r *audit.Recorder) { h.audit = r }
 
 func toRoleResponse(r *models.Role) RoleResponse {
 	perms := make([]PermissionRef, 0, len(r.Permissions))
@@ -131,4 +136,7 @@ func (h *Handler) UpdatePermissions(c *gin.Context) {
 		return
 	}
 	utils.Success(c, http.StatusOK, "role permissions updated", toRoleResponse(role))
+	if h.audit != nil {
+		_ = h.audit.Log(c, "role.permissions_update", "role", id.String())
+	}
 }

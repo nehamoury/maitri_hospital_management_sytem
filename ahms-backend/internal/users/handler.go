@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/ahms/backend/internal/audit"
 	"github.com/ahms/backend/internal/models"
 	"github.com/ahms/backend/internal/utils"
 	"github.com/gin-gonic/gin"
@@ -13,12 +14,16 @@ import (
 // Handler wires HTTP requests to the Users Service.
 type Handler struct {
 	service Service
+	audit   *audit.Recorder
 }
 
 // NewHandler builds a Handler.
 func NewHandler(service Service) *Handler {
 	return &Handler{service: service}
 }
+
+// SetAuditRecorder attaches the audit recorder.
+func (h *Handler) SetAuditRecorder(r *audit.Recorder) { h.audit = r }
 
 func toResponse(u *models.User) UserResponse {
 	roleID := ""
@@ -110,9 +115,14 @@ func (h *Handler) Create(c *gin.Context) {
 		return
 	}
 
-	user, err := h.service.Create(req)
+	actingRole, _ := c.Get("role_name")
+	actingRoleStr, _ := actingRole.(string)
+
+	user, err := h.service.Create(req, actingRoleStr)
 	if err != nil {
 		switch {
+		case errors.Is(err, ErrForbiddenSuperAdminManage):
+			utils.Fail(c, http.StatusForbidden, err.Error())
 		case errors.Is(err, ErrDuplicateEmail), errors.Is(err, ErrDuplicateMobile):
 			utils.Fail(c, http.StatusConflict, err.Error())
 		case errors.Is(err, ErrRoleNotFound):
@@ -123,6 +133,9 @@ func (h *Handler) Create(c *gin.Context) {
 		return
 	}
 	utils.Success(c, http.StatusCreated, "user created", toResponse(user))
+	if h.audit != nil {
+		_ = h.audit.Log(c, "user.create", "user", user.ID.String())
+	}
 }
 
 // Update godoc
@@ -149,9 +162,14 @@ func (h *Handler) Update(c *gin.Context) {
 		return
 	}
 
-	user, err := h.service.Update(id, req)
+	actingRole, _ := c.Get("role_name")
+	actingRoleStr, _ := actingRole.(string)
+
+	user, err := h.service.Update(id, req, actingRoleStr)
 	if err != nil {
 		switch {
+		case errors.Is(err, ErrForbiddenSuperAdminManage):
+			utils.Fail(c, http.StatusForbidden, err.Error())
 		case errors.Is(err, ErrNotFound):
 			utils.Fail(c, http.StatusNotFound, "user not found")
 		case errors.Is(err, ErrDuplicateEmail), errors.Is(err, ErrDuplicateMobile):
@@ -164,6 +182,9 @@ func (h *Handler) Update(c *gin.Context) {
 		return
 	}
 	utils.Success(c, http.StatusOK, "user updated", toResponse(user))
+	if h.audit != nil {
+		_ = h.audit.Log(c, "user.update", "user", user.ID.String())
+	}
 }
 
 // Delete godoc
@@ -203,4 +224,7 @@ func (h *Handler) Delete(c *gin.Context) {
 		return
 	}
 	utils.Success(c, http.StatusOK, "user deactivated", nil)
+	if h.audit != nil {
+		_ = h.audit.Log(c, "user.deactivate", "user", id.String())
+	}
 }

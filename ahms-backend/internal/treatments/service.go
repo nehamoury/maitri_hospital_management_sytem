@@ -15,6 +15,7 @@ type Service interface {
 	UpdatePlan(id uuid.UUID, req UpdatePlanRequest, actorUserID uuid.UUID) (*models.TreatmentPlan, error)
 	GetPlan(id uuid.UUID) (*models.TreatmentPlan, error)
 	ListPlans(filter ListFilter) ([]models.TreatmentPlan, error)
+	ListProgressNotes(search string) ([]ProgressNoteResponse, error)
 	ApprovePlan(id, approverUserID uuid.UUID) (*models.TreatmentPlan, error)
 	CancelPlan(id, actorUserID uuid.UUID, reason string) (*models.TreatmentPlan, error)
 	CompletePlan(id uuid.UUID, req CompletePlanRequest, userID uuid.UUID) (*models.TreatmentPlan, error)
@@ -404,6 +405,42 @@ func (s *service) GetPlan(id uuid.UUID) (*models.TreatmentPlan, error) {
 
 func (s *service) ListPlans(filter ListFilter) ([]models.TreatmentPlan, error) {
 	return s.repo.ListPlans(filter)
+}
+
+// ListProgressNotes flattens the sessions that carry clinical notes (before /
+// after condition, observations, complications or free-text notes) into one
+// searchable stream for the physiotherapy "Progress Notes" page.
+func (s *service) ListProgressNotes(search string) ([]ProgressNoteResponse, error) {
+	plans, err := s.repo.ListPlans(ListFilter{Search: search})
+	if err != nil {
+		return nil, err
+	}
+	out := []ProgressNoteResponse{}
+	for i := range plans {
+		p := &plans[i]
+		for j := range p.Sessions {
+			sess := &p.Sessions[j]
+			filled := strings.TrimSpace(sess.Notes) != "" ||
+				strings.TrimSpace(sess.BeforeCondition) != "" ||
+				strings.TrimSpace(sess.AfterCondition) != "" ||
+				strings.TrimSpace(sess.Observations) != "" ||
+				strings.TrimSpace(sess.Complications) != ""
+			if !filled {
+				continue
+			}
+			out = append(out, toProgressNote(p, sess))
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].SessionDate == out[j].SessionDate {
+			return out[i].CompletedAt > out[j].CompletedAt
+		}
+		return out[i].SessionDate > out[j].SessionDate
+	})
+	if len(out) > 200 {
+		out = out[:200]
+	}
+	return out, nil
 }
 
 func (s *service) ApprovePlan(id, approverUserID uuid.UUID) (*models.TreatmentPlan, error) {

@@ -1,15 +1,16 @@
-import { syncNotificationsFromBackend, getStoredNotifications } from '../lib/notifications'
+import { syncNotificationsFromBackend, getStoredNotifications, pushRealtimeNotification } from '../lib/notifications'
 import { NavLink, Navigate, Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { useState, useEffect, useRef } from 'react'
 import { useAuth } from '../lib/auth'
 import { useCan } from '../lib/can'
+import { isAdminRole, landingForRole } from '../lib/roleRoutes'
 import { usePageVisibility } from '../lib/pageVisibility'
 import { api } from '../lib/api'
 import {
   LayoutDashboard, Users, Calendar, Stethoscope, ArrowLeftRight,
   Pill, Receipt, UserCog, Building2, FileText, Search, Bell, LogOut,
-  Menu, X, Smartphone, ChevronRight, ChevronDown, Settings, User as UserIcon,
-  Leaf, CalendarClock, ShieldCheck, MonitorPlay, BedDouble, Hospital,
+  Menu, X, ChevronRight, ChevronDown, Settings, User as UserIcon,
+  Leaf, Activity, ShieldCheck, MonitorPlay, BedDouble, Hospital,
   FlaskConical, ChefHat, ClipboardList
 } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -54,6 +55,8 @@ export interface NavSubItem {
   to: string
   label: string
   perm?: string
+  /** Optional role deny-list: these roles never see the entry. */
+  hideForRoles?: string[]
 }
 
 export interface NavMainItem {
@@ -62,6 +65,13 @@ export interface NavMainItem {
   icon: any
   end?: boolean
   perm?: string
+  anyPerms?: string[]
+  /** Optional role allow-list: when set, only these roles see the entry. */
+  roles?: string[]
+  /** Optional role deny-list: these roles never see the entry even if they
+   *  technically hold the permission. Used to keep the pharmacist sidebar
+   *  pharmacy-only. */
+  hideForRoles?: string[]
   pageKey?: string
   children?: NavSubItem[]
 }
@@ -101,22 +111,46 @@ const navSections: NavSection[] = [
         label: 'Appointments',
         icon: Calendar,
         perm: 'appointment.view', pageKey: 'appointments',
+        hideForRoles: ['PHARMACIST'],
         children: [
           { to: '/admin/appointments', label: 'Appointments' },
           { to: '/admin/appointments/new', label: 'New Appointment', perm: 'appointment.create' },
-          { to: '/admin/queue-management', label: 'Queue Management', perm: 'encounter.view' },
+          { to: '/admin/queue-management', label: 'Queue Management', perm: 'encounter.view', hideForRoles: ['PHARMACIST'] },
           { to: '/admin/appointments?tab=calendar', label: 'Calendar' },
           { to: '/admin/appointments?tab=kanban', label: 'Kanban View' },
           { to: '/admin/appointments?tab=requests', label: 'Appointment Requests' },
         ],
       },
-      { to: '/admin/encounters', label: 'OPD', icon: Stethoscope, perm: 'encounter.view', pageKey: 'opd' },
-      { to: '/admin/queue-management', label: 'Queue Management', icon: MonitorPlay, perm: 'encounter.view', pageKey: 'token_board' },
-      { to: '/admin/referrals', label: 'Referrals', icon: ArrowLeftRight, perm: 'referral.view' },
-      { to: '/admin/treatment-plans', label: 'Treatment Plans', icon: Leaf, perm: 'treatment.view' },
-      { to: '/admin/treatment-sessions', label: 'Therapist Sessions', icon: CalendarClock, perm: 'treatment.session' },
+      { to: '/admin/queue-management', label: 'Queue Management', icon: MonitorPlay, perm: 'encounter.view', pageKey: 'token_board', hideForRoles: ['PHARMACIST'] },
+      { to: '/admin/prescriptions', label: 'Prescriptions', icon: FileText, perm: 'prescription.view', roles: ['RECEPTIONIST'], pageKey: 'prescriptions' },
+    ],
+  },
+  {
+    label: 'OPD & IPD Care',
+    items: [
+      { to: '/admin/encounters', label: 'OPD', icon: Stethoscope, perm: 'encounter.view', pageKey: 'opd', hideForRoles: ['PHARMACIST'] },
       { to: '/admin/admissions', label: 'IPD Admissions', icon: BedDouble, perm: 'admission.view' },
       { to: '/admin/wards', label: 'Wards & Beds', icon: Hospital, perm: 'ward.view' },
+      { to: '/admin/referrals', label: 'Referrals', icon: ArrowLeftRight, perm: 'referral.view' },
+    ],
+  },
+  {
+    label: 'Treatment & Diet',
+    items: [
+      { to: '/admin/treatment-plans', label: 'Treatment Plans', icon: Leaf, perm: 'treatment.view', pageKey: 'treatment_plans' },
+      { to: '/admin/diet', label: 'Diet & Kitchen', icon: ChefHat, perm: 'diet.manage', pageKey: 'diet_kitchen' },
+    ],
+  },
+  {
+    label: 'Physiotherapy',
+    items: [
+      { to: '/admin/treatment-sessions', label: 'PT Sessions', icon: Activity, perm: 'treatment.session', pageKey: 'treatment_sessions' },
+      { to: '/admin/progress-notes', label: 'Progress Notes', icon: ClipboardList, perm: 'treatment.view', pageKey: 'progress_notes' },
+    ],
+  },
+  {
+    label: 'Operations',
+    items: [
       {
         to: '/admin/lab',
         label: 'Laboratory',
@@ -132,18 +166,23 @@ const navSections: NavSection[] = [
         ],
       },
       {
-        to: '/admin/records/death',
-        label: 'Death Records',
-        icon: ClipboardList,
+        to: '/admin/pharmacy',
+        label: 'Pharmacy',
+        icon: Pill,
+        perm: 'pharmacy.view',
+        pageKey: 'pharmacy',
+        children: [
+          { to: '/admin/pharmacy?tab=inventory', label: 'Inventory & Stock' },
+          { to: '/admin/pharmacy?tab=dispensing', label: 'Prescription Dispensing', perm: 'pharmacy.dispense' },
+          { to: '/admin/pharmacy?tab=alerts', label: 'Stock & Expiry Alerts' },
+          { to: '/admin/pharmacy?tab=purchasing', label: 'Purchasing' },
+          { to: '/admin/pharmacy?tab=suppliers', label: 'Suppliers' },
+          { to: '/admin/pharmacy?tab=billing', label: 'Pharmacy Billing', perm: 'billing.view' },
+          { to: '/admin/pharmacy?tab=ipd', label: 'IPD Medication Orders', perm: 'ipd.medication.view' },
+          { to: '/admin/reports/pharmacy-sales', label: 'Pharmacy Reports', perm: 'reports.view' },
+        ],
       },
-    ],
-  },
-  {
-    label: 'Operations',
-    items: [
-      { to: '/admin/pharmacy', label: 'Pharmacy', icon: Pill, perm: 'pharmacy.view' },
-      { to: '/admin/diet', label: 'Diet & Kitchen', icon: ChefHat, perm: 'diet.manage' },
-      { to: '/admin/billing', label: 'Billing', icon: Receipt, perm: 'billing.view' },
+      { to: '/admin/billing', label: 'Billing', icon: Receipt, perm: 'billing.view', hideForRoles: ['PHARMACIST'] },
       {
         to: '/admin/reports',
         label: 'Reports',
@@ -151,19 +190,30 @@ const navSections: NavSection[] = [
         perm: 'reports.view',
         pageKey: 'reports',
         children: [
-          { to: '/admin/reports/summary', label: 'Summary Overview' },
-          { to: '/admin/reports/department-distribution', label: 'Department Distribution' },
-          { to: '/admin/reports/revenue', label: 'Revenue Trends' },
+          { to: '/admin/reports/summary', label: 'Summary Overview', hideForRoles: ['PHARMACIST'] },
+          { to: '/admin/reports/department-distribution', label: 'Department Distribution', hideForRoles: ['PHARMACIST'] },
+          { to: '/admin/reports/revenue', label: 'Revenue Trends', hideForRoles: ['PHARMACIST'] },
           { to: '/admin/reports/pharmacy-dispensing', label: 'Pharmacy Dispensing' },
           { to: '/admin/reports/pharmacy-stock', label: 'Pharmacy Stock Ledger' },
-          { to: '/admin/reports/doctors', label: 'Practitioner Performance' },
-          { to: '/admin/reports/patients', label: 'Patient Demographics' },
-          { to: '/admin/reports/panchakarma', label: 'Panchakarma Cycles' },
-          { to: '/admin/reports/referrals', label: 'Referrals & Affiliates' },
+          { to: '/admin/reports/doctors', label: 'Practitioner Performance', hideForRoles: ['PHARMACIST'] },
+          { to: '/admin/reports/patients', label: 'Patient Demographics', hideForRoles: ['PHARMACIST'] },
+          { to: '/admin/reports/panchakarma', label: 'Panchakarma Cycles', hideForRoles: ['PHARMACIST'] },
+          { to: '/admin/reports/referrals', label: 'Referrals & Affiliates', hideForRoles: ['PHARMACIST'] },
           { to: '/admin/reports/pharmacy-purchase', label: 'Purchase Register' },
           { to: '/admin/reports/pharmacy-sales', label: 'Sales Register' },
           { to: '/admin/reports/pharmacy-valuation', label: 'Stock Valuation' },
         ],
+      },
+    ],
+  },
+  {
+    label: 'Records',
+    items: [
+      {
+        to: '/admin/records/death',
+        label: 'Death Records',
+        icon: ClipboardList,
+        perm: 'record.view',
       },
     ],
   },
@@ -175,6 +225,7 @@ const navSections: NavSection[] = [
         label: 'Doctors',
         icon: UserCog,
         perm: 'doctor.view', pageKey: 'doctors',
+        hideForRoles: ['PHARMACIST'],
         children: [
           { to: '/admin/doctors', label: 'All Doctors' },
           { to: '/admin/doctors/new', label: 'Add Doctor', perm: 'doctor.create' },
@@ -191,9 +242,8 @@ const navSections: NavSection[] = [
           { to: '/admin/users/new', label: 'Add Staff Member', perm: 'user.create' },
         ],
       },
-      { to: '/admin/roles', label: 'Roles & Permissions', icon: ShieldCheck, perm: 'role.manage' },
+      { to: '/admin/roles', label: 'Roles & Permissions', icon: ShieldCheck, anyPerms: ['role.view', 'role.manage'] },
       { to: '/admin/page-management', label: 'Page Management', icon: Settings, perm: 'config.manage' },
-      { to: '/admin/responsive-design', label: 'Responsive Design', icon: Smartphone, perm: 'config.manage' },
       { to: '/admin/audit', label: 'Audit Logs', icon: FileText, perm: 'audit.view' },
     ],
   },
@@ -201,13 +251,22 @@ const navSections: NavSection[] = [
 
 const PAGE_KEY_BY_PATH: Record<string, string> = {
   '/admin': 'dashboard',
+  '/admin/dashboard': 'dashboard',
+  '/admin/doctor/dashboard': 'dashboard',
+  '/admin/nurse/dashboard': 'dashboard',
+  '/admin/lab/dashboard': 'dashboard',
+  '/admin/pharmacy/dashboard': 'dashboard',
+  '/admin/reception/dashboard': 'dashboard',
+  '/admin/billing/dashboard': 'dashboard',
   '/admin/patients': 'patients',
   '/admin/appointments': 'appointments',
   '/admin/encounters': 'opd',
+  '/admin/prescriptions': 'prescriptions',
   '/admin/token-board': 'token_board',
   '/admin/referrals': 'referrals',
   '/admin/treatment-plans': 'treatment_plans',
   '/admin/treatment-sessions': 'treatment_sessions',
+  '/admin/progress-notes': 'progress_notes',
   '/admin/admissions': 'ipd_admissions',
   '/admin/wards': 'wards_beds',
   '/admin/lab': 'laboratory',
@@ -230,13 +289,69 @@ function pageKeyForPath(to: string): string | undefined {
   return PAGE_KEY_BY_PATH[base]
 }
 
+function isNavItemVisible(
+  item: NavMainItem,
+  can: (p: string | string[]) => boolean,
+  canAny: (ps: string[]) => boolean,
+  isEnabled: (key?: any) => boolean,
+  role?: string | null,
+): boolean {
+  if (item.roles && !(role && item.roles.includes(role))) return false
+  if (item.hideForRoles && role && item.hideForRoles.includes(role)) return false
+  if (item.perm && !can(item.perm)) return false
+  if (item.anyPerms && !canAny(item.anyPerms)) return false
+  const pk = item.pageKey || pageKeyForPath(item.to)
+  if (pk && pk !== 'page_management' && !isEnabled(pk as any)) return false
+  return true
+}
+
+// visibleChildren applies the same role/permission rules to a parent's
+// sub-entries so a hidden module never leaks through a dropdown.
+function visibleChildren(
+  item: NavMainItem,
+  can: (p: string | string[]) => boolean,
+  role?: string | null,
+): NavSubItem[] {
+  return (item.children ?? []).filter((child) => {
+    if (child.hideForRoles && role && child.hideForRoles.includes(role)) return false
+    if (child.perm && !can(child.perm)) return false
+    return true
+  })
+}
+
+function getVisibleSections(
+  _adminUser: boolean,
+  landing: { path: string; label: string },
+  can: (p: string | string[]) => boolean,
+  canAny: (ps: string[]) => boolean,
+  isEnabled: (key?: any) => boolean,
+  role?: string | null,
+): NavSection[] {
+  return navSections
+    .map((section) => ({
+      ...section,
+      items: section.items
+        .map((item) => {
+          // The Overview/home entry points to the active role's dashboard.
+          if (item.to === '/admin' && item.end) {
+            return { ...item, to: landing.path, label: landing.label, pageKey: 'dashboard' }
+          }
+          return item
+        })
+        .filter((item) => isNavItemVisible(item, can, canAny, isEnabled, role)),
+    }))
+    .filter((section) => section.items.length > 0)
+}
+
 // ─── Sidebar ────────────────────────────────────────────────────────
 function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
   const location = useLocation()
-  const { can } = useCan()
-  const { logout } = useAuth()
+  const { can, canAny } = useCan()
+  const { logout, user } = useAuth()
   const navigate = useNavigate()
   const { isEnabled } = usePageVisibility()
+  const landing = landingForRole(user?.role_name)
+  const adminUser = isAdminRole(user?.role_name)
   const [expandedMenus, setExpandedMenus] = useState<Record<string, boolean>>({})
   const [isHovered, setIsHovered] = useState(false)
   const hoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -276,17 +391,7 @@ function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => 
     }
   }, [])
 
-  const visibleSections = navSections
-    .map((section) => ({
-      ...section,
-      items: section.items.filter((item) => {
-        if (item.perm && !can(item.perm)) return false
-        const pk = item.pageKey || pageKeyForPath(item.to)
-        if (pk && pk !== 'page_management' && !isEnabled(pk as any)) return false
-        return true
-      }),
-    }))
-    .filter((section) => section.items.length > 0)
+  const visibleSections = getVisibleSections(adminUser, landing, can, canAny, isEnabled, user?.role_name)
 
   // Automatically expand parent menu of current page
   useEffect(() => {
@@ -396,8 +501,8 @@ function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => 
                     const Icon = item.icon
                     const hasChildren = Boolean(item.children && item.children.length > 0)
                     const isMainActive = (item as { end?: boolean }).end
-                      ? location.pathname === item.to
-                      : location.pathname.startsWith(item.to) && location.pathname !== '/admin'
+                      ? location.pathname === item.to || (item.pageKey === 'dashboard' && location.pathname === '/admin')
+                      : !location.pathname.endsWith('/dashboard') && location.pathname.startsWith(item.to) && location.pathname !== '/admin'
 
                     // If item has expandable children and sidebar is not collapsed
                     if (hasChildren && !isEffectiveCollapsed) {
@@ -437,7 +542,7 @@ function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => 
                                 transition={{ duration: 0.2 }}
                                 className="overflow-hidden bg-slate-100/80 dark:bg-slate-900/70 rounded-xl p-1.5 my-1 ml-1 mr-1 space-y-0.5 border border-slate-200/60 dark:border-slate-800/50"
                               >
-                                {item.children?.filter((c) => !c.perm || can(c.perm)).map((child) => {
+                                {visibleChildren(item, can, user?.role_name).map((child) => {
                                   let isChildActive = false
                                   if (child.to.includes('?')) {
                                     isChildActive = location.pathname + location.search === child.to
@@ -560,21 +665,16 @@ function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => 
 
 // ─── Mobile Nav ─────────────────────────────────────────────────────
 function MobileNav({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { can } = useCan()
-  const { logout } = useAuth()
+  const { can, canAny } = useCan()
+  const { logout, user } = useAuth()
   const navigate = useNavigate()
   const { isEnabled } = usePageVisibility()
   const location = useLocation()
+  const landing = landingForRole(user?.role_name)
+  const adminUser = isAdminRole(user?.role_name)
   const [expandedMenus, setExpandedMenus] = useState<Record<string, boolean>>({})
 
-  const visibleSections = navSections
-    .map((section) => ({ ...section, items: section.items.filter((item) => {
-      if (item.perm && !can(item.perm)) return false
-      const pk = item.pageKey || pageKeyForPath(item.to)
-      if (pk && pk !== 'page_management' && !isEnabled(pk as any)) return false
-      return true
-    }) }))
-    .filter((section) => section.items.length > 0)
+  const visibleSections = getVisibleSections(adminUser, landing, can, canAny, isEnabled, user?.role_name)
 
   useEffect(() => {
     visibleSections.forEach(section => {
@@ -602,7 +702,7 @@ function MobileNav({ open, onClose }: { open: boolean; onClose: () => void }) {
             animate={{ x: 0 }}
             exit={{ x: '-100%' }}
             transition={{ type: "spring", bounce: 0, duration: 0.4 }}
-            className="absolute left-0 top-0 flex h-full w-64 flex-col bg-white dark:bg-[#0B1120] border-r border-slate-200/90 dark:border-slate-800/80 shadow-2xl"
+            className="absolute left-0 top-0 flex h-full w-64 max-w-[85vw] flex-col bg-white dark:bg-[#0B1120] border-r border-slate-200/90 dark:border-slate-800/80 shadow-2xl"
           >
             <div className="flex h-16 items-center justify-between px-6 border-b border-slate-100 dark:border-slate-800/60">
               <div className="flex items-center gap-3">
@@ -627,8 +727,8 @@ function MobileNav({ open, onClose }: { open: boolean; onClose: () => void }) {
                       const Icon = item.icon
                       const hasChildren = Boolean(item.children && item.children.length > 0)
                       const isMainActive = (item as { end?: boolean }).end
-                        ? location.pathname === item.to
-                        : location.pathname.startsWith(item.to) && location.pathname !== '/admin'
+                        ? location.pathname === item.to || (item.pageKey === 'dashboard' && location.pathname === '/admin')
+                        : !location.pathname.endsWith('/dashboard') && location.pathname.startsWith(item.to) && location.pathname !== '/admin'
 
                       if (hasChildren) {
                         const isExpanded = Boolean(expandedMenus[item.label])
@@ -663,7 +763,7 @@ function MobileNav({ open, onClose }: { open: boolean; onClose: () => void }) {
                                   exit={{ opacity: 0, height: 0 }}
                                   className="overflow-hidden bg-slate-100/80 dark:bg-slate-900/70 rounded-2xl p-2 my-1.5 ml-1 mr-1 space-y-1 border border-slate-200/60 dark:border-slate-800/50"
                                 >
-                                  {item.children?.filter((c) => !c.perm || can(c.perm)).map((child) => {
+                                  {visibleChildren(item, can, user?.role_name).map((child) => {
                                     let isChildActive = false
                                     if (child.to.includes('?')) {
                                       isChildActive = location.pathname + location.search === child.to
@@ -752,7 +852,8 @@ function MobileNav({ open, onClose }: { open: boolean; onClose: () => void }) {
 // ─── Topbar ─────────────────────────────────────────────────────────
 function Topbar({ onMenuClick, notifications }: { onMenuClick: () => void, notifications: any[] }) {
   const { user, logout } = useAuth()
-  const { can } = useCan()
+  const { can, canAny } = useCan()
+  const { isEnabled } = usePageVisibility()
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<{ patients: any[]; referrals: any[]; bills: any[] }>({ patients: [], referrals: [], bills: [] })
@@ -807,17 +908,9 @@ function Topbar({ onMenuClick, notifications }: { onMenuClick: () => void, notif
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [])
 
-  type NavItem = {
-    to: string;
-    label: string;
-    icon: React.ElementType;
-    perm?: string;
-    end?: boolean;
-  };
-
   const availablePages = navSections
-    .flatMap(section => section.items as readonly NavItem[])
-    .filter(item => !item.perm || can(item.perm as any))
+    .flatMap(section => section.items)
+    .filter(item => isNavItemVisible(item, can, canAny, isEnabled, user?.role_name))
 
   const filteredPages = query.trim() === '' 
     ? availablePages 
@@ -841,7 +934,7 @@ function Topbar({ onMenuClick, notifications }: { onMenuClick: () => void, notif
     } else if (e.key === 'Enter' && allOptions[selectedIndex]) {
       e.preventDefault();
       const opt = allOptions[selectedIndex];
-      if (opt.type === 'page') goTo((opt.data as NavItem).to);
+      if (opt.type === 'page') goTo((opt.data as NavMainItem).to);
       else if (opt.type === 'patient') goTo(`/admin/patients/${opt.data.id}`);
       else if (opt.type === 'referral') goTo('/admin/referrals');
       else if (opt.type === 'bill') goTo('/admin/billing');
@@ -876,11 +969,15 @@ function Topbar({ onMenuClick, notifications }: { onMenuClick: () => void, notif
 
   return (
     <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between border-b border-slate-100 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 px-4 md:px-8 backdrop-blur-md shadow-xs">
-      {/* Mobile hamburger */}
-      <div className="flex items-center gap-4 md:hidden">
-        <button onClick={onMenuClick} className="rounded-xl p-2 text-slate-500 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs transition-all active:scale-95">
+      {/* Mobile hamburger & brand */}
+      <div className="flex items-center gap-2.5 md:hidden min-w-0">
+        <button onClick={onMenuClick} className="rounded-xl p-2 text-slate-500 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs transition-all active:scale-95 cursor-pointer shrink-0" aria-label="Open mobile navigation">
           <Menu className="h-5 w-5" />
         </button>
+        <div className="flex items-center gap-1.5 min-w-0">
+          <HospitalLogoIcon className="h-6 w-6 shrink-0" />
+          <span className="text-xs font-bold text-slate-900 dark:text-white truncate">AHMS</span>
+        </div>
       </div>
 
       {/* Search */}
@@ -1133,102 +1230,188 @@ export function AdminLayout() {
   const [notifications, setNotifications] = useState<any[]>(() => getStoredNotifications())
 
   useEffect(() => {
-    // Initial sync from backend if empty or on mount
     const list = getStoredNotifications()
     setNotifications(list)
-    if (list.length === 0) {
+
+    const runSync = () => {
       syncNotificationsFromBackend().then((res) => setNotifications(res)).catch(() => {})
     }
 
+    // First paint: load immediately. Then poll as a safety net in case the
+    // WebSocket is unavailable (proxy restart, flaky network, etc.).
+    runSync()
+    const interval = window.setInterval(runSync, 15000)
+
     const handleNotifUpdate = () => setNotifications(getStoredNotifications())
-    const handleHospitalEvent = () => {
-      syncNotificationsFromBackend().catch(() => {})
+    const handleHospitalEvent = () => runSync()
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') runSync()
     }
 
     window.addEventListener('notification_updated', handleNotifUpdate)
     window.addEventListener('appointment_updated', handleHospitalEvent)
     window.addEventListener('encounter_updated', handleHospitalEvent)
+    window.addEventListener('billing_updated', handleHospitalEvent)
+    window.addEventListener('admission_updated', handleHospitalEvent)
+    window.addEventListener('patient_updated', handleHospitalEvent)
+    window.addEventListener('focus', handleHospitalEvent)
+    document.addEventListener('visibilitychange', handleVisibility)
+
     return () => {
+      window.clearInterval(interval)
       window.removeEventListener('notification_updated', handleNotifUpdate)
       window.removeEventListener('appointment_updated', handleHospitalEvent)
       window.removeEventListener('encounter_updated', handleHospitalEvent)
+      window.removeEventListener('billing_updated', handleHospitalEvent)
+      window.removeEventListener('admission_updated', handleHospitalEvent)
+      window.removeEventListener('patient_updated', handleHospitalEvent)
+      window.removeEventListener('focus', handleHospitalEvent)
+      document.removeEventListener('visibilitychange', handleVisibility)
     }
   }, [])
-  const { token, user } = useAuth()
+  const { user } = useAuth()
+
+  const staffRole = user?.role_name
 
   useEffect(() => {
-    try {
-      localStorage.setItem('ahms_notifications', JSON.stringify(notifications))
-    } catch {
-      // ignore
-    }
-  }, [notifications])
+    // Every staff role gets the live operational stream. Patients use the
+    // separate patient portal and never mount this layout.
+    if (!staffRole || staffRole === 'PATIENT') return
 
-  useEffect(() => {
-    if (!token || !user) return
+    let ws: WebSocket | null = null
+    let reconnectTimer: number | undefined
+    let disposed = false
+    let attempt = 0
 
-    // Only allow websocket connection for roles that handle live appointment notifications
-    const allowedRoles = ['SUPER_ADMIN', 'HOSPITAL_ADMIN', 'RECEPTIONIST']
-    if (!allowedRoles.includes(user.role_name)) return
-
-    const wsProto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-    // Token travels in the Sec-WebSocket-Protocol subprotocol header instead
-    // of the URL query string, so the JWT never lands in access logs.
-    const wsUrl = `${wsProto}//${window.location.host}/ws`
-    
-    const ws = new WebSocket(wsUrl, [`ahms.${token}`])
-    
-    ws.onmessage = (event) => {
+    const playChime = () => {
       try {
-        const data = JSON.parse(event.data)
-        if (data.type === 'NEW_APPOINTMENT') {
-          try {
-            const ctx = new (window.AudioContext || (window as any).webkitAudioContext)()
-            const osc = ctx.createOscillator()
-            const gain = ctx.createGain()
-            osc.type = 'sine'
-            osc.frequency.setValueAtTime(800, ctx.currentTime)
-            osc.frequency.exponentialRampToValueAtTime(1200, ctx.currentTime + 0.1)
-            gain.gain.setValueAtTime(0.5, ctx.currentTime)
-            gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.2)
-            osc.connect(gain)
-            gain.connect(ctx.destination)
-            osc.start()
-            osc.stop(ctx.currentTime + 0.2)
-          } catch (e) { /* ignore audio error */ }
-
-          setNotifications(prev => [{
-            id: Date.now(),
-            title: 'New Appointment',
-            message: `Token ${data.token_number} for ${data.patient_name} on ${data.appointment_date}`,
-            time: new Date().toISOString(),
-            read: false
-          }, ...prev])
-
-          toast.success(`New Appointment Booked`, {
-            description: `Token ${data.token_number} for ${data.patient_name} on ${data.appointment_date}`,
-          })
-          window.dispatchEvent(new CustomEvent('appointment_updated'))
-        } else if (data.type === 'appointment_updated') {
-          window.dispatchEvent(new CustomEvent('appointment_updated'))
-        } else if (data.type === 'encounter_created' || data.type === 'encounter_updated') {
-          window.dispatchEvent(new CustomEvent('encounter_updated'))
-        }
-      } catch (e) {
-        console.error('WebSocket parse error:', e)
+        const ctx = new (window.AudioContext || (window as any).webkitAudioContext)()
+        const osc = ctx.createOscillator()
+        const gain = ctx.createGain()
+        osc.type = 'sine'
+        osc.frequency.setValueAtTime(800, ctx.currentTime)
+        osc.frequency.exponentialRampToValueAtTime(1200, ctx.currentTime + 0.1)
+        gain.gain.setValueAtTime(0.35, ctx.currentTime)
+        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.2)
+        osc.connect(gain)
+        gain.connect(ctx.destination)
+        osc.start()
+        osc.stop(ctx.currentTime + 0.2)
+      } catch {
+        // Browsers may block audio until the user interacts; ignore.
       }
     }
 
-    return () => {
-      if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CLOSING) {
+    // Which page-level refresh event a backend event should trigger.
+    const pageEvents: Record<string, string> = {
+      NEW_APPOINTMENT: 'appointment_updated',
+      appointment_updated: 'appointment_updated',
+      encounter_created: 'encounter_updated',
+      encounter_updated: 'encounter_updated',
+      PATIENT_REGISTERED: 'patient_updated',
+      PATIENT_ADMITTED: 'admission_updated',
+      BED_TRANSFERRED: 'admission_updated',
+      PATIENT_DISCHARGED: 'admission_updated',
+      ADMISSION_UPDATED: 'admission_updated',
+      BILL_CREATED: 'billing_updated',
+      BILL_PAYMENT: 'billing_updated',
+      BILL_REFUND: 'billing_updated',
+    }
+
+    const connect = () => {
+      if (disposed) return
+
+      const wsProto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
+      // Token travels in the Sec-WebSocket-Protocol subprotocol header instead
+      // of the URL query string, so the JWT never lands in access logs.
+      const socket = new WebSocket(`${wsProto}//${window.location.host}/ws`)
+      ws = socket
+
+      socket.onopen = () => {
+        attempt = 0
+        // Nothing is lost while disconnected: the hub replays its short
+        // backlog on connect, and this sync backfills anything the current
+        // role is allowed to read from the database.
+        syncNotificationsFromBackend().catch(() => {})
+      }
+
+      socket.onmessage = (event) => {
+        // Defensive: tolerate batched payloads from older server builds by
+        // handling every newline-separated JSON object in the frame.
+        const frames = String(event.data).split('\n').filter((line) => line.trim() !== '')
+
+        for (const frame of frames) {
+          let data: any
+          try {
+            data = JSON.parse(frame)
+          } catch (e) {
+            console.error('WebSocket parse error:', e)
+            continue
+          }
+
+          // The hub replays its recent backlog on every (re)connect so the
+          // bell can backfill whatever this tab missed. Those frames are
+          // history, not "new": storing them is useful, but popping a toast
+          // for each one is what made old alerts appear again and again on
+          // login, refresh and every socket reconnect.
+          const isReplay = data?.replay === true
+          const notification = pushRealtimeNotification(data)
+          if (notification && !isReplay) {
+            playChime()
+            // Stable sonner id: the same stored notification can never stack
+            // up as two toasts (e.g. two tabs or a re-delivered event).
+            toast.success(notification.title, { id: notification.id, description: notification.message })
+          }
+
+          const pageEvent = pageEvents[data?.type]
+          if (pageEvent) {
+            window.dispatchEvent(new CustomEvent(pageEvent))
+          }
+        }
+      }
+
+      socket.onclose = () => {
+        if (disposed || ws !== socket) return
+        // Back off 1s → 30s so a backend restart does not cause a
+        // reconnect storm from every open tab.
+        const delay = Math.min(1000 * 2 ** attempt, 30000)
+        attempt += 1
+        reconnectTimer = window.setTimeout(connect, delay)
+      }
+
+      socket.onerror = () => {
         try {
-          ws.close()
+          socket.close()
         } catch {
           // ignore
         }
       }
     }
-  }, [token, user?.role_name])
+
+    connect()
+
+    return () => {
+      disposed = true
+      if (reconnectTimer) window.clearTimeout(reconnectTimer)
+      // React StrictMode mounts this effect twice in development. The first
+      // socket is usually still CONNECTING when cleanup runs; leaving it
+      // alone kept it alive with its handlers attached, so every hospital
+      // event was delivered to the page twice (and could toast twice).
+      const socket = ws
+      ws = null
+      if (socket) {
+        socket.onopen = null
+        socket.onmessage = null
+        socket.onerror = null
+        socket.onclose = null
+        try {
+          socket.close()
+        } catch {
+          // ignore
+        }
+      }
+    }
+  }, [staffRole])
 
   return (
     <div className="flex h-screen overflow-hidden bg-[#f8fafc] dark:bg-slate-950 admin-portal" data-lenis-prevent>
@@ -1237,7 +1420,7 @@ export function AdminLayout() {
       <div className="flex min-w-0 flex-1 flex-col relative">
         <div className="absolute top-0 inset-x-0 h-64 bg-gradient-to-b from-white to-transparent pointer-events-none -z-10" />
         <Topbar onMenuClick={() => setMenuOpen(v => !v)} notifications={notifications} />
-        <main data-lenis-prevent className="flex-1 overflow-y-auto p-4 md:p-8 scroll-smooth">
+        <main data-lenis-prevent className="flex-1 overflow-y-auto p-3.5 sm:p-5 md:p-8 scroll-smooth">
           <Outlet />
         </main>
       </div>
@@ -1246,8 +1429,15 @@ export function AdminLayout() {
 }
 
 export function AdminProtected({ children }: { children: React.ReactNode }) {
-  const { token, user } = useAuth()
-  if (!token) return <Navigate to="/login" replace />
+  const { user, verifying } = useAuth()
+  if (verifying) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <div className="h-9 w-9 animate-spin rounded-full border-2 border-teal-600 border-t-transparent" />
+      </div>
+    )
+  }
+  if (!user) return <Navigate to="/login" replace />
   if (user?.role_name === 'PATIENT') return <Navigate to="/portal" replace />
   if (user?.must_change_password) return <ForceChangePassword />
   return <>{children}</>

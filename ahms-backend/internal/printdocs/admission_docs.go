@@ -634,11 +634,11 @@ func (h *Handler) AdmissionSlip(c *gin.Context) {
 		{Title: "Known Allergies", HTML: TextBlock("", adm.Patient.Allergies)},
 	}
 	doc := Document{
-		Title:       "Admission Confirmation Slip",
-		Subtitle:    "In-Patient Department",
+		Title:       "INDOOR CASE FILE",
+		Subtitle:    "",
 		MetaFields:  meta,
 		MetaPerRow:  2,
-		Pages:       []Page{{Sections: sections, FooterNote: "Please keep this slip for all IPD visits and follow-ups."}},
+		Pages:       []Page{{Sections: sections, FooterNote: "NOT FOR MEDICO LEGAL PURPOSE"}},
 		Signatures:  []string{"Patient / Attendant", "Admission Desk / Medical Officer"},
 		Paginate:    true,
 		AutoPrint:   autoPrint(c),

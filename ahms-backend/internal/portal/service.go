@@ -1,17 +1,28 @@
 package portal
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/ahms/backend/internal/auth"
+	"github.com/ahms/backend/internal/middleware"
 	"github.com/ahms/backend/internal/models"
 	"github.com/ahms/backend/internal/utils"
 	"github.com/google/uuid"
+	"golang.org/x/crypto/bcrypt"
 )
 
 // Service contains patient-portal business logic.
 type Service interface {
-	Login(uhid, mobile string) (*LoginResponse, error)
+	Login(uhid, mobile, password string) (*LoginResponse, error)
+	Activate(uhid, mobile, password string) (*LoginResponse, error)
+	StaffSetPassword(patientID uuid.UUID, password string) error
+	Logout(accessToken, refreshToken string)
 	Profile(patientID uuid.UUID) (*ProfileResponse, error)
 	Appointments(patientID uuid.UUID) ([]PortalAppointmentResponse, error)
 	BookAppointment(patientID uuid.UUID, req BookAppointmentRequest) (*PortalAppointmentResponse, error)
@@ -25,24 +36,49 @@ type Service interface {
 type service struct {
 	repo       Repository
 	jwtManager *utils.JWTManager
+	blacklist  *middleware.TokenBlacklist
 }
 
 // NewService builds a portal Service.
-func NewService(repo Repository, jwtManager *utils.JWTManager) Service {
-	return &service{repo: repo, jwtManager: jwtManager}
+func NewService(repo Repository, jwtManager *utils.JWTManager, blacklist *middleware.TokenBlacklist) Service {
+	return &service{repo: repo, jwtManager: jwtManager, blacklist: blacklist}
 }
 
-func (s *service) Login(uhid, mobile string) (*LoginResponse, error) {
-	patient, err := s.repo.FindPatientByUhidMobile(uhid, mobile)
-	if err != nil {
-		return nil, err
-	}
+// Portal sentinels mapped by the handler to stable HTTP statuses.
+var (
+	ErrNotActivated     = errors.New("portal account not activated")
+	ErrAlreadyActivated = errors.New("portal password already set")
+	ErrWeakPassword     = errors.New("password must be at least 8 characters and include a letter and a digit")
+)
 
+func validPortalPassword(p string) bool {
+	if len(p) < 8 || len(p) > 72 {
+		return false
+	}
+	var letter, digit bool
+	for _, r := range p {
+		if unicode.IsLetter(r) {
+			letter = true
+		}
+		if unicode.IsDigit(r) {
+			digit = true
+		}
+	}
+	common := []string{"password", "password1", "qwerty123", "12345678", "ahms1234", "demo1234", "asdf1234"}
+	lower := strings.ToLower(p)
+	for _, c := range common {
+		if lower == c {
+			return false
+		}
+	}
+	return letter && digit
+}
+
+func issuePatientTokens(s *service, patient *models.Patient) (*LoginResponse, error) {
 	permissions, err := s.repo.FindRolePermissionsByName(models.RolePatient)
 	if err != nil {
 		return nil, err
 	}
-
 	email := patient.Email
 	if email == "" {
 		email = "patient@ahms.local"
@@ -55,7 +91,17 @@ func (s *service) Login(uhid, mobile string) (*LoginResponse, error) {
 	if err != nil {
 		return nil, err
 	}
-
+	claims, err := s.jwtManager.Parse(refreshToken)
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse refresh token: %w", err)
+	}
+	if err := s.repo.StoreRefreshToken(models.RefreshToken{
+		UserID:    patient.ID,
+		TokenHash: hashToken(refreshToken),
+		ExpiresAt: claims.ExpiresAt.Time,
+	}); err != nil {
+		return nil, fmt.Errorf("failed to persist refresh token: %w", err)
+	}
 	return &LoginResponse{
 		AccessToken:  accessToken,
 		RefreshToken: refreshToken,
@@ -69,6 +115,77 @@ func (s *service) Login(uhid, mobile string) (*LoginResponse, error) {
 			Permissions: permissions,
 		},
 	}, nil
+}
+
+func (s *service) Login(uhid, mobile, password string) (*LoginResponse, error) {
+	patient, err := s.repo.FindPatientByUhidMobile(uhid, mobile)
+	if err != nil {
+		if errors.Is(err, ErrInvalidCredentials) {
+			return nil, ErrInvalidCredentials
+		}
+		return nil, err
+	}
+	if patient.PortalPasswordHash == nil || *patient.PortalPasswordHash == "" {
+		return nil, ErrNotActivated
+	}
+	if bcrypt.CompareHashAndPassword([]byte(*patient.PortalPasswordHash), []byte(password)) != nil {
+		return nil, ErrInvalidCredentials
+	}
+	return issuePatientTokens(s, patient)
+}
+
+func (s *service) Activate(uhid, mobile, password string) (*LoginResponse, error) {
+	if !validPortalPassword(password) {
+		return nil, ErrWeakPassword
+	}
+	patient, err := s.repo.FindPatientByUhidMobile(uhid, mobile)
+	if err != nil {
+		return nil, err
+	}
+	if patient.PortalPasswordHash != nil && *patient.PortalPasswordHash != "" {
+		return nil, ErrAlreadyActivated
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return nil, err
+	}
+	str := string(hash)
+	if err := s.repo.SetPortalPasswordHash(patient.ID, str); err != nil {
+		return nil, err
+	}
+	return issuePatientTokens(s, patient)
+}
+
+func (s *service) StaffSetPassword(patientID uuid.UUID, password string) error {
+	if !validPortalPassword(password) {
+		return ErrWeakPassword
+	}
+	patient, err := s.repo.FindPatientByID(patientID)
+	if err != nil {
+		return err
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return err
+	}
+	return s.repo.SetPortalPasswordHash(patient.ID, string(hash))
+}
+
+func (s *service) Logout(accessToken, refreshToken string) {
+	s.blacklist.Add(accessToken, 60*time.Minute)
+	if strings.TrimSpace(refreshToken) != "" {
+		_ = s.repo.RevokeRefreshToken(hashToken(strings.TrimSpace(refreshToken)), "logout")
+		return
+	}
+	if claims, err := s.jwtManager.Parse(accessToken); err == nil {
+		_ = s.repo.RevokeRefreshTokensForUser(claims.UserID.String(), "logout")
+	}
+}
+
+// hashToken is SHA-256 hex of a refresh token.
+func hashToken(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
 }
 
 func (s *service) Profile(patientID uuid.UUID) (*ProfileResponse, error) {

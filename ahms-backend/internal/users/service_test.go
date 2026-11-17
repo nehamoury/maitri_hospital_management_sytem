@@ -11,21 +11,27 @@ import (
 // fakeRepo is an in-memory Repository used to test the service layer
 // without a database.
 type fakeRepo struct {
-	users     map[uuid.UUID]*models.User
-	emails    map[string]bool
-	mobiles   map[string]bool
-	roleIDs   map[uuid.UUID]bool
-	superRole uuid.UUID
+	users      map[uuid.UUID]*models.User
+	emails     map[string]bool
+	mobiles    map[string]bool
+	roles      map[uuid.UUID]*models.Role
+	superRole  uuid.UUID
+	hospRole   uuid.UUID
 }
 
 func newFakeRepo() *fakeRepo {
 	superRole := uuid.New()
+	hospRole := uuid.New()
 	return &fakeRepo{
-		users:     map[uuid.UUID]*models.User{},
-		emails:    map[string]bool{},
-		mobiles:   map[string]bool{},
-		roleIDs:   map[uuid.UUID]bool{superRole: true},
+		users:   map[uuid.UUID]*models.User{},
+		emails:  map[string]bool{},
+		mobiles: map[string]bool{},
+		roles: map[uuid.UUID]*models.Role{
+			superRole: {BaseModel: models.BaseModel{ID: superRole}, Name: models.RoleSuperAdmin},
+			hospRole:  {BaseModel: models.BaseModel{ID: hospRole}, Name: models.RoleHospitalAdmin},
+		},
 		superRole: superRole,
+		hospRole:  hospRole,
 	}
 }
 
@@ -74,7 +80,14 @@ func (f *fakeRepo) Delete(id uuid.UUID) error {
 func (f *fakeRepo) EmailExists(email string) bool   { return f.emails[email] }
 func (f *fakeRepo) MobileExists(mobile string) bool { return f.mobiles[mobile] }
 func (f *fakeRepo) RoleExists(roleID uuid.UUID) (bool, error) {
-	return f.roleIDs[roleID], nil
+	_, ok := f.roles[roleID]
+	return ok, nil
+}
+func (f *fakeRepo) FindRoleByID(roleID uuid.UUID) (*models.Role, error) {
+	if r, ok := f.roles[roleID]; ok {
+		return r, nil
+	}
+	return nil, ErrRoleNotFound
 }
 
 func validCreateReq(roleID uuid.UUID) CreateUserRequest {
@@ -110,7 +123,7 @@ func TestCreateDuplicateEmail(t *testing.T) {
 
 	req := validCreateReq(f.superRole)
 	req.Email = "existing@ahms.local"
-	if _, err := s.Create(req); !errors.Is(err, ErrDuplicateEmail) {
+	if _, err := s.Create(req, models.RoleSuperAdmin); !errors.Is(err, ErrDuplicateEmail) {
 		t.Fatalf("expected ErrDuplicateEmail, got %v", err)
 	}
 	_ = id
@@ -121,7 +134,7 @@ func TestCreateUnknownRole(t *testing.T) {
 	s := NewService(f)
 
 	req := validCreateReq(uuid.New())
-	if _, err := s.Create(req); !errors.Is(err, ErrRoleNotFound) {
+	if _, err := s.Create(req, models.RoleSuperAdmin); !errors.Is(err, ErrRoleNotFound) {
 		t.Fatalf("expected ErrRoleNotFound, got %v", err)
 	}
 }
@@ -130,7 +143,7 @@ func TestCreateSuccess(t *testing.T) {
 	f := newFakeRepo()
 	s := NewService(f)
 
-	created, err := s.Create(validCreateReq(f.superRole))
+	created, err := s.Create(validCreateReq(f.superRole), models.RoleSuperAdmin)
 	if err != nil {
 		t.Fatalf("create failed: %v", err)
 	}
@@ -139,6 +152,30 @@ func TestCreateSuccess(t *testing.T) {
 	}
 	if !f.emails[validCreateReq(f.superRole).Email] {
 		t.Fatal("email should be registered")
+	}
+}
+
+func TestHospitalAdminCannotAssignOrModifySuperAdmin(t *testing.T) {
+	f := newFakeRepo()
+	s := NewService(f)
+
+	if _, err := s.Create(validCreateReq(f.superRole), models.RoleHospitalAdmin); !errors.Is(err, ErrForbiddenSuperAdminManage) {
+		t.Fatalf("expected ErrForbiddenSuperAdminManage on create, got %v", err)
+	}
+
+	targetID := warmUp(f)
+	f.users[targetID].RoleID = f.superRole
+	f.users[targetID].Role = models.Role{Name: models.RoleSuperAdmin}
+
+	upd := UpdateUserRequest{
+		FullName: "Hacked",
+		Email:    "existing@ahms.local",
+		Mobile:   "9800000002",
+		RoleID:   f.hospRole.String(),
+		IsActive: boolPtr(false),
+	}
+	if _, err := s.Update(targetID, upd, models.RoleHospitalAdmin); !errors.Is(err, ErrForbiddenSuperAdminManage) {
+		t.Fatalf("expected ErrForbiddenSuperAdminManage on update, got %v", err)
 	}
 }
 
@@ -187,7 +224,7 @@ func TestUpdateResetsPassword(t *testing.T) {
 		Password: "NewPass@123",
 	}
 	before := f.users[id].PasswordHash
-	updated, err := s.Update(id, req)
+	updated, err := s.Update(id, req, models.RoleSuperAdmin)
 	if err != nil {
 		t.Fatalf("update failed: %v", err)
 	}

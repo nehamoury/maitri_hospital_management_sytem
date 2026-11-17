@@ -33,9 +33,11 @@ import (
 	"github.com/ahms/backend/internal/doctors"
 	"github.com/ahms/backend/internal/encounters"
 	"github.com/ahms/backend/internal/ipd"
+	"github.com/ahms/backend/internal/ipdmed"
 	"github.com/ahms/backend/internal/lab"
 	"github.com/ahms/backend/internal/middleware"
 	"github.com/ahms/backend/internal/models"
+	"github.com/ahms/backend/internal/notifications"
 	"github.com/ahms/backend/internal/pagesettings"
 	"github.com/ahms/backend/internal/patientdocs"
 	"github.com/ahms/backend/internal/patients"
@@ -173,9 +175,14 @@ func main() {
 	go wsHub.Run()
 
 	router.GET("/ws", func(c *gin.Context) {
-		// Token travels in the Sec-WebSocket-Protocol subprotocol header, not
-		// the URL, so it never appears in access logs.
+		// Token travels in the Sec-WebSocket-Protocol subprotocol header or
+		// in the ahms_access cookie (both avoid URL query-string exposure).
 		tokenStr := websocket.TokenFromRequest(c.Request)
+		if tokenStr == "" {
+			if v, err := c.Cookie("ahms_access"); err == nil {
+				tokenStr = v
+			}
+		}
 		if tokenStr == "" {
 			c.JSON(401, gin.H{"error": "missing token"})
 			return
@@ -193,15 +200,24 @@ func main() {
 			c.JSON(403, gin.H{"error": "patients not allowed on system websocket"})
 			return
 		}
-		// Only front-desk / admin roles need live appointment notifications.
-		// Doctors, pharmacists and other clinical roles get no realtime stream.
-		if claims.RoleName != models.RoleSuperAdmin &&
-			claims.RoleName != models.RoleHospitalAdmin &&
-			claims.RoleName != models.RoleReceptionist {
-			c.JSON(403, gin.H{"error": "your role is not allowed on the live notification stream"})
-			return
+
+		// Role-wise stream: each session receives only the events for modules
+		// its role can read. Front desk gets bookings and admissions,
+		// billing gets invoices/payments, doctors and therapists get queue
+		// changes — nobody gets a one-size-fits-all feed.
+		var wsUser models.User
+		allowed := map[string]bool{}
+		if err := db.Preload("Role.Permissions").First(&wsUser, "id = ?", claims.UserID).Error; err == nil {
+			perms := make([]string, 0, len(wsUser.Role.Permissions))
+			for _, p := range wsUser.Role.Permissions {
+				perms = append(perms, p.Name)
+			}
+			allowed = websocket.AllowedEventTypes(claims.RoleName, perms)
+		} else {
+			log.Printf("websocket: could not load permissions for user %s: %v (live stream disabled for this session)", claims.UserID, err)
 		}
-		websocket.ServeWs(wsHub, c.Writer, c.Request)
+
+		websocket.ServeWs(wsHub, c.Writer, c.Request, allowed)
 	})
 
 	apiV1 := router.Group("/api/v1")
@@ -226,7 +242,9 @@ func main() {
 		// /auth identity endpoints. RequireStaff runs before any permission
 		// middleware, so a patient token is rejected even on routes whose
 		// permission would otherwise match (e.g. patient.view).
-		staffGroup := apiV1.Group("", middleware.RequireStaff())
+		// Auth must run BEFORE RequireStaff() so role_name is present when the
+		// guard runs. Per-route authMiddleware calls below are idempotent.
+		staffGroup := apiV1.Group("", authMiddleware.RequireAuth(), middleware.RequireStaff())
 		{
 			pagesettings.RegisterAdminRoutes(staffGroup, pageSettingsHandler, authMiddleware, permissionMiddleware)
 
@@ -266,6 +284,7 @@ func main() {
 			patientHandler := patients.NewHandler(patientService)
 			patientHandler.SetAuditRecorder(auditRecorder)
 			patientHandler.SetUploadDir(uploadDir)
+			patientHandler.SetWebSocketHub(wsHub)
 			patients.RegisterRoutes(sharedReadGroup(pagesettings.PagePatients,
 				pagesettings.PageAppointments, pagesettings.PageOPD, pagesettings.PageConsultations,
 				pagesettings.PagePrescriptions, pagesettings.PageReferrals, pagesettings.PageTreatmentPlans,
@@ -280,10 +299,13 @@ func main() {
 			patientdocs.RegisterRoutes(moduleGroup(pagesettings.PagePatients), docHandler, authMiddleware, permissionMiddleware, dataScopeMiddleware)
 
 			apptRepo := appointments.NewRepository(db, patientRepo)
+			notifRepo := notifications.NewRepository(db)
+			notifService := notifications.NewService(notifRepo, db)
 			apptService := appointments.NewService(apptRepo)
 			apptHandler := appointments.NewHandler(apptService)
 			apptHandler.SetAuditRecorder(auditRecorder)
 			apptHandler.SetWebSocketHub(wsHub)
+			apptHandler.SetNotificationService(notifService)
 			appointments.RegisterRoutes(moduleGroup(pagesettings.PageAppointments), apptHandler, authMiddleware, permissionMiddleware, dataScopeMiddleware)
 
 			publicGroup := apiV1.Group("/public")
@@ -321,7 +343,12 @@ func main() {
 			timelineRepo := timeline.NewRepository(db)
 			timelineService := timeline.NewService(timelineRepo)
 			timelineHandler := timeline.NewHandler(timelineService)
+
+			notifHandler := notifications.NewHandler(notifService)
+
 			timeline.RegisterRoutes(moduleGroup(pagesettings.PagePatients), timelineHandler, authMiddleware, permissionMiddleware, dataScopeMiddleware)
+
+			notifications.RegisterRoutes(moduleGroup(pagesettings.PagePatients), notifHandler, authMiddleware, permissionMiddleware, dataScopeMiddleware)
 
 			referralRepo := referrals.NewRepository(db)
 			referralService := referrals.NewService(referralRepo)
@@ -349,6 +376,7 @@ func main() {
 			billingService := billing.NewService(billingRepo)
 			billingHandler := billing.NewHandler(billingService)
 			billingHandler.SetAuditRecorder(auditRecorder)
+			billingHandler.SetWebSocketHub(wsHub)
 			billing.RegisterRoutes(moduleGroup(pagesettings.PageBilling), billingHandler, authMiddleware, permissionMiddleware, dataScopeMiddleware)
 
 			auditHandler := audit.NewHandler(auditService)
@@ -357,23 +385,39 @@ func main() {
 			userRepo := users.NewRepository(db)
 			userService := users.NewService(userRepo)
 			userHandler := users.NewHandler(userService)
+			userHandler.SetAuditRecorder(auditRecorder)
 			users.RegisterRoutes(moduleGroup(pagesettings.PageStaffUsers), userHandler, authMiddleware, permissionMiddleware)
 
 			roleRepo := roles.NewRepository(db)
 			roleService := roles.NewService(roleRepo)
 			roleHandler := roles.NewHandler(roleService)
+			roleHandler.SetAuditRecorder(auditRecorder)
 			roles.RegisterRoutes(moduleGroup(pagesettings.PageRoles), roleHandler, authMiddleware, permissionMiddleware)
 
 			portalRepo := portal.NewRepository(db)
-			portalService := portal.NewService(portalRepo, jwtManager)
+			portalService := portal.NewService(portalRepo, jwtManager, blacklist)
 			portalHandler := portal.NewHandler(portalService)
 			portal.RegisterRoutesWithLimiter(apiV1, portalHandler, authMiddleware, portalLoginLimiter, pageGuard.RequireAny)
+
+			// Staff-assisted portal password set/reset for a patient — used at
+			// registration or when a patient forgets their password.
+			staffPortalGroup := staffGroup.Group("")
+			staffPortalGroup.POST("/portal/patients/:id/password", permissionMiddleware.RequirePermission(models.PermPatientUpdate), portalHandler.StaffSetPassword)
 
 			ipdRepo := ipd.NewRepository(db)
 			ipdService := ipd.NewService(ipdRepo)
 			ipdHandler := ipd.NewHandler(ipdService)
 			ipdHandler.SetAuditRecorder(auditRecorder)
+			ipdHandler.SetWebSocketHub(wsHub)
 			ipd.RegisterRoutes(staffGroup, ipdHandler, authMiddleware, permissionMiddleware, dataScopeMiddleware, pageGuard.RequireAny)
+
+			ipdmedRepo := ipdmed.NewRepository(db)
+			ipdmedService := ipdmed.NewService(ipdmedRepo)
+			ipdmedHandler := ipdmed.NewHandler(ipdmedService)
+			ipdmedHandler.SetAuditRecorder(auditRecorder)
+			ipdmedHandler.SetWebSocketHub(wsHub)
+			ipdmedHandler.SetUploadDir(uploadDir)
+			ipdmed.RegisterRoutes(staffGroup, ipdmedHandler, authMiddleware, permissionMiddleware, dataScopeMiddleware, pageGuard.RequireAny)
 
 			// Printable hospital forms (OPD slip, indoor case file, vital
 			// chart, indoor progress, case history, consultation note,
@@ -391,6 +435,7 @@ func main() {
 			labRepo := lab.NewRepository(db)
 			labService := lab.NewService(labRepo)
 			labHandler := lab.NewHandler(labService)
+			labHandler.SetAuditRecorder(auditRecorder)
 			lab.RegisterRoutes(moduleGroup(pagesettings.PageLaboratory), labHandler, authMiddleware, permissionMiddleware, dataScopeMiddleware)
 
 			dietRepo := diet.NewRepository(db)

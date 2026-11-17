@@ -28,20 +28,28 @@ func NewAuthMiddleware(jwtManager *utils.JWTManager, blacklist *TokenBlacklist) 
 func (m *AuthMiddleware) RequireAuth() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		header := c.GetHeader("Authorization")
-		if header == "" {
-			utils.Fail(c, http.StatusUnauthorized, "missing Authorization header")
+		var tokenStr string
+		if header != "" {
+			parts := strings.SplitN(header, " ", 2)
+			if len(parts) == 2 && strings.EqualFold(parts[0], "Bearer") {
+				tokenStr = parts[1]
+			}
+		}
+		if tokenStr == "" {
+			for _, name := range []string{"ahms_access", "ahms_portal_access"} {
+				if v, err := c.Cookie(name); err == nil && v != "" {
+					tokenStr = v
+					break
+				}
+			}
+		}
+		if tokenStr == "" {
+			utils.Fail(c, http.StatusUnauthorized, "missing access token")
 			c.Abort()
 			return
 		}
 
-		parts := strings.SplitN(header, " ", 2)
-		if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
-			utils.Fail(c, http.StatusUnauthorized, "Authorization header must be in the form: Bearer <token>")
-			c.Abort()
-			return
-		}
-
-		claims, err := m.jwtManager.Parse(parts[1])
+		claims, err := m.jwtManager.Parse(tokenStr)
 		if err != nil {
 			utils.Fail(c, http.StatusUnauthorized, "invalid or expired token")
 			c.Abort()
@@ -52,7 +60,7 @@ func (m *AuthMiddleware) RequireAuth() gin.HandlerFunc {
 			c.Abort()
 			return
 		}
-		if m.blacklist.IsBlacklisted(parts[1]) {
+		if m.blacklist.IsBlacklisted(tokenStr) {
 			utils.Fail(c, http.StatusUnauthorized, "token has been revoked")
 			c.Abort()
 			return

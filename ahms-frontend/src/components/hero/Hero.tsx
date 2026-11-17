@@ -7,17 +7,17 @@ import { staggerContainer, fadeUp } from '../../design-system/animations'
 
 export function Hero() {
   return (
-    <section className="relative w-full h-[85vh] md:h-[90vh] lg:h-[95vh] xl:h-[100vh] flex items-center mb-16 md:mb-24">
+    <section className="relative w-full min-h-[85vh] md:min-h-[90vh] lg:min-h-[95vh] xl:min-h-screen py-16 md:py-20 flex items-center mb-16 md:mb-24 overflow-hidden">
       {/* Background layer */}
       <HeroBackground />
 
       {/* Main Content */}
-      <div className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-16 md:mt-0">
+      <div className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-12 md:mt-0">
         <motion.div
           variants={staggerContainer}
           initial="hidden"
           animate="visible"
-          className="max-w-3xl"
+          className="max-w-3xl min-w-0"
         >
           {/* Badge */}
           <HeroBadge />
@@ -26,7 +26,7 @@ export function Hero() {
           <motion.h1
             variants={fadeUp}
             className="mt-6 font-bold leading-[1.1] text-white"
-            style={{ fontFamily: "'Georgia', serif", fontSize: 'clamp(32px, 5vw, 64px)' }}
+            style={{ fontFamily: "'Georgia', serif", fontSize: 'clamp(28px, 4.5vw, 60px)' }}
           >
             Ancient Healing,<br />
             <span style={{ color: '#14B8A6' }}>Delivered with</span><br />

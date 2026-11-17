@@ -195,7 +195,6 @@ export default function Departments() {
                 <DepartmentCard
                   key={d.id}
                   {...d}
-                  fee={d.default_fee}
                   icon={getDeptIcon(d.name)}
                   subtitle={getDeptSubtitle(d.name)}
                   treatments={getDeptTreatments(d.name)}

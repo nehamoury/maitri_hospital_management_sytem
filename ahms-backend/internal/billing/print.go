@@ -145,6 +145,11 @@ func renderBillHTML(b *models.Bill) string {
 		statusColor = "#475569"
 	}
 
+	kindLabel := "Bill / Receipt"
+	if b.BillType == models.BillTypePharmacy {
+		kindLabel = "Pharmacy Invoice"
+	}
+
 	return fmt.Sprintf(`<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -181,9 +186,9 @@ func renderBillHTML(b *models.Bill) string {
 </head>
 <body>
   <div class="hdr">
-    <h1>Maitri College of Ayurvedic Medical &amp; Research Institute</h1>
-    <div class="sub">Ayurvedic Hospital &amp; Research Centre (Anjora, Durg, C.G.)</div>
-    <div class="kind">Bill / Receipt</div>
+    <h1>Maitri Ayurvedic Medical College &amp; Hospital</h1>
+    <div class="sub">Anjora, G.E. Road, Durg, Chhattisgarh — 491001 · Ph. +91 788 2623456</div>
+    <div class="kind">%s</div>
   </div>
 
   <table class="meta">
@@ -223,6 +228,7 @@ func renderBillHTML(b *models.Bill) string {
 </html>`,
 		esc(b.BillNo),
 		esc(b.BillNo), dateStr,
+		esc(kindLabel),
 		esc(patient.FullName), esc(patient.UHID),
 		patient.Age, esc(patient.Gender), esc(patient.Mobile),
 		esc(paidBy),
@@ -267,13 +273,17 @@ func renderBillPDF(b *models.Bill) ([]byte, error) {
 	pdf.AddPage()
 
 	pdf.SetFont("Arial", "B", 15)
-	pdf.CellFormat(181, 8, pdfText("Maitri College of Ayurvedic Medical & Research Institute"), "", 1, "C", false, 0, "")
+	pdf.CellFormat(181, 8, pdfText("Maitri Ayurvedic Medical College & Hospital"), "", 1, "C", false, 0, "")
 	pdf.SetFont("Arial", "", 9)
 	pdf.SetTextColor(90, 90, 90)
-	pdf.CellFormat(181, 5, pdfText("Ayurvedic Hospital & Research Centre (Anjora, Durg, C.G.)"), "", 1, "C", false, 0, "")
+	pdf.CellFormat(181, 5, pdfText("Anjora, G.E. Road, Durg, Chhattisgarh — 491001 · Ph. +91 788 2623456"), "", 1, "C", false, 0, "")
 	pdf.SetTextColor(0, 0, 0)
 	pdf.SetFont("Arial", "B", 12)
-	pdf.CellFormat(181, 8, "BILL / RECEIPT", "", 1, "C", false, 0, "")
+	label := "BILL / RECEIPT"
+	if b.BillType == models.BillTypePharmacy {
+		label = "PHARMACY INVOICE"
+	}
+	pdf.CellFormat(181, 8, label, "", 1, "C", false, 0, "")
 	pdf.Ln(2)
 	pdf.SetDrawColor(51, 51, 51)
 	pdf.Line(14, pdf.GetY(), 195, pdf.GetY())

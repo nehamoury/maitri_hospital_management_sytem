@@ -14,14 +14,14 @@ var ErrInvalidPageKey = errors.New("invalid page key")
 
 // SettingResponse is the admin-facing shape of one page setting.
 type SettingResponse struct {
-	PageKey          string    `json:"page_key"`
-	PageName         string    `json:"page_name"`
-	RoutePath        string    `json:"route_path"`
-	Category         string    `json:"category"`
-	Description      string    `json:"description"`
-	Enabled          bool      `json:"enabled"`
-	LastUpdatedBy    string    `json:"last_updated_by,omitempty"`
-	LastUpdatedAt    time.Time `json:"last_updated_at"`
+	PageKey       string    `json:"page_key"`
+	PageName      string    `json:"page_name"`
+	RoutePath     string    `json:"route_path"`
+	Category      string    `json:"category"`
+	Description   string    `json:"description"`
+	Enabled       bool      `json:"enabled"`
+	LastUpdatedBy string    `json:"last_updated_by,omitempty"`
+	LastUpdatedAt time.Time `json:"last_updated_at"`
 }
 
 // Service owns the in-memory read-through state used by request middleware.

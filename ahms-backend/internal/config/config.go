@@ -5,6 +5,7 @@ package config
 import (
 	"fmt"
 	"log"
+	"math"
 	"os"
 	"strconv"
 	"strings"
@@ -83,8 +84,8 @@ func Load() (*Config, error) {
 	if cfg.JWTSecret == "" {
 		return nil, fmt.Errorf("config: JWT_SECRET must be set")
 	}
-	if len(cfg.JWTSecret) < 32 {
-		return nil, fmt.Errorf("config: JWT_SECRET must be at least 32 characters long")
+	if err := validateJWTSecret(cfg.JWTSecret); err != nil {
+		return nil, err
 	}
 
 	if cfg.IsProduction() {
@@ -96,14 +97,65 @@ func Load() (*Config, error) {
 	return cfg, nil
 }
 
+// knownPlaceholders are the literal/template secrets that must never reach a
+// running process. Keep this in sync with .env.example, .env.production and
+// any published example file.
+var knownPlaceholders = []string{
+	"ChangeMe123!",
+	"CHANGE_ME",
+	"CHANGEME",
+	"change_me",
+	"CHANGE_ME_IN_PRODUCTION_JWT_SECRET_EXACT",
+	"jwt-secret-change-me",
+	"your-secret-key-here",
+	"REPLACE_WITH_REAL_SECRET",
+	"example",
+}
+
+// minShannonBits is the total Shannon entropy the key material must carry.
+// A 256-bit random secret is far above this; "ChangeMe123!" repeated is not.
+const minShannonBits = 120.0
+
+func validateJWTSecret(secret string) error {
+	if len(secret) < 32 {
+		return fmt.Errorf("config: JWT_SECRET must be at least 32 characters long")
+	}
+	lower := strings.ToLower(secret)
+	for _, placeholder := range knownPlaceholders {
+		if strings.Contains(lower, strings.ToLower(placeholder)) {
+			return fmt.Errorf("config: JWT_SECRET contains a known placeholder value (refusing to start)")
+		}
+	}
+	distinct := map[rune]struct{}{}
+	counts := map[rune]int{}
+	for _, r := range secret {
+		distinct[r] = struct{}{}
+		counts[r]++
+	}
+	if len(distinct) < 8 {
+		return fmt.Errorf("config: JWT_SECRET has too few distinct characters (looks generated from a small alphabet)")
+	}
+	energy := 0.0
+	runes := []rune(secret)
+	for _, n := range counts {
+		p := float64(n) / float64(len(runes))
+		energy -= p * math.Log2(p)
+	}
+	total := energy * float64(len(runes))
+	if total < minShannonBits {
+		return fmt.Errorf("config: JWT_SECRET entropy too low (%f bits, need >= %f) — generate a random 256-bit secret", total, minShannonBits)
+	}
+	return nil
+}
+
 // validateProduction blocks boot while any credential still holds the
 // placeholder template value, preventing an accidental production deploy
 // with default/known secrets.
 func (c *Config) validateProduction() error {
 	secrets := map[string]string{
-		"DB_PASSWORD":             c.DBPassword,
-		"REDIS_PASSWORD":          c.RedisPassword,
-		"JWT_SECRET":              c.JWTSecret,
+		"DB_PASSWORD":               c.DBPassword,
+		"REDIS_PASSWORD":            c.RedisPassword,
+		"JWT_SECRET":                c.JWTSecret,
 		"SEED_SUPER_ADMIN_PASSWORD": os.Getenv("SEED_SUPER_ADMIN_PASSWORD"),
 	}
 	for name, val := range secrets {

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { api, errorMessage } from '../../lib/api'
-import { Card, CardHeader, Badge, Spinner, PageHeader, Button, Table } from '../../components/ui'
+import { Card, CardHeader, Badge, Spinner, PageHeader, Table } from '../../components/ui'
 import { ArrowLeft } from 'lucide-react'
 
 interface Department {
@@ -61,9 +61,14 @@ export default function DepartmentDetail() {
   return (
     <div>
       <div className="mb-4">
-        <Button variant="ghost" className="px-3 py-1.5 text-xs text-slate-500 flex items-center gap-2" onClick={() => navigate('/admin/departments')}>
-          <ArrowLeft className="h-4 w-4" /> Back to Departments
-        </Button>
+        <button
+          type="button"
+          onClick={() => navigate('/admin/departments')}
+          className="group inline-flex items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 shadow-xs transition-all hover:border-primary/40 hover:bg-primary/5 hover:text-primary active:scale-[0.98] cursor-pointer"
+        >
+          <ArrowLeft className="h-3.5 w-3.5 transition-transform duration-150 group-hover:-translate-x-0.5" />
+          <span>Back to Departments</span>
+        </button>
       </div>
 
       <PageHeader
@@ -79,7 +84,6 @@ export default function DepartmentDetail() {
             <div className="p-5 grid gap-4 text-sm text-slate-700">
               <p><strong>Code:</strong> <span className="inline-flex items-center bg-primary/10 text-primary border border-primary/20 px-2.5 py-0.5 rounded text-xs font-semibold">{department.code || '—'}</span></p>
               <p><strong>Type:</strong> {department.type || '—'}</p>
-              <p><strong>Base Consultation Fee:</strong> ₹{(department.default_fee || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
               <p><strong>Status:</strong> <Badge color={department.is_active ? 'green' : 'red'}>{department.is_active ? 'ACTIVE' : 'INACTIVE'}</Badge></p>
               <p><strong>Description:</strong> {department.description || '—'}</p>
               <p><strong>Created At:</strong> {new Date(department.created_at).toLocaleString()}</p>
@@ -96,15 +100,12 @@ export default function DepartmentDetail() {
                 No doctors assigned to this department yet.
               </div>
             ) : (
-              <Table headers={['Name', 'Mobile', 'Email', 'Consultation Fee', 'Status']}>
+              <Table headers={['Name', 'Mobile', 'Email', 'Status']}>
                 {doctors.map(doc => (
                   <tr key={doc.id} className="hover:bg-slate-50">
                     <td className="px-4 py-3 font-semibold text-slate-800">{doc.full_name}</td>
                     <td className="px-4 py-3 text-slate-600">{doc.mobile || '—'}</td>
                     <td className="px-4 py-3 text-slate-600">{doc.email || '—'}</td>
-                    <td className="px-4 py-3 text-teal-700 font-semibold">
-                      {doc.consultation_fee ? `₹${doc.consultation_fee}` : <span className="text-slate-400 text-xs italic">Default (₹{department.default_fee})</span>}
-                    </td>
                     <td className="px-4 py-3">
                       <Badge color={doc.is_active ? 'green' : 'red'}>{doc.is_active ? 'ACTIVE' : 'INACTIVE'}</Badge>
                     </td>

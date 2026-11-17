@@ -291,6 +291,24 @@ func (h *Handler) Holidays(c *gin.Context) {
 	utils.Success(c, http.StatusOK, "holidays fetched", holidays)
 }
 
+// ProgressNotes godoc
+// @Summary      List therapist progress notes
+// @Description  Flattens sessions carrying clinical notes (before/after condition, observations, complications, free-text notes) with their plan and patient context.
+// @Tags         treatments
+// @Produce      json
+// @Security     BearerAuth
+// @Param        search query string false "Search by patient name or UHID"
+// @Success      200 {object} utils.APIResponse{data=[]ProgressNoteResponse}
+// @Router       /treatment-sessions/notes [get]
+func (h *Handler) ProgressNotes(c *gin.Context) {
+	notes, err := h.service.ListProgressNotes(c.Query("search"))
+	if err != nil {
+		utils.Fail(c, http.StatusInternalServerError, "failed to fetch progress notes")
+		return
+	}
+	utils.Success(c, http.StatusOK, "progress notes fetched", notes)
+}
+
 func (h *Handler) TodaySessions(c *gin.Context) {
 	userID, ok := currentUserID(c)
 	if !ok {
@@ -302,9 +320,11 @@ func (h *Handler) TodaySessions(c *gin.Context) {
 		utils.Fail(c, http.StatusInternalServerError, "failed to fetch today's sessions")
 		return
 	}
-	resp := make([]PlanListItem, 0, len(plans))
+	// The PT Sessions page renders each plan's sessions inline, so send the
+	// full plan (including sessions) rather than the list summary.
+	resp := make([]PlanResponse, 0, len(plans))
 	for i := range plans {
-		resp = append(resp, toListItem(&plans[i]))
+		resp = append(resp, toResponse(&plans[i]))
 	}
 	utils.Success(c, http.StatusOK, "today's sessions fetched", resp)
 }

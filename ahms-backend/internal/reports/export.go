@@ -223,7 +223,16 @@ func writeExport(c http.ResponseWriter, format string, table *ReportTable) error
 		return err
 	}
 	c.Header().Set("Content-Type", ct)
+	// Keep the download name ASCII-safe: report titles contain an en dash and
+	// other punctuation that would otherwise be mangled in Content-Disposition.
 	slug := strings.ToLower(strings.ReplaceAll(table.Title, " ", "-"))
+	slug = strings.Map(func(r rune) rune {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' || r == '_' {
+			return r
+		}
+		return '-'
+	}, slug)
+	slug = strings.Trim(slug, "-")
 	filename := fmt.Sprintf("%s.%s", slug, ext)
 	c.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", filename))
 	c.WriteHeader(http.StatusOK)
@@ -231,4 +240,4 @@ func writeExport(c http.ResponseWriter, format string, table *ReportTable) error
 	return err
 }
 
-const hospitalName = "Maitri College of Ayurvedic Medical & Research Institute, Anjora, Durg"
+const hospitalName = "Maitri Ayurvedic Medical College & Hospital, Anjora, Durg"

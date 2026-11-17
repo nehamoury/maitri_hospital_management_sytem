@@ -21,8 +21,8 @@ const bgStyles: Record<string, string> = {
 
 export function Section({ children, className = '', id, bg = 'transparent' }: SectionProps) {
   return (
-    <section id={id} className={cn('rd-section py-12 md:py-16 lg:py-20', bgStyles[bg], className)}>
-      <div className="rd-container mx-auto max-w-[96%] px-4 sm:px-6 lg:px-12">
+    <section id={id} className={cn('rd-section py-8 sm:py-12 md:py-16 lg:py-20', bgStyles[bg], className)}>
+      <div className="rd-container mx-auto max-w-[96%] px-3.5 sm:px-6 lg:px-12">
         {children}
       </div>
     </section>
@@ -31,7 +31,7 @@ export function Section({ children, className = '', id, bg = 'transparent' }: Se
 
 export function SectionNarrow({ children, className = '' }: { children: ReactNode; className?: string }) {
   return (
-    <div className={`mx-auto max-w-3xl ${className}`}>
+    <div className={`mx-auto max-w-3xl px-3.5 sm:px-4 ${className}`}>
       {children}
     </div>
   )
@@ -53,34 +53,34 @@ export function SectionTitle({ tag, title, subtitle, center = true, light = fals
       initial="hidden"
       whileInView="visible"
       viewport={viewportOpts}
-      className={`mb-14 ${center ? 'text-center' : ''}`}
+      className={`mb-8 sm:mb-12 md:mb-14 ${center ? 'text-center' : ''}`}
     >
       {tag && (
-        <div className={`inline-flex items-center gap-2 mb-4`}>
-          <div className="w-8 h-px" style={{ background: '#C8A14D' }} />
-          <span className="text-xs font-semibold uppercase tracking-widest"
+        <div className={`inline-flex items-center gap-2 mb-3 sm:mb-4`}>
+          <div className="w-6 sm:w-8 h-px" style={{ background: '#C8A14D' }} />
+          <span className="text-[11px] sm:text-xs font-semibold uppercase tracking-widest"
             style={{ color: '#C8A14D', letterSpacing: '0.2em' }}>
             {tag}
           </span>
-          <div className="w-8 h-px" style={{ background: '#C8A14D' }} />
+          <div className="w-6 sm:w-8 h-px" style={{ background: '#C8A14D' }} />
         </div>
       )}
       <h2
-        className={`rd-h2 text-3xl md:text-4xl lg:text-5xl font-bold mb-4 ${light ? 'text-white' : 'text-slate-900 dark:text-white'}`}
+        className={`rd-h2 text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-bold mb-3 sm:mb-4 ${light ? 'text-white' : 'text-slate-900 dark:text-white'}`}
         style={{
           fontFamily: "'Poppins', sans-serif",
-          lineHeight: '1.15',
+          lineHeight: '1.2',
         }}
       >
         {title}
       </h2>
       {subtitle && (
-        <p className={`text-base md:text-lg max-w-2xl mx-auto leading-relaxed ${light ? 'text-white/75' : 'text-muted-foreground'}`}>
+        <p className={`text-sm sm:text-base md:text-lg max-w-2xl mx-auto leading-relaxed ${light ? 'text-white/75' : 'text-muted-foreground'}`}>
           {subtitle}
         </p>
       )}
       {center && (
-        <div className="mt-5 section-divider" />
+        <div className="mt-4 sm:mt-5 section-divider" />
       )}
     </motion.div>
   )
@@ -96,12 +96,7 @@ interface PageHeroProps {
 
 export function PageHero({ title, subtitle, tag, bgImage }: PageHeroProps) {
   return (
-    <div className="relative overflow-hidden flex flex-col justify-center min-h-[400px] sm:min-h-[450px] md:min-h-[500px]"
-      style={{
-        paddingTop: '100px',
-        paddingBottom: '60px',
-      }}
-    >
+    <div className="relative overflow-hidden flex flex-col justify-center min-h-[280px] sm:min-h-[350px] md:min-h-[440px] pt-24 pb-12 sm:pt-28 sm:pb-16 md:pt-32 md:pb-20">
       <div
         className="absolute inset-0"
         style={{
@@ -119,20 +114,20 @@ export function PageHero({ title, subtitle, tag, bgImage }: PageHeroProps) {
         }} />
 
       {/* Decorative circles */}
-      <div className="absolute -right-24 -top-24 w-96 h-96 rounded-full opacity-10"
+      <div className="absolute -right-24 -top-24 w-72 sm:w-96 h-72 sm:h-96 rounded-full opacity-10 pointer-events-none"
         style={{ background: 'radial-gradient(circle, #C8A14D, transparent)' }} />
-      <div className="absolute -left-12 bottom-0 w-64 h-64 rounded-full opacity-8"
+      <div className="absolute -left-12 bottom-0 w-48 sm:w-64 h-48 sm:h-64 rounded-full opacity-8 pointer-events-none"
         style={{ background: 'radial-gradient(circle, #14B8A6, transparent)' }} />
 
       <div className="relative mx-auto max-w-[96%] px-4 sm:px-6 lg:px-8 text-center w-full">
 
         {tag && (
-          <div className="inline-flex items-center gap-2 mb-4">
-            <div className="w-8 h-px" style={{ background: '#C8A14D' }} />
-            <span className="text-xs font-semibold uppercase tracking-widest" style={{ color: '#C8A14D' }}>
+          <div className="inline-flex items-center gap-2 mb-3 sm:mb-4">
+            <div className="w-6 sm:w-8 h-px" style={{ background: '#C8A14D' }} />
+            <span className="text-[11px] sm:text-xs font-semibold uppercase tracking-widest" style={{ color: '#C8A14D' }}>
               {tag}
             </span>
-            <div className="w-8 h-px" style={{ background: '#C8A14D' }} />
+            <div className="w-6 sm:w-8 h-px" style={{ background: '#C8A14D' }} />
           </div>
         )}
 
@@ -140,7 +135,7 @@ export function PageHero({ title, subtitle, tag, bgImage }: PageHeroProps) {
           variants={staggerContainer}
           initial="hidden"
           animate="visible"
-          className="rd-h1 text-4xl md:text-5xl lg:text-7xl font-bold mb-6 flex flex-wrap justify-center gap-x-4 gap-y-2 drop-shadow-lg"
+          className="rd-h1 text-2xl sm:text-4xl md:text-5xl lg:text-6xl font-bold mb-4 sm:mb-6 flex flex-wrap justify-center gap-x-3 sm:gap-x-4 gap-y-1 sm:gap-y-2 drop-shadow-lg"
           style={{ fontFamily: "'Poppins', sans-serif" }}
         >
           {title.split(' ').map((word, i) => (
@@ -164,7 +159,7 @@ export function PageHero({ title, subtitle, tag, bgImage }: PageHeroProps) {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.7, delay: 0.6, ease: [0.22, 1, 0.36, 1] }}
-            className="text-lg md:text-xl max-w-3xl mx-auto leading-relaxed"
+            className="text-sm sm:text-base md:text-xl max-w-3xl mx-auto leading-relaxed px-2"
             style={{ color: 'rgba(255,255,255,0.9)', textShadow: '0 2px 4px rgba(0,0,0,0.1)' }}
           >
             {subtitle}
@@ -264,7 +259,7 @@ interface CTASectionProps {
 
 export function CTASection({ title, subtitle, children }: CTASectionProps) {
   return (
-    <section className="py-16 md:py-20 relative overflow-hidden bg-gradient-to-br from-teal-800 to-teal-950 text-white my-16 mx-4 md:mx-8 lg:mx-auto max-w-5xl rounded-[2.5rem] shadow-2xl border border-teal-700/50">
+    <section className="py-10 sm:py-14 md:py-20 relative overflow-hidden bg-gradient-to-br from-teal-800 to-teal-950 text-white my-8 sm:my-12 md:my-16 mx-3.5 sm:mx-6 md:mx-8 lg:mx-auto max-w-5xl rounded-2xl sm:rounded-3xl md:rounded-[2.5rem] shadow-2xl border border-teal-700/50">
       {/* Decorations */}
       <div className="absolute inset-0 opacity-10"
         style={{
@@ -274,27 +269,27 @@ export function CTASection({ title, subtitle, children }: CTASectionProps) {
       <div className="absolute -right-20 -top-20 w-80 h-80 rounded-full opacity-10 blur-3xl bg-white pointer-events-none" />
       <div className="absolute -left-10 -bottom-20 w-72 h-72 rounded-full opacity-30 blur-3xl bg-teal-600 pointer-events-none" />
 
-      <div className="relative mx-auto max-w-3xl px-6 text-center">
+      <div className="relative mx-auto max-w-3xl px-4 sm:px-6 text-center">
         <motion.div
           variants={staggerContainer}
           initial="hidden"
           whileInView="visible"
           viewport={viewportOpts}
         >
-          <motion.p variants={fadeUp} className="text-xs md:text-sm font-bold uppercase tracking-[0.2em] mb-4 text-teal-200/90">
+          <motion.p variants={fadeUp} className="text-xs md:text-sm font-bold uppercase tracking-[0.2em] mb-3 sm:mb-4 text-teal-200/90">
             Begin Your Healing Journey
           </motion.p>
           <motion.h2 variants={fadeUp}
-            className="text-3xl md:text-4xl lg:text-4xl font-bold mb-5 leading-tight text-white"
+            className="text-2xl sm:text-3xl md:text-4xl font-bold mb-3 sm:mb-5 leading-tight text-white"
             style={{ fontFamily: "'Outfit', sans-serif" }}>
             {title}
           </motion.h2>
           {subtitle && (
-            <motion.p variants={fadeUp} className="text-base md:text-lg mb-10 text-teal-100/80 max-w-xl mx-auto font-medium">
+            <motion.p variants={fadeUp} className="text-sm sm:text-base md:text-lg mb-6 sm:mb-10 text-teal-100/80 max-w-xl mx-auto font-medium">
               {subtitle}
             </motion.p>
           )}
-          <motion.div variants={fadeUp} className="flex flex-wrap items-center justify-center gap-4">
+          <motion.div variants={fadeUp} className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center justify-center gap-3 sm:gap-4 w-full">
             {children}
           </motion.div>
         </motion.div>

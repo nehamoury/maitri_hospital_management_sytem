@@ -141,7 +141,7 @@ export default function TreatmentSessions() {
 
   return (
     <div>
-      <PageHeader title="Today's Sessions" subtitle="Your assigned therapy sessions for today" />
+      <PageHeader title="PT Sessions — Today" subtitle="Your assigned physiotherapy & procedure sessions for today" />
       {error && <div className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
 
       {!plans ? (

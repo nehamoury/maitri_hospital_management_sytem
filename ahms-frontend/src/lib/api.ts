@@ -1,12 +1,7 @@
 import axios from 'axios'
 
-export const TOKEN_KEY = 'ahms_token'
 export const USER_KEY = 'ahms_user'
-export const REFRESH_TOKEN_KEY = 'ahms_refresh_token'
-
-export const PORTAL_TOKEN_KEY = 'ahms_portal_token'
 export const PORTAL_USER_KEY = 'ahms_portal_user'
-export const PORTAL_REFRESH_TOKEN_KEY = 'ahms_portal_refresh_token'
 
 export interface ApiUser {
   id: string
@@ -32,41 +27,37 @@ export interface ApiResponse<T> {
   data: T
 }
 
+/**
+ * Tokens are stored as HttpOnly cookies by the server (`ahms_access` staff,
+ * `ahms_portal_access` portal) so JavaScript can never read them. The axios
+ * instances send credentials and the browser attaches the right cookie
+ * automatically. Bearer fallback remains supported by the server for CLI/curl
+ * and QA scripts.
+ */
 export function getToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY)
+  return null // access token is not visible to JS now
 }
-
 export function getRefreshToken(): string | null {
-  return localStorage.getItem(REFRESH_TOKEN_KEY)
+  return null
 }
-
 export function getPortalToken(): string | null {
-  return localStorage.getItem(PORTAL_TOKEN_KEY)
+  return null
 }
-
 export function getPortalRefreshToken(): string | null {
-  return localStorage.getItem(PORTAL_REFRESH_TOKEN_KEY)
+  return null
 }
 
 export function saveAuth(data: LoginResponse, portal = false) {
-  const tk = portal ? PORTAL_TOKEN_KEY : TOKEN_KEY
   const uk = portal ? PORTAL_USER_KEY : USER_KEY
-  const rk = portal ? PORTAL_REFRESH_TOKEN_KEY : REFRESH_TOKEN_KEY
-  localStorage.setItem(tk, data.access_token)
   localStorage.setItem(uk, JSON.stringify(data.user))
-  localStorage.setItem(rk, data.refresh_token)
 }
 
 export function clearAuth() {
-  localStorage.removeItem(TOKEN_KEY)
   localStorage.removeItem(USER_KEY)
-  localStorage.removeItem(REFRESH_TOKEN_KEY)
 }
 
 export function clearPortalAuth() {
-  localStorage.removeItem(PORTAL_TOKEN_KEY)
   localStorage.removeItem(PORTAL_USER_KEY)
-  localStorage.removeItem(PORTAL_REFRESH_TOKEN_KEY)
 }
 
 export function getPortalUser(): ApiUser | null {
@@ -82,116 +73,63 @@ export function getPortalUser(): ApiUser | null {
 
 export const api = axios.create({
   baseURL: '/api/v1',
-})
-
-api.interceptors.request.use((config) => {
-  const token = getToken()
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`
-  }
-  return config
+  withCredentials: true,
 })
 
 export const portalApi = axios.create({
   baseURL: '/api/v1',
+  withCredentials: true,
 })
 
-portalApi.interceptors.request.use((config) => {
-  const token = getPortalToken()
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`
-  }
-  return config
-})
+// Refresh single-flight: all simultaneous 401s share one token rotation.
+let adminRefreshPromise: Promise<unknown> | null = null
+let portalRefreshPromise: Promise<unknown> | null = null
 
-// ---------------------------------------------------------------------------
-// Refresh-token logic: prevent concurrent refresh attempts with a shared
-// promise so multiple simultaneous 401s only trigger one refresh call.
-// ---------------------------------------------------------------------------
-let adminRefreshPromise: Promise<string> | null = null
-let portalRefreshPromise: Promise<string> | null = null
-
-function doRefresh(refreshToken: string): Promise<{ access_token: string; refresh_token: string }> {
-  return axios
-    .post<{ data: { access_token: string; refresh_token: string } }>('/api/v1/auth/refresh', {
-      refresh_token: refreshToken,
-    })
-    .then((res) => res.data.data)
+async function doRefresh(): Promise<void> {
+  await axios.post('/api/v1/auth/refresh', {}, { withCredentials: true })
 }
 
 api.interceptors.response.use(
-  (response) => response,
+  (r) => r,
   (error) => {
     const originalRequest = error.config
-    if (error.response?.status === 401 && !originalRequest._retry) {
-      const rt = getRefreshToken()
-      if (!rt) {
-        clearAuth()
-        window.location.href = '/login'
-        return Promise.reject(error)
-      }
+    if (error.response?.status === 401 && !originalRequest._retry && !originalRequest.url?.includes('/auth/refresh')) {
       originalRequest._retry = true
-
       if (!adminRefreshPromise) {
-        adminRefreshPromise = doRefresh(rt)
-          .then((tokens) => {
-            localStorage.setItem(TOKEN_KEY, tokens.access_token)
-            localStorage.setItem(REFRESH_TOKEN_KEY, tokens.refresh_token)
-            return tokens.access_token
-          })
+        adminRefreshPromise = doRefresh()
           .catch((err) => {
             clearAuth()
             window.location.href = '/login'
-            return Promise.reject(err)
+            throw err
           })
           .finally(() => {
             adminRefreshPromise = null
           })
       }
-
-      return adminRefreshPromise.then((newToken) => {
-        originalRequest.headers.Authorization = `Bearer ${newToken}`
-        return api(originalRequest)
-      })
+      return adminRefreshPromise.then(() => api(originalRequest))
     }
     return Promise.reject(error)
   },
 )
 
 portalApi.interceptors.response.use(
-  (response) => response,
+  (r) => r,
   (error) => {
     const originalRequest = error.config
-    if (error.response?.status === 401 && !originalRequest._retry) {
-      const rt = getPortalRefreshToken()
-      if (!rt) {
-        clearPortalAuth()
-        window.location.href = '/portal/login'
-        return Promise.reject(error)
-      }
+    if (error.response?.status === 401 && !originalRequest._retry && !originalRequest.url?.includes('/auth/refresh')) {
       originalRequest._retry = true
-
       if (!portalRefreshPromise) {
-        portalRefreshPromise = doRefresh(rt)
-          .then((tokens) => {
-            localStorage.setItem(PORTAL_TOKEN_KEY, tokens.access_token)
-            localStorage.setItem(PORTAL_REFRESH_TOKEN_KEY, tokens.refresh_token)
-            return tokens.access_token
-          })
+        portalRefreshPromise = doRefresh()
           .catch((err) => {
             clearPortalAuth()
             window.location.href = '/portal/login'
-            return Promise.reject(err)
+            throw err
           })
           .finally(() => {
             portalRefreshPromise = null
           })
       }
-
-      return portalRefreshPromise.then((newToken) => {
-        originalRequest.headers.Authorization = `Bearer ${newToken}`
-        return portalApi(originalRequest)
-      })
+      return portalRefreshPromise.then(() => portalApi(originalRequest))
     }
     return Promise.reject(error)
   },
@@ -206,8 +144,8 @@ export function errorMessage(err: unknown, fallback: string): string {
   return fallback
 }
 
-// openPrescriptionPrint fetches the backend-rendered HTML slip (auth header
-// included via the axios instance) and opens it in a print-ready new tab.
+// openPrescriptionPrint fetches the backend-rendered HTML slip via the
+// credentialed axios client and opens it in a print-ready new tab.
 export async function openPrescriptionPrint(id: string): Promise<void> {
   const res = await api.get<string>(`/prescriptions/${id}/print`, { responseType: 'text' })
   const win = window.open('', '_blank')
@@ -315,7 +253,7 @@ export const reportsApi = {
     const url = window.URL.createObjectURL(new Blob([res.data]))
     const link = document.createElement('a')
     link.href = url
-    
+
     // Extract filename from Content-Disposition header if possible
     let filename = `${report}-${format}-export`
     const disposition = res.headers['content-disposition']
@@ -551,5 +489,3 @@ export const dietApi = {
   saveDietPlanMenu: (planId: string, data: { days: any[] }) =>
     api.put<ApiResponse<any>>(`/diet/plans/${planId}/menu`, data),
 }
-
-

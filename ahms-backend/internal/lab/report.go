@@ -9,7 +9,7 @@ import (
 	"github.com/ahms/backend/internal/models"
 )
 
-const hospitalNameLab = "Maitri College of Ayurvedic Medical & Research Institute, Anjora, Durg"
+const hospitalNameLab = "Maitri Ayurvedic Medical College & Hospital"
 
 // renderLabReport generates a print-friendly standalone HTML page for a lab order.
 func renderLabReport(order *models.InvestigationOrder) string {
@@ -62,7 +62,7 @@ func renderLabReport(order *models.InvestigationOrder) string {
 	// Header
 	b.WriteString(`<div class="header">`)
 	b.WriteString(`<div><div class="hospital-name">` + html.EscapeString(hospitalNameLab) + `</div>`)
-	b.WriteString(`<div class="hospital-sub">NABH Accredited Ayurvedic Hospital</div></div>`)
+	b.WriteString(`<div class="hospital-sub">Anjora, G.E. Road, Durg, Chhattisgarh — 491001 · Ph. +91 788 2623456</div></div>`)
 	b.WriteString(`<div class="order-info">`)
 	b.WriteString(`<div class="order-no">` + html.EscapeString(order.OrderNo) + `</div>`)
 	b.WriteString(fmt.Sprintf(`<div>Date: %s</div>`, order.CreatedAt.Format("02 Jan 2006")))
