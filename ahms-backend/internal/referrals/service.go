@@ -1,13 +1,19 @@
 package referrals
 
 import (
+	"errors"
+
 	"github.com/ahms/backend/internal/models"
 	"github.com/google/uuid"
 )
 
+// ErrSourceEncounterAccessDenied is returned when a doctor tries to create a
+// referral from an encounter that belongs to another doctor.
+var ErrSourceEncounterAccessDenied = errors.New("you cannot refer from another doctor's encounter")
+
 // Service contains referral business logic.
 type Service interface {
-	Create(req CreateReferralRequest, referredByUserID uuid.UUID) (*models.Referral, error)
+	Create(req CreateReferralRequest, referredByUserID uuid.UUID, scope *models.DataScope) (*models.Referral, error)
 	Incoming(departmentID string, userID uuid.UUID, scope *models.DataScope) ([]models.Referral, error)
 	GetByID(id uuid.UUID, scope *models.DataScope) (*models.Referral, error)
 	UpdateStatus(id uuid.UUID, status string, scope *models.DataScope) (*models.Referral, error)
@@ -26,7 +32,7 @@ func NewService(repo Repository) Service {
 	return &service{repo: repo}
 }
 
-func (s *service) Create(req CreateReferralRequest, referredByUserID uuid.UUID) (*models.Referral, error) {
+func (s *service) Create(req CreateReferralRequest, referredByUserID uuid.UUID, scope *models.DataScope) (*models.Referral, error) {
 	patientID, err := uuid.Parse(req.PatientID)
 	if err != nil {
 		return nil, err
@@ -44,6 +50,11 @@ func (s *service) Create(req CreateReferralRequest, referredByUserID uuid.UUID) 
 	enc, err := s.repo.FindEncounterWithHistory(sourceEncounterID)
 	if err != nil {
 		return nil, err
+	}
+	// A doctor may only refer from their own encounter. Admin/receptionist
+	// (nil doctor scope) keep their existing hospital-wide workflow.
+	if scope != nil && scope.DoctorID != nil && enc.DoctorID != *scope.DoctorID {
+		return nil, ErrSourceEncounterAccessDenied
 	}
 
 	priority := req.Priority

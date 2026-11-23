@@ -13,9 +13,9 @@ export default function DepartmentNew() {
   const [form, setForm] = useState({
     name: '',
     code: '',
-    type: 'CLINICAL',
+    type: 'Clinical',
     description: '',
-    consultation_fee: '0',
+    default_fee: '0',
     is_active: true,
   })
 
@@ -25,16 +25,17 @@ export default function DepartmentNew() {
     setError('')
 
     try {
+      const nameUpper = form.name.trim().toUpperCase()
       await api.post('/departments', {
-        name: form.name,
-        code: form.code,
+        name: nameUpper,
+        code: form.code.trim().toUpperCase() || undefined,
         type: form.type,
-        description: form.description,
-        consultation_fee: Number(form.consultation_fee) || 0,
+        description: form.description.trim(),
+        default_fee: Number(form.default_fee) || 0,
         is_active: form.is_active,
       })
 
-      toast.success(`Department "${form.name}" created successfully!`)
+      toast.success(`Department "${nameUpper}" created successfully!`)
       navigate('/admin/departments')
     } catch (err) {
       setError(errorMessage(err, 'Failed to create department'))
@@ -84,21 +85,22 @@ export default function DepartmentNew() {
       <form onSubmit={handleSubmit} className="space-y-6">
         <Card className="p-6">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            <Field label="Department Name *" hint="e.g. Kayachikitsa, Panchakarma, Shalya">
+            <Field label="Department Name *" hint="e.g. KAYACHIKITSA, PANCHAKARMA, SHALYA">
               <Input
                 required
                 value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-                placeholder="Department Name"
+                onChange={(e) => setForm({ ...form, name: e.target.value.toUpperCase() })}
+                placeholder="e.g. KAYACHIKITSA"
+                className="uppercase font-semibold tracking-wide"
               />
             </Field>
 
-            <Field label="Department Code *" hint="Unique short code (e.g. DEP-008)">
+            <Field label="Department Code" hint="Unique short code (auto-generated if blank)">
               <Input
-                required
                 value={form.code}
-                onChange={(e) => setForm({ ...form, code: e.target.value })}
-                placeholder="DEP-008"
+                onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })}
+                placeholder="e.g. KAYACHIK"
+                maxLength={20}
               />
             </Field>
 
@@ -107,10 +109,24 @@ export default function DepartmentNew() {
                 value={form.type}
                 onChange={(e) => setForm({ ...form, type: e.target.value })}
               >
-                <option value="CLINICAL">Clinical Medical Specialty</option>
-                <option value="NON_CLINICAL">Non-Clinical Support</option>
-                <option value="ADMINISTRATIVE">Hospital Administration</option>
+                <option value="Clinical">Clinical Medical Specialty</option>
+                <option value="OPD">Outpatient Consultation (OPD)</option>
+                <option value="Procedure">Panchakarma & Procedures</option>
+                <option value="Wellness">Wellness & Longevity</option>
+                <option value="Pharmacy">In-house Pharmacy & Store</option>
+                <option value="Emergency">24×7 Casualty & Emergency</option>
               </Select>
+            </Field>
+
+            <Field label="Default Consultation Fee (₹)" hint="Base OPD fee for this department">
+              <Input
+                type="number"
+                min="0"
+                step="1"
+                value={form.default_fee}
+                onChange={(e) => setForm({ ...form, default_fee: e.target.value })}
+                placeholder="e.g. 300"
+              />
             </Field>
 
             <div className="md:col-span-2">

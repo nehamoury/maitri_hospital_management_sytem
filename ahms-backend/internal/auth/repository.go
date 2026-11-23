@@ -44,10 +44,10 @@ func NewRepository(db *gorm.DB) Repository {
 	return &repository{db: db}
 }
 
-func (r *repository) FindActiveUserByEmail(email string) (*models.User, error) {
+func (r *repository) FindActiveUserByEmail(identifier string) (*models.User, error) {
 	var user models.User
 	err := r.db.Preload("Role.Permissions").
-		Where("email = ? AND is_active = ?", email, true).
+		Where("(lower(email) = lower(?) OR mobile = ?) AND is_active = ?", identifier, identifier, true).
 		First(&user).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, ErrUserNotFound

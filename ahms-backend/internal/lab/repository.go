@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/ahms/backend/internal/access"
 	"github.com/ahms/backend/internal/models"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -108,15 +109,10 @@ func (r *repository) ListTests(categoryID string, activeOnly bool) ([]models.Inv
 	return tests, q.Find(&tests).Error
 }
 
-// applyDoctorScope restricts a query to records belonging to patients the
-// given doctor has treated. A nil scope or a scope without a DoctorID leaves
-// the query unscoped (non-doctor staff get full access).
+// applyDoctorScope restricts a query to patients the doctor is authorized
+// to access. A nil scope leaves non-doctor staff workflows unchanged.
 func applyDoctorScope(q *gorm.DB, scope *models.DataScope, patientCol string) *gorm.DB {
-	if scope == nil || scope.DoctorID == nil {
-		return q
-	}
-	return q.Where("EXISTS (SELECT 1 FROM encounters WHERE encounters.patient_id = "+patientCol+
-		" AND encounters.doctor_id = ? AND encounters.deleted_at IS NULL)", *scope.DoctorID)
+	return access.ApplyPatientAccess(q, scope, patientCol)
 }
 
 // ─── Order Number ─────────────────────────────────────────────────────────────

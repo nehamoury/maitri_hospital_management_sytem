@@ -102,7 +102,7 @@ func TestReferralCreateHappyPath(t *testing.T) {
 		Reason:            "needs Panchakarma",
 		RecommendedTreatment: "Kati Basti",
 		Diagnosis:            "Katigraha",
-	}, uuid.New())
+	}, uuid.New(), nil)
 
 	if err != nil {
 		t.Fatalf("create should succeed, got %v", err)
@@ -124,7 +124,7 @@ func TestReferralCreateDefaultsPriorityRoutine(t *testing.T) {
 		SourceEncounterID: uuid.NewString(),
 		ToDepartmentID:    uuid.NewString(),
 		Reason:            "follow-up",
-	}, uuid.New())
+	}, uuid.New(), nil)
 
 	if err != nil {
 		t.Fatalf("create should succeed, got %v", err)
@@ -143,10 +143,28 @@ func TestReferralCreateRejectsInvalidUUID(t *testing.T) {
 		SourceEncounterID: uuid.NewString(),
 		ToDepartmentID:    uuid.NewString(),
 		Reason:            "test",
-	}, uuid.New())
+	}, uuid.New(), nil)
 
 	if err == nil {
 		t.Fatal("invalid patient id must return an error")
+	}
+}
+
+func TestDoctorCannotReferFromAnotherDoctorsEncounter(t *testing.T) {
+	repo := &fakeRepo{encounter: encounterFixture()}
+	svc := newTestService(repo)
+	otherDoctor := uuid.New()
+	scope := &models.DataScope{Role: models.RoleDoctor, DoctorID: &otherDoctor}
+
+	_, err := svc.Create(CreateReferralRequest{
+		PatientID:         uuid.NewString(),
+		SourceEncounterID: uuid.NewString(),
+		ToDepartmentID:    uuid.NewString(),
+		Reason:            "test",
+	}, uuid.New(), scope)
+
+	if !errors.Is(err, ErrSourceEncounterAccessDenied) {
+		t.Fatalf("expected ErrSourceEncounterAccessDenied, got %v", err)
 	}
 }
 
@@ -159,7 +177,7 @@ func TestReferralCreateRejectsMissingSourceEncounter(t *testing.T) {
 		SourceEncounterID: uuid.NewString(),
 		ToDepartmentID:    uuid.NewString(),
 		Reason:            "test",
-	}, uuid.New())
+	}, uuid.New(), nil)
 
 	if !errors.Is(err, ErrNotFound) {
 		t.Fatalf("expected ErrNotFound, got %v", err)
@@ -176,7 +194,7 @@ func TestReferralCreateUsesSourceEncounterDepartment(t *testing.T) {
 		SourceEncounterID: uuid.NewString(),
 		ToDepartmentID:    uuid.NewString(),
 		Reason:            "test",
-	}, uuid.New())
+	}, uuid.New(), nil)
 
 	if err != nil {
 		t.Fatalf("create should succeed, got %v", err)

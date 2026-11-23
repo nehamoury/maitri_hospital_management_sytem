@@ -84,8 +84,12 @@ func (h *Handler) Create(c *gin.Context) {
 		return
 	}
 
-	referral, err := h.service.Create(req, userID)
+	referral, err := h.service.Create(req, userID, referralScope(c))
 	if err != nil {
+		if errors.Is(err, ErrSourceEncounterAccessDenied) {
+			utils.Fail(c, http.StatusForbidden, err.Error())
+			return
+		}
 		if errors.Is(err, ErrNotFound) {
 			utils.Fail(c, http.StatusNotFound, "encounter, patient or department not found")
 			return

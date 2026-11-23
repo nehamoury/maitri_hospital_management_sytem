@@ -3,7 +3,23 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, errorMessage } from '../../lib/api'
 import { Card, Button, Input, Select, Field } from '../../components/ui'
 import { PatientCombobox } from '../../components/PatientCombobox'
-import { Calendar, ArrowLeft, Stethoscope, User } from 'lucide-react'
+import { printAppointmentSlip, getOpdRoomByDept, type AppointmentSlipData } from '../../lib/patientPrint'
+import {
+  Calendar,
+  ArrowLeft,
+  Stethoscope,
+  User,
+  Phone,
+  ArrowRightLeft,
+  Clock,
+  Activity,
+  Ticket,
+  CheckCircle2,
+  Sparkles,
+  Printer,
+  UserPlus,
+  Users
+} from 'lucide-react'
 import { toast } from 'sonner'
 
 interface Patient {
@@ -11,6 +27,9 @@ interface Patient {
   uhid: string
   full_name: string
   mobile?: string
+  gender?: string
+  age?: number
+  blood_group?: string
 }
 
 interface Doctor {
@@ -19,6 +38,8 @@ interface Doctor {
   department_id?: string
   department_name?: string
   specialization?: string
+  consultation_fee?: number
+  room_no?: string
 }
 
 interface Department {
@@ -26,17 +47,27 @@ interface Department {
   name: string
 }
 
+const COMMON_SYMPTOMS = [
+  'Joint Pain (Sandhivata)',
+  'Acidity & Indigestion (Amlapitta)',
+  'Skin Care (Twak Roga)',
+  'Insomnia & Stress (Nidranasa)',
+  'Respiratory Care (Kasa-Swasa)',
+  'Routine OPD Consultation'
+]
+
 export default function AppointmentNew() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
-  const preselectedDoctorId = searchParams.get('doctor_id') || ''
-  const preselectedPatientId = searchParams.get('patient_id') || ''
+  const preselectedDoctorId = (searchParams.get('doctor_id') || '').trim()
+  const preselectedPatientId = (searchParams.get('patient_id') || '').trim()
 
   const [patients, setPatients] = useState<Patient[]>([])
   const [doctors, setDoctors] = useState<Doctor[]>([])
   const [departments, setDepartments] = useState<Department[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [issuedSuccess, setIssuedSuccess] = useState<(AppointmentSlipData & { room_text: string }) | null>(null)
 
   const todayStr = new Date().toISOString().split('T')[0]
 
@@ -51,12 +82,35 @@ export default function AppointmentNew() {
   })
 
   useEffect(() => {
+    // If a patient was pre-selected from patient details page, fetch their record specifically to guarantee selection
+    if (preselectedPatientId) {
+      setForm((f) => ({ ...f, patient_id: preselectedPatientId }))
+      api.get<{ data: Patient }>(`/patients/${preselectedPatientId}`)
+        .then((res) => {
+          if (res.data?.data) {
+            const p = res.data.data
+            setPatients((prev) => {
+              if (prev.some((x) => x.id === p.id)) return prev
+              return [p, ...prev]
+            })
+          }
+        })
+        .catch(() => {})
+    }
+
     Promise.allSettled([
       api.get<{ data: Patient[] }>('/patients'),
       api.get<{ data: Doctor[] }>('/doctors'),
       api.get<{ data: Department[] }>('/departments'),
     ]).then(([pRes, dRes, depRes]) => {
-      if (pRes.status === 'fulfilled') setPatients(pRes.value.data.data || [])
+      if (pRes.status === 'fulfilled') {
+        const fetched = pRes.value.data.data || []
+        setPatients((prev) => {
+          const existingIds = new Set(fetched.map((x) => x.id))
+          const extras = prev.filter((x) => !existingIds.has(x.id))
+          return [...extras, ...fetched]
+        })
+      }
       if (dRes.status === 'fulfilled') {
         const docs = dRes.value.data.data || []
         setDoctors(docs)
@@ -69,12 +123,32 @@ export default function AppointmentNew() {
       }
       if (depRes.status === 'fulfilled') setDepartments(depRes.value.data.data || [])
     })
-  }, [preselectedDoctorId])
+  }, [preselectedPatientId, preselectedDoctorId])
+
+  const selectedPatient = useMemo(() => {
+    return patients.find((p) => p.id === form.patient_id)
+  }, [patients, form.patient_id])
+
+  const selectedDoctor = useMemo(() => {
+    return doctors.find((d) => d.id === form.doctor_id)
+  }, [doctors, form.doctor_id])
+
+  const selectedDepartment = useMemo(() => {
+    return departments.find((d) => d.id === form.department_id)
+  }, [departments, form.department_id])
 
   const filteredDoctors = useMemo(() => {
     if (!form.department_id) return doctors
     return doctors.filter((d) => d.department_id === form.department_id)
   }, [doctors, form.department_id])
+
+  // Get Initials for Avatar
+  const getInitials = (name: string) => {
+    if (!name) return 'PT'
+    const parts = name.trim().split(/\s+/)
+    if (parts.length === 1) return parts[0].substring(0, 2).toUpperCase()
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -82,17 +156,17 @@ export default function AppointmentNew() {
     setError('')
 
     if (!form.patient_id) {
-      setError('Please select a patient')
+      setError('Please select a patient (कृपया मरीज़ का चयन करें)')
       setLoading(false)
       return
     }
     if (!form.doctor_id) {
-      setError('Please select a consulting doctor')
+      setError('Please select a consulting doctor (कृपया डॉक्टर का चयन करें)')
       setLoading(false)
       return
     }
     if (!form.appointment_date) {
-      setError('Please choose an appointment date')
+      setError('Please choose an appointment date (कृपया परामर्श दिनांक चुनें)')
       setLoading(false)
       return
     }
@@ -101,14 +175,50 @@ export default function AppointmentNew() {
       const payload = {
         patient_id: form.patient_id,
         doctor_id: form.doctor_id,
+        // Derived from the doctor when the user did not pick a department,
+        // so the backend department/doctor consistency check always passes.
+        department_id: form.department_id || selectedDoctor?.department_id || undefined,
         appointment_date: form.appointment_date,
         time_slot: form.time_slot,
         reason: form.reason ? `[${form.mode}] ${form.reason}` : form.mode,
       }
 
-      await api.post('/appointments', payload)
-      toast.success('Appointment booked successfully with OPD Queue Token generated!')
-      navigate('/admin/appointments')
+      const res = await api.post<{ data: any }>('/appointments', payload)
+      window.dispatchEvent(new Event('ahms:data-changed'))
+      const created = res.data?.data
+
+      const deptName = selectedDoctor?.department_name || selectedDepartment?.name || 'Ayurveda General OPD'
+      const roomText = getOpdRoomByDept(deptName, selectedDoctor?.room_no)
+
+      const slipData: AppointmentSlipData & { room_text: string } = {
+        id: created?.id,
+        patient_name: created?.patient_name || selectedPatient?.full_name || '',
+        patient_uhid: created?.patient_uhid || selectedPatient?.uhid || '',
+        patient_mobile: selectedPatient?.mobile,
+        patient_gender: selectedPatient?.gender,
+        patient_age: selectedPatient?.age,
+        doctor_name: created?.doctor_name || selectedDoctor?.full_name || '',
+        department_name: deptName,
+        specialization: selectedDoctor?.specialization,
+        consultation_fee: selectedDoctor?.consultation_fee || 0,
+        token_number: created?.token_number || 1,
+        appointment_date: created?.appointment_date || form.appointment_date,
+        time_slot: created?.time_slot || form.time_slot,
+        status: created?.status || 'SCHEDULED',
+        reason: created?.reason || form.reason,
+        room_no: roomText,
+        room_text: roomText,
+      }
+
+      // Automatically trigger OPD Token print dialog
+      try {
+        printAppointmentSlip(slipData)
+      } catch (printErr) {
+        console.error('Auto print failed:', printErr)
+      }
+
+      toast.success(`Token #${slipData.token_number} generated successfully!`)
+      setIssuedSuccess(slipData)
     } catch (err) {
       setError(errorMessage(err, 'Failed to book appointment'))
       toast.error('Failed to book appointment')
@@ -125,24 +235,61 @@ export default function AppointmentNew() {
           <div className="flex items-center gap-2 text-xs text-muted-foreground mb-1">
             <Link to="/admin" className="hover:text-primary transition-colors">Admin</Link>
             <span>/</span>
-            <Link to="/admin/appointments" className="hover:text-primary transition-colors">Appointments</Link>
-            <span>/</span>
-            <span className="text-foreground font-semibold">New Appointment</span>
+            {selectedPatient ? (
+              <>
+                <Link to={`/admin/patients/${selectedPatient.id}`} className="hover:text-primary transition-colors">
+                  {selectedPatient.full_name}
+                </Link>
+                <span>/</span>
+              </>
+            ) : (
+              <>
+                <Link to="/admin/appointments" className="hover:text-primary transition-colors">Appointments</Link>
+                <span>/</span>
+              </>
+            )}
+            <span className="text-foreground font-semibold">Book Appointment</span>
           </div>
           <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-800 dark:text-slate-100 flex items-center gap-2.5">
             <Calendar className="h-6 w-6 text-primary" />
-            Book New Clinical Appointment
+            Book Clinical Appointment
           </h1>
           <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
             Schedule an OPD patient consultation, assign Ayurvedic practitioner, and issue Queue Token.
           </p>
         </div>
 
-        <Button variant="secondary" onClick={() => navigate('/admin/appointments')} className="self-start sm:self-auto">
+        <Button 
+          variant="secondary" 
+          onClick={() => preselectedPatientId ? navigate(`/admin/patients/${preselectedPatientId}`) : navigate('/admin/appointments')} 
+          className="self-start sm:self-auto cursor-pointer"
+        >
           <ArrowLeft className="h-4 w-4 mr-1.5" />
-          Back to Appointments
+          {preselectedPatientId ? 'Back to Patient' : 'Back to Appointments'}
         </Button>
       </div>
+
+      {/* ── STEP 2 OF 2 BANNER (If redirected directly from Add Patient) ── */}
+      {searchParams.get('auto_opd') === 'true' && !issuedSuccess && (
+        <div className="rounded-2xl border-2 border-emerald-400 bg-emerald-50/95 dark:bg-emerald-950/40 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-emerald-950 dark:text-emerald-100 shadow-xs">
+          <div className="flex items-center gap-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white font-bold text-base shadow-xs">
+              ✓
+            </span>
+            <div>
+              <h4 className="text-sm font-bold flex items-center gap-1.5">
+                नया मरीज़ सफलतापूर्वक पंजीकृत हुआ! (Patient Registered)
+              </h4>
+              <p className="text-xs text-emerald-800 dark:text-emerald-300">
+                मरीज़ का विवरण सुरक्षित हो गया है। अब डॉक्टर और विभाग चुनकर <b>OPD टोकन पर्ची</b> जारी करें।
+              </p>
+            </div>
+          </div>
+          <span className="self-start sm:self-auto px-3 py-1 rounded-full text-[11px] font-bold bg-emerald-200/90 text-emerald-900 dark:bg-emerald-900 dark:text-emerald-200 tracking-wider">
+            STEP 2 OF 2: ISSUE OPD TOKEN
+          </span>
+        </div>
+      )}
 
       {error && (
         <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive font-medium flex items-center gap-2">
@@ -150,132 +297,432 @@ export default function AppointmentNew() {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-6">
-        <Card className="p-4 sm:p-6">
-          <h2 className="text-base font-semibold text-slate-700 dark:text-slate-200 mb-4 pb-2 border-b border-border flex items-center gap-2">
-            <User className="h-5 w-5 text-primary" />
-            Patient Information
-          </h2>
+      {/* ── SUCCESS SCREEN (When Token has been issued) ── */}
+      {issuedSuccess ? (
+        <Card className="p-6 sm:p-8 border-2 border-emerald-400 bg-emerald-50/25 dark:bg-emerald-950/25 rounded-3xl space-y-6 shadow-md">
+          {/* Header */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-emerald-200 dark:border-emerald-800/60 pb-5">
+            <div className="flex items-center gap-3.5">
+              <div className="h-12 w-12 rounded-2xl bg-emerald-600 text-white flex items-center justify-center text-2xl shadow-md">
+                🎉
+              </div>
+              <div>
+                <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                  ओपीडी टोकन पर्ची जारी की गई!
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  OPD Consultation & Queue Token Pass generated & print window opened.
+                </p>
+              </div>
+            </div>
+            
+            {/* Big Token Badge */}
+            <div className="flex items-center gap-3 bg-gradient-to-br from-emerald-600 to-teal-700 text-white px-5 py-2.5 rounded-2xl shadow-md self-start sm:self-auto">
+              <Ticket className="h-6 w-6 text-emerald-200" />
+              <div>
+                <div className="text-[10px] uppercase font-bold tracking-wider text-emerald-200">OPD QUEUE TOKEN</div>
+                <div className="text-2xl font-black font-mono leading-none">#{String(issuedSuccess.token_number).padStart(2, '0')}</div>
+              </div>
+            </div>
+          </div>
 
-          <div className="space-y-4">
-            <PatientCombobox
-              patients={patients}
-              value={form.patient_id}
-              onChange={(patientId) => setForm({ ...form, patient_id: patientId })}
-              required
-              label="Select Registered Patient"
-              hint="Instant search by Name, UHID, or Mobile"
-              placeholder="Search by Patient Name, UHID, or 10-digit mobile..."
+          {/* Details 2-Column Grid */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* Patient Box */}
+            <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
+              <div className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                <User className="h-3.5 w-3.5 text-teal-600" /> रोगी विवरण (Patient Information)
+              </div>
+              <div className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                {issuedSuccess.patient_name}
+                <span className="font-mono text-xs px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-teal-700 dark:text-teal-300 font-bold">
+                  UHID: #{issuedSuccess.patient_uhid.replace(/^#/, '')}
+                </span>
+              </div>
+              <div className="text-xs text-slate-500">
+                {issuedSuccess.patient_gender} {issuedSuccess.patient_age ? `• ${issuedSuccess.patient_age} Yrs` : ''} 
+                {issuedSuccess.patient_mobile ? ` • Mobile: +91 ${issuedSuccess.patient_mobile}` : ''}
+              </div>
+            </div>
+
+            {/* Doctor & Room Box */}
+            <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
+              <div className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                <Stethoscope className="h-3.5 w-3.5 text-teal-600" /> परामर्श चिकित्सक (Doctor & Wing)
+              </div>
+              <div className="text-base font-bold text-slate-900 dark:text-white">
+                Dr. {issuedSuccess.doctor_name.replace(/^Dr\.\s*/i, '')}
+              </div>
+              <div className="text-xs font-semibold text-teal-700 dark:text-teal-300">
+                {issuedSuccess.department_name?.toUpperCase() || 'AYURVEDA OPD'}
+              </div>
+            </div>
+          </div>
+
+          {/* Highlighted Room Number Instruction Banner */}
+          <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border-2 border-amber-300 dark:border-amber-700 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-amber-950 dark:text-amber-100">
+            <div className="flex items-center gap-3">
+              <span className="text-2xl">📍</span>
+              <div>
+                <div className="text-xs font-semibold uppercase tracking-wider text-amber-800 dark:text-amber-300">
+                  मरीज़ को इस कमरे के बाहर भेजें (Assigned Consultation Room):
+                </div>
+                <div className="text-base sm:text-lg font-black text-amber-950 dark:text-amber-100">
+                  {issuedSuccess.room_text}
+                </div>
+              </div>
+            </div>
+            <div className="text-xs text-amber-800 dark:text-amber-300 sm:max-w-[280px] bg-amber-100/70 dark:bg-amber-900/60 p-2.5 rounded-xl border border-amber-200 dark:border-amber-800">
+              💡 <b>निर्देश:</b> मरीज़ को पर्ची दें और कहें कि वे रूम के बाहर वेटिंग एरिया में बैठें। जैसे ही स्क्रीन व स्पीकर पर टोकन #{issuedSuccess.token_number} आएगा, वे अंदर जाएंगे।
+            </div>
+          </div>
+
+          {/* Action Buttons */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-emerald-200 dark:border-emerald-800/60">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                onClick={() => printAppointmentSlip(issuedSuccess)}
+                className="bg-teal-700 hover:bg-teal-800 text-white font-bold flex items-center gap-1.5 shadow-sm cursor-pointer"
+              >
+                <Printer className="h-4 w-4" />
+                पर्ची दोबारा प्रिंट करें (Re-print Slip)
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => navigate('/admin/queue-management')}
+                className="flex items-center gap-1.5 cursor-pointer"
+              >
+                <Users className="h-4 w-4" />
+                टोकन कतार बोर्ड देखें (Queue Board)
+              </Button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setIssuedSuccess(null)
+                  setForm({
+                    patient_id: '',
+                    department_id: '',
+                    doctor_id: '',
+                    appointment_date: todayStr,
+                    time_slot: '10:00 AM',
+                    mode: 'In-person',
+                    reason: '',
+                  })
+                }}
+                className="cursor-pointer"
+              >
+                + Book Another
+              </Button>
+              <Button
+                type="button"
+                onClick={() => navigate('/admin/patients/new')}
+                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center gap-1.5 cursor-pointer"
+              >
+                <UserPlus className="h-4 w-4" />
+                अगला नया मरीज़ जोड़ें (Register Next Patient)
+              </Button>
+            </div>
+          </div>
+        </Card>
+      ) : (
+      /* Main Unified Consultation Booking Form */
+      <form onSubmit={handleSubmit} className="space-y-6">
+        <Card className="p-5 sm:p-7 shadow-sm border border-border bg-card rounded-2xl space-y-6">
+          
+          {/* Section 1: Patient Context / Selection */}
+          <div className="space-y-3 pb-6 border-b border-border/80">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-2">
+                <User className="h-4 w-4 text-primary" />
+                1. Patient Details (मरीज़ का विवरण)
+              </h2>
+              {selectedPatient && (
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
+                  <CheckCircle2 className="h-3 w-3" />
+                  Verified Patient
+                </span>
+              )}
+            </div>
+
+            {selectedPatient ? (
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 p-4 rounded-xl border border-teal-500/30 bg-teal-50/40 dark:bg-teal-950/20 transition-all">
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="h-11 w-11 shrink-0 rounded-xl bg-gradient-to-br from-teal-600 to-emerald-700 text-white font-bold text-sm flex items-center justify-center shadow-xs">
+                    {getInitials(selectedPatient.full_name)}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-bold text-base text-slate-900 dark:text-white">
+                        {selectedPatient.full_name}
+                      </span>
+                      <span className="px-2 py-0.5 rounded text-xs font-mono font-bold bg-white dark:bg-slate-800 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800 shadow-2xs">
+                        UHID: {selectedPatient.uhid}
+                      </span>
+                      {selectedPatient.gender && (
+                        <span className="text-xs px-2 py-0.5 rounded bg-slate-200/70 dark:bg-slate-700 text-slate-700 dark:text-slate-300 font-medium">
+                          {selectedPatient.age ? `${selectedPatient.age}y • ` : ''}{selectedPatient.gender}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400 mt-1">
+                      {selectedPatient.mobile && (
+                        <span className="flex items-center gap-1 font-medium">
+                          <Phone className="h-3 w-3 text-emerald-600" /> {selectedPatient.mobile}
+                        </span>
+                      )}
+                      {selectedPatient.blood_group && (
+                        <span className="font-semibold text-rose-600 dark:text-rose-400">
+                          Blood: {selectedPatient.blood_group}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setForm((f) => ({ ...f, patient_id: '' }))}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 hover:bg-slate-200/70 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition-colors self-start sm:self-auto cursor-pointer"
+                  title="Choose another patient"
+                >
+                  <ArrowRightLeft className="h-3.5 w-3.5" />
+                  <span>Change Patient</span>
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <PatientCombobox
+                  patients={patients}
+                  value={form.patient_id}
+                  onChange={(patientId) => setForm({ ...form, patient_id: patientId })}
+                  required
+                  label=""
+                  hint="Search by Patient Name, UHID, or Mobile number"
+                  placeholder="Type name, mobile, or UHID to select patient..."
+                />
+                <p className="text-xs text-muted-foreground">
+                  Patient not registered yet?{' '}
+                  <Link to="/admin/patients/new" className="text-primary font-bold hover:underline">
+                    + Register New Patient First
+                  </Link>
+                </p>
+              </div>
+            )}
+          </div>
+
+          {/* Section 2: Clinical Department & Doctor Assignment */}
+          <div className="space-y-4 pb-6 border-b border-border/80">
+            <h2 className="text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-2">
+              <Stethoscope className="h-4 w-4 text-primary" />
+              2. Doctor & Clinical Wing (डॉक्टर व विभाग)
+            </h2>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              <Field label="Clinical Department" hint="Filter doctors by department">
+                <div className="relative">
+                  <Select
+                    value={form.department_id}
+                    onChange={(e) => {
+                      setForm({ ...form, department_id: e.target.value, doctor_id: '' })
+                    }}
+                    className="font-medium"
+                  >
+                    <option value="">ALL HOSPITAL DEPARTMENTS</option>
+                    {departments.map((dep) => (
+                      <option key={dep.id} value={dep.id}>
+                        {dep.name.toUpperCase()}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              </Field>
+
+              <Field label="Consulting Doctor *" hint="Select physician for OPD consultation">
+                <Select
+                  required
+                  value={form.doctor_id}
+                  onChange={(e) => {
+                    const docId = e.target.value
+                    const matched = doctors.find((d) => d.id === docId)
+                    setForm({
+                      ...form,
+                      doctor_id: docId,
+                      department_id: matched?.department_id || form.department_id
+                    })
+                  }}
+                  className="font-semibold text-slate-800 dark:text-slate-100"
+                >
+                  <option value="">-- Select Consulting Doctor --</option>
+                  {filteredDoctors.map((doc) => (
+                    <option key={doc.id} value={doc.id}>
+                      {doc.full_name} {doc.specialization ? `(${doc.specialization})` : ''}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            </div>
+
+            {selectedDoctor && (
+              <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border-2 border-amber-300 dark:border-amber-800 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <span className="text-xl">📍</span>
+                  <div>
+                    <span className="font-bold text-amber-900 dark:text-amber-200">
+                      ओपीडी रूम (Consultation Room Number):
+                    </span>
+                    <span className="ml-1.5 font-extrabold text-amber-950 dark:text-amber-100 text-sm">
+                      {getOpdRoomByDept(selectedDoctor.department_name || selectedDepartment?.name, selectedDoctor.room_no)}
+                    </span>
+                  </div>
+                </div>
+                <span className="self-start sm:self-auto text-[11px] font-bold px-2.5 py-0.5 rounded bg-amber-200/90 text-amber-950 dark:bg-amber-900 dark:text-amber-200">
+                  GROUND FLOOR
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* Section 3: Schedule, Time Slot & Mode */}
+          <div className="space-y-4 pb-6 border-b border-border/80">
+            <h2 className="text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-2">
+              <Clock className="h-4 w-4 text-primary" />
+              3. Schedule & Mode (दिनांक व समय स्लॉट)
+            </h2>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+              <Field label="Appointment Date *" hint="Consultation date">
+                <Input
+                  type="date"
+                  required
+                  min={todayStr}
+                  value={form.appointment_date}
+                  onChange={(e) => setForm({ ...form, appointment_date: e.target.value })}
+                  className="font-medium font-mono"
+                />
+              </Field>
+
+              <Field label="Preferred Time Slot" hint="Morning or Evening OPD">
+                <Select
+                  value={form.time_slot}
+                  onChange={(e) => setForm({ ...form, time_slot: e.target.value })}
+                  className="font-medium"
+                >
+                  <option value="09:00 AM">09:00 AM - 09:30 AM (Morning)</option>
+                  <option value="09:30 AM">09:30 AM - 10:00 AM (Morning)</option>
+                  <option value="10:00 AM">10:00 AM - 10:30 AM (Peak OPD)</option>
+                  <option value="10:30 AM">10:30 AM - 11:00 AM (Peak OPD)</option>
+                  <option value="11:00 AM">11:00 AM - 11:30 AM (General OPD)</option>
+                  <option value="11:30 AM">11:30 AM - 12:00 PM (General OPD)</option>
+                  <option value="12:00 PM">12:00 PM - 12:30 PM (Mid-day)</option>
+                  <option value="02:00 PM">02:00 PM - 02:30 PM (Afternoon)</option>
+                  <option value="02:30 PM">02:30 PM - 03:00 PM (Afternoon)</option>
+                  <option value="03:00 PM">03:00 PM - 03:30 PM (Evening OPD)</option>
+                  <option value="03:30 PM">03:30 PM - 04:00 PM (Evening OPD)</option>
+                  <option value="04:00 PM">04:00 PM - 04:30 PM (Evening OPD)</option>
+                  <option value="04:30 PM">04:30 PM - 05:00 PM (Closing OPD)</option>
+                </Select>
+              </Field>
+
+              <Field label="Consultation Mode" hint="In-person or Tele-consult">
+                <Select
+                  value={form.mode}
+                  onChange={(e) => setForm({ ...form, mode: e.target.value })}
+                  className="font-medium"
+                >
+                  <option value="In-person">In-Person OPD Visit</option>
+                  <option value="Online">Online Video Consultation</option>
+                </Select>
+              </Field>
+            </div>
+          </div>
+
+          {/* Section 4: Symptoms & Chief Complaints */}
+          <div className="space-y-3 pb-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-2">
+                <Activity className="h-4 w-4 text-primary" />
+                4. Symptoms & Chief Complaints (लक्षण व परामर्श कारण)
+              </h2>
+              <span className="text-xs text-muted-foreground flex items-center gap-1">
+                <Sparkles className="h-3 w-3 text-amber-500" /> Click to auto-fill
+              </span>
+            </div>
+
+            <Input
+              value={form.reason}
+              onChange={(e) => setForm({ ...form, reason: e.target.value })}
+              placeholder="Enter symptoms, primary illness, or purpose of visit..."
+              className="text-sm"
             />
 
-            <p className="text-xs text-muted-foreground">
-              Patient not registered in hospital records yet?{' '}
-              <Link to="/admin/patients/new" className="text-primary font-bold hover:underline">
-                + Register New Patient First
-              </Link>
-            </p>
+            {/* Quick Symptom Chips */}
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {COMMON_SYMPTOMS.map((sym) => (
+                <button
+                  key={sym}
+                  type="button"
+                  onClick={() => {
+                    setForm((f) => ({
+                      ...f,
+                      reason: f.reason ? `${f.reason}, ${sym}` : sym
+                    }))
+                  }}
+                  className="px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 hover:bg-teal-50 hover:text-teal-700 dark:bg-slate-800 dark:hover:bg-teal-950/60 dark:hover:text-teal-300 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition-all cursor-pointer"
+                >
+                  + {sym}
+                </button>
+              ))}
+            </div>
           </div>
-        </Card>
 
-        <Card className="p-4 sm:p-6">
-          <h2 className="text-base font-semibold text-slate-700 dark:text-slate-200 mb-4 pb-2 border-b border-border flex items-center gap-2">
-            <Stethoscope className="h-5 w-5 text-primary" />
-            Doctor & Specialty Department
-          </h2>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            <Field label="Clinical Department" hint="Filter doctors by wing">
-              <Select
-                value={form.department_id}
-                onChange={(e) => {
-                  setForm({ ...form, department_id: e.target.value, doctor_id: '' })
-                }}
-              >
-                <option value="">All Hospital Departments</option>
-                {departments.map((dep) => (
-                  <option key={dep.id} value={dep.id}>
-                    {dep.name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-
-            <Field label="Consulting Doctor *" hint="Assigned Ayurvedic physician">
-              <Select
-                required
-                value={form.doctor_id}
-                onChange={(e) => setForm({ ...form, doctor_id: e.target.value })}
-              >
-                <option value="">-- Select Doctor --</option>
-                {filteredDoctors.map((doc) => (
-                  <option key={doc.id} value={doc.id}>
-                    {doc.full_name} {doc.specialization ? `(${doc.specialization})` : ''}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-
-            <Field label="Appointment Date *" hint="Consultation date">
-              <Input
-                type="date"
-                required
-                min={todayStr}
-                value={form.appointment_date}
-                onChange={(e) => setForm({ ...form, appointment_date: e.target.value })}
-              />
-            </Field>
-
-            <Field label="Preferred Time Slot" hint="Morning or Evening OPD">
-              <Select
-                value={form.time_slot}
-                onChange={(e) => setForm({ ...form, time_slot: e.target.value })}
-              >
-                <option value="09:00 AM">09:00 AM - 09:30 AM</option>
-                <option value="09:30 AM">09:30 AM - 10:00 AM</option>
-                <option value="10:00 AM">10:00 AM - 10:30 AM</option>
-                <option value="10:30 AM">10:30 AM - 11:00 AM</option>
-                <option value="11:00 AM">11:00 AM - 11:30 AM</option>
-                <option value="11:30 AM">11:30 AM - 12:00 PM</option>
-                <option value="12:00 PM">12:00 PM - 12:30 PM</option>
-                <option value="02:00 PM">02:00 PM - 02:30 PM</option>
-                <option value="02:30 PM">02:30 PM - 03:00 PM</option>
-                <option value="03:00 PM">03:00 PM - 03:30 PM</option>
-                <option value="03:30 PM">03:30 PM - 04:00 PM</option>
-                <option value="04:00 PM">04:00 PM - 04:30 PM</option>
-                <option value="04:30 PM">04:30 PM - 05:00 PM</option>
-              </Select>
-            </Field>
-
-            <Field label="Consultation Mode">
-              <Select
-                value={form.mode}
-                onChange={(e) => setForm({ ...form, mode: e.target.value })}
-              >
-                <option value="In-person">In-Person OPD Visit</option>
-                <option value="Online">Online Video / Teleconsultation</option>
-              </Select>
-            </Field>
-
-            <Field label="Symptoms / Chief Complaints" hint="e.g. Joint pain, chronic acidity, insomnia">
-              <Input
-                value={form.reason}
-                onChange={(e) => setForm({ ...form, reason: e.target.value })}
-                placeholder="Reason for visit / symptoms"
-              />
-            </Field>
+          {/* Live OPD Token Preview Box */}
+          <div className="rounded-xl border border-teal-500/30 bg-teal-50/50 dark:bg-teal-950/20 p-4 flex items-start gap-3">
+            <Ticket className="h-5 w-5 text-teal-600 dark:text-teal-400 shrink-0 mt-0.5" />
+            <div className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+              <span className="font-bold text-teal-800 dark:text-teal-200">OPD Queue Token Notice: </span>
+              Upon confirmation, an official hospital queue token will be auto-generated for{' '}
+              <strong className="text-slate-900 dark:text-white">
+                {selectedPatient?.full_name || 'the patient'}
+              </strong>{' '}
+              under{' '}
+              <strong className="text-slate-900 dark:text-white">
+                {selectedDoctor?.full_name || 'the assigned doctor'}
+              </strong>{' '}
+              {selectedDepartment ? `(${selectedDepartment.name})` : ''} on{' '}
+              <span className="font-mono font-semibold">{form.appointment_date}</span> at{' '}
+              <span className="font-mono font-semibold">{form.time_slot}</span>.
+            </div>
           </div>
-        </Card>
 
-        {/* Submit Actions */}
-        <div className="flex flex-col-reverse sm:flex-row items-center justify-end gap-3 pt-4">
-          <Button type="button" variant="secondary" onClick={() => navigate('/admin/appointments')} className="w-full sm:w-auto justify-center">
-            Cancel
-          </Button>
-          <Button type="submit" disabled={loading} className="w-full sm:w-auto justify-center px-6 py-2.5 font-semibold">
-            {loading ? 'Booking Appointment...' : 'Confirm & Generate Queue Token'}
-          </Button>
-        </div>
+          {/* Submit Action Buttons */}
+          <div className="flex flex-col-reverse sm:flex-row items-center justify-end gap-3 pt-4 border-t border-border">
+            <Button 
+              type="button" 
+              variant="secondary" 
+              onClick={() => preselectedPatientId ? navigate(`/admin/patients/${preselectedPatientId}`) : navigate('/admin/appointments')} 
+              className="w-full sm:w-auto justify-center cursor-pointer"
+            >
+              Cancel
+            </Button>
+            <Button 
+              type="submit" 
+              disabled={loading} 
+              className="w-full sm:w-auto justify-center px-6 py-2.5 font-bold shadow-md cursor-pointer flex items-center gap-2 bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white"
+            >
+              <Ticket className="h-4 w-4" />
+              {loading ? 'टोकन पर्ची जारी हो रही है...' : 'अपॉइंटमेंट बुक करें व OPD टोकन पर्ची प्रिंट करें'}
+            </Button>
+          </div>
+
+        </Card>
       </form>
+      )}
     </div>
   )
 }

@@ -3,6 +3,7 @@ package dashboard
 import (
 	"time"
 
+	"github.com/ahms/backend/internal/access"
 	"github.com/ahms/backend/internal/models"
 	"gorm.io/gorm"
 )
@@ -12,11 +13,11 @@ import (
 // modules' repositories, keeping dashboard a self-contained, read-only
 // reporting layer.
 type Repository interface {
-	CountPatientsRegisteredOn(day time.Time) (int64, error)
+	CountPatientsRegisteredOn(day time.Time, scope *models.DataScope) (int64, error)
 	CountAppointmentsOn(day time.Time, scope *models.DataScope) (int64, error)
 	CountActiveDepartments() (int64, error)
 	CountActiveDoctors() (int64, error)
-	RecentPatients(limit int) ([]models.Patient, error)
+	RecentPatients(limit int, scope *models.DataScope) ([]models.Patient, error)
 	AppointmentsOn(day time.Time, scope *models.DataScope) ([]models.Appointment, error)
 }
 
@@ -34,12 +35,13 @@ func dayBounds(day time.Time) (time.Time, time.Time) {
 	return start, start.Add(24 * time.Hour)
 }
 
-func (r *repository) CountPatientsRegisteredOn(day time.Time) (int64, error) {
+func (r *repository) CountPatientsRegisteredOn(day time.Time, scope *models.DataScope) (int64, error) {
 	start, end := dayBounds(day)
 	var count int64
-	err := r.db.Model(&models.Patient{}).
-		Where("created_at >= ? AND created_at < ?", start, end).
-		Count(&count).Error
+	query := access.ApplyPatientAccess(
+		r.db.Model(&models.Patient{}).Where("created_at >= ? AND created_at < ?", start, end),
+		scope, "patients.id")
+	err := query.Count(&count).Error
 	return count, err
 }
 
@@ -69,9 +71,10 @@ func (r *repository) CountActiveDoctors() (int64, error) {
 	return count, err
 }
 
-func (r *repository) RecentPatients(limit int) ([]models.Patient, error) {
+func (r *repository) RecentPatients(limit int, scope *models.DataScope) ([]models.Patient, error) {
 	var patients []models.Patient
-	err := r.db.Order("created_at desc").Limit(limit).Find(&patients).Error
+	query := access.ApplyPatientAccess(r.db.Order("created_at desc").Limit(limit), scope, "patients.id")
+	err := query.Find(&patients).Error
 	return patients, err
 }
 

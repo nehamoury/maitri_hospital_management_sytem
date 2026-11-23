@@ -3,6 +3,7 @@ package billing
 import (
 	"errors"
 
+	"github.com/ahms/backend/internal/access"
 	"github.com/ahms/backend/internal/models"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -42,14 +43,10 @@ func NewRepository(db *gorm.DB) Repository {
 	return &repository{db: db}
 }
 
-// applyDoctorScope restricts bill queries to bills on patients the given
-// doctor has treated. A nil scope or a scope without a DoctorID leaves the
-// query unscoped (billing desk gets full access).
+// applyDoctorScope restricts bill queries to patients the doctor is
+// authorized to access. A nil scope leaves the billing desk workflow intact.
 func applyDoctorScope(q *gorm.DB, scope *models.DataScope) *gorm.DB {
-	if scope == nil || scope.DoctorID == nil {
-		return q
-	}
-	return q.Where("EXISTS (SELECT 1 FROM encounters WHERE encounters.patient_id = bills.patient_id AND encounters.doctor_id = ? AND encounters.deleted_at IS NULL)", *scope.DoctorID)
+	return access.ApplyPatientAccess(q, scope, "bills.patient_id")
 }
 
 func (r *repository) CreateBill(bill *models.Bill, items []models.BillItem) (*models.Bill, error) {

@@ -94,12 +94,13 @@ export default function AdminLogin() {
               <span>{error}</span>
             </div>
           )}
-          <Field label="Email Address">
+          <Field label="Email Address or Mobile Number">
             <Input
-              type="email"
+              type="text"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="admin@ahms.local"
+              placeholder="doctor@maitriayurveda.in or 9039700801"
+              autoComplete="username"
               required
             />
           </Field>
@@ -109,6 +110,7 @@ export default function AdminLogin() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
+              autoComplete="current-password"
               required
             />
           </Field>

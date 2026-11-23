@@ -180,7 +180,22 @@ const ORDERED_DEPT_KEYS: (keyof typeof DEPARTMENTS_CATALOG)[] = [
 // ─── Short Department Name Normalizer ────────────────────────────────────────
 function getShortDeptName(name: string): string {
   if (!name) return 'All'
+  const upper = name.toUpperCase().trim()
   const mapping: Record<string, string> = {
+    'PRASUTI TANTRA EVAM STRI ROGA': 'Prasuti & Stri Roga',
+    'PRASUTI TANTRA': 'Prasuti & Stri Roga',
+    'AGAD TANTRA EVAM VIDHI VAIDYAKA': 'Agad Tantra',
+    'KAUMARBHRITYA (BAL ROGA)': 'Kaumarbhritya',
+    'RASASHASTRA & BHAISHAJYA KALPANA': 'Rasashastra',
+    'GENERAL AYURVEDA CONSULTATION': 'General Consult',
+    'SWASTHAVRITTA & YOGA': 'Swasthavritta',
+    'CASUALTY': 'Casualty',
+    'KAYACHIKITSA': 'Kayachikitsa',
+    'PANCHAKARMA': 'Panchakarma',
+    'SHALAKYA TANTRA': 'Shalakya Tantra',
+    'SHALAKYA TANTRA EYE': 'Shalakya Tantra',
+    'SHALAKYATANTRA ENT': 'Shalakya Tantra',
+    'SHALYA TANTRA': 'Shalya Tantra',
     'Prasuti Tantra Evam Stri Roga': 'Prasuti & Stri Roga',
     'Prasuti Tantra': 'Prasuti & Stri Roga',
     'Agad Tantra Evam Vidhi Vaidyaka': 'Agad Tantra',
@@ -194,7 +209,7 @@ function getShortDeptName(name: string): string {
     'Shalakya Tantra': 'Shalakya Tantra',
     'Shalya Tantra': 'Shalya Tantra',
   }
-  return mapping[name] || name
+  return mapping[upper] || mapping[name] || name
 }
 
 function matchesDept(docDept: string, filterDept: string): boolean {

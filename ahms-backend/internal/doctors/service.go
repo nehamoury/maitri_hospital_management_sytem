@@ -124,6 +124,18 @@ func (s *service) Update(id uuid.UUID, req UpdateDoctorRequest) (*models.Doctor,
 	doctor.User.Qualification = req.Qualification
 	doctor.User.RegistrationNo = req.RegistrationNo
 
+	if req.Password != "" {
+		if doctor.UserID == uuid.Nil && doctor.User.ID == uuid.Nil {
+			return nil, errors.New("doctor has no linked user account")
+		}
+		hash, err := utils.HashPassword(req.Password)
+		if err != nil {
+			return nil, fmt.Errorf("failed to hash password: %w", err)
+		}
+		doctor.User.PasswordHash = hash
+		doctor.User.MustChangePassword = false
+	}
+
 	if err := s.repo.Update(doctor); err != nil {
 		return nil, err
 	}

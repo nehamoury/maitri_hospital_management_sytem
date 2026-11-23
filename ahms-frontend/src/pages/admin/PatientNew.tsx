@@ -11,7 +11,8 @@ import {
   ChevronUp, 
   UserPlus, 
   Info,
-  Calendar
+  Calendar,
+  CalendarPlus
 } from 'lucide-react'
 
 interface ExistingPatient {
@@ -77,6 +78,7 @@ export default function PatientNew() {
   
   // Clinical vitals collapsible section (doctor/nurse examination)
   const [showMedicalVitals, setShowMedicalVitals] = useState(false)
+  const [actionType, setActionType] = useState<'book_opd' | 'save_only'>('book_opd')
 
   const set = (k: string, v: string | boolean) => setForm((f) => ({ ...f, [k]: v }))
 
@@ -176,12 +178,19 @@ export default function PatientNew() {
         force: form.force,
       }
       const res = await api.post<{ data: { id: string } }>('/patients', payload)
-      navigate(`/admin/patients/${res.data.data.id}`)
+      window.dispatchEvent(new Event('ahms:data-changed'))
+      if (actionType === 'book_opd') {
+        navigate(`/admin/appointments/new?patient_id=${res.data.data.id}&patient_name=${encodeURIComponent(form.full_name)}&auto_opd=true`)
+      } else {
+        navigate(`/admin/patients/${res.data.data.id}`)
+      }
     } catch (err) {
-      const axiosErr = err as { response?: { data?: { message?: string; existing_patients?: ExistingPatient[] } } }
-      setError(errorMessage(err, 'Registration failed'))
-      if (axiosErr.response?.data?.existing_patients) {
-        setDuplicates(axiosErr.response.data.existing_patients)
+      // APIResponse nests the payload under `data`:
+      // { success, error, data: { message, existing_patients } }
+      const axiosErr = err as { response?: { data?: { error?: string; data?: { message?: string; existing_patients?: ExistingPatient[] } } } }
+      setError(axiosErr.response?.data?.data?.message || errorMessage(err, 'Registration failed'))
+      if (axiosErr.response?.data?.data?.existing_patients) {
+        setDuplicates(axiosErr.response.data.data.existing_patients)
       }
     } finally {
       setLoading(false)
@@ -666,17 +675,30 @@ export default function PatientNew() {
               type="button" 
               variant="secondary" 
               onClick={() => navigate('/admin/patients')}
-              className="w-full sm:w-auto"
+              className="w-full sm:w-auto cursor-pointer"
             >
               Cancel (रद्द करें)
             </Button>
-            <Button 
-              type="submit" 
-              disabled={loading || photoUploading} 
-              className="w-full sm:w-auto shadow-sm"
-            >
-              {loading ? 'Registering...' : 'Register Patient (मरीज़ पंजीकृत करें)'}
-            </Button>
+            <div className="flex flex-col sm:flex-row items-center gap-2.5 w-full sm:w-auto">
+              <Button 
+                type="submit" 
+                variant="outline"
+                disabled={loading || photoUploading} 
+                onClick={() => setActionType('save_only')}
+                className="w-full sm:w-auto text-xs cursor-pointer"
+              >
+                {loading && actionType === 'save_only' ? 'सेव हो रहा है...' : 'सिर्फ मरीज़ सेव करें (Save Only)'}
+              </Button>
+              <Button 
+                type="submit" 
+                disabled={loading || photoUploading} 
+                onClick={() => setActionType('book_opd')}
+                className="w-full sm:w-auto shadow-sm bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <CalendarPlus className="h-4 w-4" />
+                {loading && actionType === 'book_opd' ? 'पंजीकरण हो रहा है...' : 'पंजीकरण करें एवं OPD अपॉइंटमेंट बुक करें'}
+              </Button>
+            </div>
           </div>
         </form>
       </Card>

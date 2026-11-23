@@ -14,11 +14,15 @@ type fakeRepo struct {
 	doctor          *models.Doctor
 	created         []*models.Consultation
 	saved           *models.Consultation
+	existing        *models.Consultation
 	completed       bool
 	doctorErr       error
 }
 
 func (f *fakeRepo) FindByEncounterID(encounterID uuid.UUID, scope *models.DataScope) (*models.Consultation, error) {
+	if f.existing != nil {
+		return f.existing, nil
+	}
 	return nil, ErrNotFound
 }
 
@@ -95,6 +99,32 @@ func TestConsultationCreateHappyPath(t *testing.T) {
 	}
 	if !repo.completed {
 		t.Fatal("encounter should be completed after consultation is saved")
+	}
+}
+
+func TestRepeatedSaveUpdatesSameConsultation(t *testing.T) {
+	repo := &fakeRepo{encounterExists: true}
+	svc := NewService(repo)
+	encounterID := uuid.New()
+	req := CreateConsultationRequest{ChiefComplaints: "first", AyurvedaFields: models.JSONB{"prakriti": "Vata"}}
+
+	first, err := svc.Create(encounterID, req, uuid.New(), nil)
+	if err != nil {
+		t.Fatalf("first save: %v", err)
+	}
+	repo.existing = first
+	req.ChiefComplaints = "second"
+	req.AyurvedaFields = models.JSONB{"ashtavidha": map[string]interface{}{"nadi": map[string]interface{}{"selectedValues": []interface{}{"Pitta"}}}}
+
+	second, err := svc.Create(encounterID, req, uuid.New(), nil)
+	if err != nil {
+		t.Fatalf("second save: %v", err)
+	}
+	if len(repo.created) != 1 {
+		t.Fatalf("expected exactly one consultation row, got %d", len(repo.created))
+	}
+	if second.ID != first.ID || second.ChiefComplaints != "second" {
+		t.Fatalf("second save must update the existing consultation: %+v", second)
 	}
 }
 

@@ -3,6 +3,7 @@ package timeline
 import (
 	"errors"
 
+	"github.com/ahms/backend/internal/access"
 	"github.com/ahms/backend/internal/models"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -36,12 +37,7 @@ func NewRepository(db *gorm.DB) Repository {
 
 func (r *repository) FindPatient(id uuid.UUID, scope *models.DataScope) (*models.Patient, error) {
 	var patient models.Patient
-	query := r.db.Where("id = ?", id)
-	if scope != nil && scope.DoctorID != nil {
-		// A doctor may only view the longitudinal timeline of patients they
-		// have treated (an encounter exists between doctor and patient).
-		query = query.Where("EXISTS (SELECT 1 FROM encounters WHERE encounters.patient_id = patients.id AND encounters.doctor_id = ? AND encounters.deleted_at IS NULL)", *scope.DoctorID)
-	}
+	query := access.ApplyPatientAccess(r.db.Where("id = ?", id), scope, "patients.id")
 	err := query.First(&patient).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, ErrPatientNotFound

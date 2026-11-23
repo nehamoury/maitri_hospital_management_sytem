@@ -132,7 +132,7 @@ export default function SuperAdminDashboard() {
         onRefresh={loadData}
         refreshing={refreshing}
         actions={[
-          { label: '+ Add Staff', to: '/admin/users/new', icon: UserPlus, perm: 'user.create', variant: 'primary' },
+          { label: 'Add Staff', to: '/admin/users/new', icon: UserPlus, perm: 'user.create', variant: 'primary' },
           { label: 'Roles & Permissions', to: '/admin/roles', icon: ShieldCheck, perm: 'role.manage' },
           { label: 'Page Management', to: '/admin/page-management', icon: Sliders, perm: 'config.manage' },
           { label: 'Audit Logs', to: '/admin/audit', icon: FileText, perm: 'audit.view' },

@@ -147,29 +147,40 @@ export function errorMessage(err: unknown, fallback: string): string {
 // openPrescriptionPrint fetches the backend-rendered HTML slip via the
 // credentialed axios client and opens it in a print-ready new tab.
 export async function openPrescriptionPrint(id: string): Promise<void> {
-  const res = await api.get<string>(`/prescriptions/${id}/print`, { responseType: 'text' })
-  const win = window.open('', '_blank')
-  if (!win) throw new Error('Popup blocked')
-  win.document.open()
-  win.document.write(res.data)
-  win.document.close()
-  win.focus()
+  return openDocPrint(`/prescriptions/${id}/print`)
 }
 
 // openDocPrint fetches a backend-rendered hospital print document
 // (OPD slip, case file, vital chart, progress slip, case history, discharge
 // slip, consultation note ...) and writes it into a print-ready new tab.
 export async function openDocPrint(path: string, params?: Record<string, string>): Promise<void> {
-  const res = await api.get<string>(path, {
-    params,
-    responseType: 'text',
-  })
   const win = window.open('', '_blank')
-  if (!win) throw new Error('Popup blocked')
-  win.document.open()
-  win.document.write(res.data)
-  win.document.close()
-  win.focus()
+  if (win) {
+    win.document.open()
+    win.document.write('<!DOCTYPE html><html><head><title>Loading Document...</title><style>body{font-family:system-ui,-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;background:#f8fafc;color:#475569;font-size:14px;}</style></head><body>Loading document for print...</body></html>')
+    win.document.close()
+  }
+  try {
+    const res = await api.get<string>(path, {
+      params,
+      responseType: 'text',
+    })
+    if (win && !win.closed) {
+      win.document.open()
+      win.document.write(res.data)
+      win.document.close()
+      win.focus()
+    } else {
+      const blob = new Blob([res.data], { type: 'text/html' })
+      const url = URL.createObjectURL(blob)
+      window.open(url, '_blank')
+    }
+  } catch (err) {
+    if (win && !win.closed) {
+      win.close()
+    }
+    throw err
+  }
 }
 
 export async function openPortalDocPrint(path: string): Promise<void> {

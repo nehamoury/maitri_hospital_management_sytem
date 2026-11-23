@@ -2,7 +2,7 @@ import { useEffect, useState, useMemo } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api, errorMessage } from '../../lib/api'
 import { Can } from '../../lib/can'
-import { printAppointmentSlip, type AppointmentSlipData } from '../../lib/patientPrint'
+import { printAppointmentSlip, getOpdChamberByDept, type AppointmentSlipData } from '../../lib/patientPrint'
 import { PatientCombobox } from '../../components/PatientCombobox'
 import { toast } from 'sonner'
 import {
@@ -67,6 +67,7 @@ interface Doctor {
   department_name: string
   specialization: string
   qualification?: string
+  room_no?: string
   consultation_fee: number
   is_active: boolean
 }
@@ -92,6 +93,11 @@ const TIME_SLOTS = [
 export default function Appointments() {
   const [searchParams, setSearchParams] = useSearchParams()
   const activeTab = searchParams.get('tab') || 'all'
+  // PatientNew links here with ?patient_id=...&patient_name=... after OPD
+  // registration. Default the list search and the booking form to that
+  // patient so unrelated patients are not presented as the intended one.
+  const linkedPatientID = searchParams.get('patient_id') || ''
+  const linkedPatientName = searchParams.get('patient_name') || ''
 
   // Data states
   const [appointments, setAppointments] = useState<Appointment[] | null>(null)
@@ -103,7 +109,7 @@ export default function Appointments() {
   const [updatingId, setUpdatingId] = useState<string | null>(null)
 
   // Search & Filters
-  const [searchQuery, setSearchQuery] = useState('')
+  const [searchQuery, setSearchQuery] = useState(linkedPatientName)
   const [departmentFilter, setDepartmentFilter] = useState('ALL')
   const [statusFilter, setStatusFilter] = useState('ALL')
   const [dateFilter, setDateFilter] = useState('')
@@ -121,7 +127,7 @@ export default function Appointments() {
   // New Appointment Form
   const [isBookingModalOpen, setIsBookingModalOpen] = useState(activeTab === 'new')
   const [form, setForm] = useState({
-    patient_id: '',
+    patient_id: linkedPatientID,
     doctor_id: '',
     department_id: '',
     appointment_date: new Date().toISOString().slice(0, 10),
@@ -154,6 +160,9 @@ export default function Appointments() {
 
   useEffect(() => {
     loadData()
+    const refresh = () => { void loadData() }
+    window.addEventListener('ahms:data-changed', refresh)
+    return () => window.removeEventListener('ahms:data-changed', refresh)
   }, [])
 
   // Sync tab with modal
@@ -194,12 +203,16 @@ export default function Appointments() {
       const payload = {
         patient_id: form.patient_id,
         doctor_id: form.doctor_id,
+        // Keep the department consistent with the chosen doctor; the backend
+        // rejects a mismatch so reception cannot book under the wrong specialist.
+        department_id: form.department_id || doctorsMap.get(form.doctor_id)?.department_id || undefined,
         appointment_date: form.appointment_date,
         time_slot: form.time_slot,
         reason: form.reason ? `${form.mode ? '[' + form.mode + '] ' : ''}${form.reason}` : form.mode,
       }
 
       await api.post('/appointments', payload)
+      window.dispatchEvent(new Event('ahms:data-changed'))
       toast.success('Appointment booked successfully with generated Queue Token!')
       setIsBookingModalOpen(false)
       
@@ -274,11 +287,14 @@ export default function Appointments() {
       patient_name: appt.patient_name || pat?.full_name || 'Patient',
       patient_uhid: appt.patient_uhid || pat?.uhid || '—',
       patient_mobile: pat?.mobile,
+      patient_gender: pat?.gender,
+      patient_age: pat?.age,
       doctor_name: appt.doctor_name || doc?.full_name || 'Doctor',
       department_name: doc?.department_name || 'Ayurveda General',
       specialization: doc?.specialization,
       consultation_fee: 0,
       reason: appt.reason,
+      room_no: doc?.room_no,
     }
     printAppointmentSlip(slipData)
   }
@@ -936,10 +952,10 @@ export default function Appointments() {
                 onChange={(e) => setDepartmentFilter(e.target.value)}
                 className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111C44] px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-[#25388c]"
               >
-                <option value="ALL">All Departments</option>
+                <option value="ALL">ALL HOSPITAL DEPARTMENTS</option>
                 {departments.map((dept) => (
                   <option key={dept.id} value={dept.id}>
-                    {dept.name}
+                    {dept.name.toUpperCase()}
                   </option>
                 ))}
               </select>
@@ -1012,7 +1028,7 @@ export default function Appointments() {
               {/* New Appointment CTA Button */}
               <Can permission="appointment.create">
                 <Link
-                  to="/admin/appointments/new"
+                  to={searchParams.get('patient_id') ? `/admin/appointments/new?patient_id=${searchParams.get('patient_id')}` : '/admin/appointments/new'}
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#25388c] hover:bg-[#1c2c72] text-white text-xs font-bold shadow-xs cursor-pointer"
                 >
                   <CalendarPlus className="h-4 w-4" />
@@ -1182,14 +1198,18 @@ export default function Appointments() {
                               >
                                 {a.doctor_name.startsWith('Dr.') ? a.doctor_name : `Dr. ${a.doctor_name}`}
                               </Link>
-                              <div className="flex items-center gap-1.5 mt-0.5">
+                              <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
                                 <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-teal-700 dark:text-teal-300">
                                   <Building2 className="h-3 w-3 text-teal-600" />
                                   {deptName}
                                 </span>
                                 <span className="text-slate-300 dark:text-slate-700">•</span>
-                                <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                                <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-[130px]" title={specialty}>
                                   {specialty}
+                                </span>
+                                <span className="text-slate-300 dark:text-slate-700">•</span>
+                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 px-1.5 py-0.5 rounded border border-amber-200/80 dark:border-amber-800/60">
+                                  📍 {getOpdChamberByDept(deptName, doc?.room_no).split(' (')[0]}
                                 </span>
                               </div>
                             </div>
@@ -1369,10 +1389,10 @@ export default function Appointments() {
                     onChange={(e) => setForm({ ...form, department_id: e.target.value, doctor_id: '' })}
                     className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#111C44] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-[#25388c]"
                   >
-                    <option value="">All Departments</option>
+                    <option value="">ALL HOSPITAL DEPARTMENTS</option>
                     {departments.map((d) => (
                       <option key={d.id} value={d.id}>
-                        {d.name}
+                        {d.name.toUpperCase()}
                       </option>
                     ))}
                   </select>

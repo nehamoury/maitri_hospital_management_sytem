@@ -6,6 +6,7 @@ package patientdocs
 import (
 	"errors"
 
+	"github.com/ahms/backend/internal/access"
 	"github.com/ahms/backend/internal/models"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -35,14 +36,10 @@ func (r *repository) Create(doc *models.PatientDocument) error {
 	return r.db.Create(doc).Error
 }
 
-// doctorScope joins the document's patient to the doctor's encounters so a
-// scoped (doctor) request only resolves documents for patients that doctor
-// has actually treated, or nothing if scope has no DoctorID.
+// doctorScope applies the central patient-access policy (assigned
+// appointment, own encounter, or authorized referral) to a document query.
 func doctorScope(query *gorm.DB, scope *models.DataScope) *gorm.DB {
-	if scope != nil && scope.DoctorID != nil {
-		return query.Where("EXISTS (SELECT 1 FROM encounters WHERE encounters.patient_id = patient_documents.patient_id AND encounters.doctor_id = ? AND encounters.deleted_at IS NULL)", *scope.DoctorID)
-	}
-	return query
+	return access.ApplyPatientAccess(query, scope, "patient_documents.patient_id")
 }
 
 func (r *repository) ListByPatient(patientID uuid.UUID, scope *models.DataScope) ([]models.PatientDocument, error) {

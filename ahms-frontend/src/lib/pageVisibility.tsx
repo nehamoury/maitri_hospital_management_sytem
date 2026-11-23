@@ -131,9 +131,9 @@ export function PageVisibilityGate({ pageKey, children }: { pageKey: PageKey; ch
     return (
       <div className="mx-auto flex min-h-[55vh] max-w-xl flex-col items-center justify-center text-center">
         <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-100 text-3xl dark:bg-amber-950/40">🔒</div>
-        <h1 className="mt-5 text-2xl font-bold text-foreground">Page unavailable</h1>
+        <h1 className="mt-5 text-2xl font-bold text-foreground">Module Temporarily Inactive</h1>
         <p className="mt-2 text-sm leading-6 text-muted-foreground">
-          {error || 'This module has been disabled by an administrator. Your existing role permissions have not changed.'}
+          {error || 'This hospital module is currently inactive or restricted by system administration. Please contact your system administrator or developer for license renewal and activation.'}
         </p>
         {error && <Button variant="secondary" className="mt-5" onClick={() => void refresh()}>Try again</Button>}
       </div>

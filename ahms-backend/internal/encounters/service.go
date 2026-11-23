@@ -1,15 +1,20 @@
 package encounters
 
 import (
+	"errors"
 	"time"
 
 	"github.com/ahms/backend/internal/models"
 	"github.com/google/uuid"
 )
 
+// ErrPatientAccessDenied is returned when a doctor tries to open an
+// encounter for a patient without a direct care relationship.
+var ErrPatientAccessDenied = errors.New("you are not authorized to create an encounter for this patient")
+
 // Service contains encounter business logic.
 type Service interface {
-	Create(req CreateEncounterRequest, createdByUserID uuid.UUID) (*models.Encounter, error)
+	Create(req CreateEncounterRequest, createdByUserID uuid.UUID, scope *models.DataScope) (*models.Encounter, error)
 	List(patientID, departmentID, doctorID, status, date, encounterType string, scope *models.DataScope) ([]models.Encounter, error)
 	GetByID(id uuid.UUID, scope *models.DataScope) (*models.Encounter, error)
 	GetByAdmissionID(admissionID uuid.UUID, scope *models.DataScope) ([]models.Encounter, error)
@@ -25,7 +30,7 @@ func NewService(repo Repository) Service {
 	return &service{repo: repo}
 }
 
-func (s *service) Create(req CreateEncounterRequest, createdByUserID uuid.UUID) (*models.Encounter, error) {
+func (s *service) Create(req CreateEncounterRequest, createdByUserID uuid.UUID, scope *models.DataScope) (*models.Encounter, error) {
 	patientID, err := uuid.Parse(req.PatientID)
 	if err != nil {
 		return nil, err
@@ -46,6 +51,22 @@ func (s *service) Create(req CreateEncounterRequest, createdByUserID uuid.UUID) 
 			return nil, err
 		}
 		referralID = &rid
+	}
+
+	// A doctor may only open an encounter for a patient they are already
+	// authorized to treat. Without this check a doctor could self-grant
+	// access by creating an encounter for an unrelated patient.
+	if scope != nil && scope.DoctorID != nil {
+		if doctorID != *scope.DoctorID {
+			return nil, ErrPatientAccessDenied
+		}
+		allowed, err := s.repo.PatientAccessible(patientID, *scope.DoctorID)
+		if err != nil {
+			return nil, err
+		}
+		if !allowed {
+			return nil, ErrPatientAccessDenied
+		}
 	}
 
 	visitDate := time.Now()

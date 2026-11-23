@@ -173,6 +173,7 @@ export default function App() {
                   <Route path="appointments/new" element={<PageVisibilityGate pageKey={PAGE_KEYS.appointments}><PermissionGate permission="appointment.create"><AppointmentNew /></PermissionGate></PageVisibilityGate>} />
                   <Route path="encounters" element={<PageVisibilityGate pageKey={PAGE_KEYS.opd}><PermissionGate permission="encounter.view"><Encounters /></PermissionGate></PageVisibilityGate>} />
                   <Route path="queue-management" element={<PageVisibilityGate pageKey={PAGE_KEYS.tokenBoard}><PermissionGate permission="encounter.view"><QueueManagement /></PermissionGate></PageVisibilityGate>} />
+                  <Route path="queue" element={<Navigate to="/admin/queue-management" replace />} />
                   <Route path="token-board" element={<PageVisibilityGate pageKey={PAGE_KEYS.tokenBoard}><PermissionGate permission="encounter.view"><QueueManagement /></PermissionGate></PageVisibilityGate>} />
                   <Route path="encounters/:id/consultation" element={<PageVisibilityGate pageKey={PAGE_KEYS.consultations}><PermissionGate permission="consultation.view"><Consultation /></PermissionGate></PageVisibilityGate>} />
                   <Route path="encounters/:id/prescriptions" element={<PageVisibilityGate pageKey={PAGE_KEYS.prescriptions}><PermissionGate permission="prescription.view"><Prescriptions /></PermissionGate></PageVisibilityGate>} />
@@ -201,6 +202,7 @@ export default function App() {
                   <Route path="records/death/:id" element={<PermissionGate permission="record.view"><DeathRecordDetail /></PermissionGate>} />
                   <Route path="doctors" element={<PageVisibilityGate pageKey={PAGE_KEYS.doctors}><PermissionGate permission="doctor.view"><Doctors /></PermissionGate></PageVisibilityGate>} />
                   <Route path="doctors/new" element={<PageVisibilityGate pageKey={PAGE_KEYS.doctors}><PermissionGate permission="doctor.create"><DoctorNew /></PermissionGate></PageVisibilityGate>} />
+                  <Route path="doctors/:id/edit" element={<PageVisibilityGate pageKey={PAGE_KEYS.doctors}><PermissionGate permission="doctor.update"><DoctorNew /></PermissionGate></PageVisibilityGate>} />
                   <Route path="doctors/:id" element={<PageVisibilityGate pageKey={PAGE_KEYS.doctors}><PermissionGate permission="doctor.view"><DoctorAdminDetail /></PermissionGate></PageVisibilityGate>} />
                   <Route path="departments" element={<PageVisibilityGate pageKey={PAGE_KEYS.departments}><PermissionGate permission="department.view"><Departments /></PermissionGate></PageVisibilityGate>} />
                   <Route path="departments/new" element={<PageVisibilityGate pageKey={PAGE_KEYS.departments}><PermissionGate permission="department.create"><DepartmentNew /></PermissionGate></PageVisibilityGate>} />

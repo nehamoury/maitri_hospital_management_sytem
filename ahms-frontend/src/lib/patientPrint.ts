@@ -91,15 +91,15 @@ export async function printPatientSlip(patient: PatientSlipData) {
 
   const regDateFormatted = fullPatient.created_at
     ? new Date(fullPatient.created_at).toLocaleDateString('en-IN', {
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric',
-      })
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    })
     : new Date().toLocaleDateString('en-IN', {
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric',
-      })
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    })
 
   const ageGender = [
     fullPatient.age !== undefined && fullPatient.age !== null ? `${fullPatient.age} Yrs` : '',
@@ -507,22 +507,21 @@ export async function printPatientSlip(patient: PatientSlipData) {
     <div class="clinical-box">
       <!-- Left Column (~23% width) -->
       <div class="clinical-left-pane">
-        ${
-          vitals.length > 0
-            ? `
+        ${vitals.length > 0
+      ? `
           <div class="left-vitals-box">
             <div class="left-vitals-title">Vitals / लक्षण</div>
             ${vitals
-              .map(
-                (v) => `
+        .map(
+          (v) => `
               <div class="left-vital-item"><strong>${esc(v.label)}:</strong> ${esc(v.value)}</div>
             `,
-              )
-              .join('')}
+        )
+        .join('')}
           </div>
         `
-            : ''
-        }
+      : ''
+    }
       </div>
 
       <!-- Right Column (~77% width) -->
@@ -746,18 +745,45 @@ export interface AppointmentSlipData {
   patient_name: string
   patient_uhid: string
   patient_mobile?: string
+  patient_gender?: string
+  patient_age?: number | string
   doctor_name: string
   department_name?: string
   specialization?: string
   consultation_fee?: number
   reason?: string
+  room_no?: string
 }
 
 /**
- * Generates and prints an official Appointment Booking & Queue Token Slip
+ * Maps an Ayurvedic Hospital OPD department to its specific consultation Room Number
+ */
+export function getOpdRoomByDept(dept?: string, customRoom?: string): string {
+  if (customRoom && customRoom.trim()) {
+    const trimmed = customRoom.trim()
+    return trimmed.toLowerCase().startsWith('room') ? trimmed : `Room No. ${trimmed}`
+  }
+  const d = (dept || '').toUpperCase()
+  if (d.includes('KAYACHIKITSA')) return 'Room No. 01 (Kayachikitsa OPD - Ground Floor)'
+  if (d.includes('PANCHAKARMA')) return 'Room No. 02 (Panchakarma Wing - Ground Floor)'
+  if (d.includes('SHALYA')) return 'Room No. 03 (Shalya & Ksharasutra - Ground Floor)'
+  if (d.includes('ENT') || d.includes('SALALKYENT')) return 'Room No. 04B (Shalakya ENT OPD - Ground Floor)'
+  if (d.includes('SHALAKYA') || d.includes('EYE')) return 'Room No. 04A (Shalakya Eye OPD - Ground Floor)'
+  if (d.includes('PRASUTI') || d.includes('STRI')) return 'Room No. 05 (Prasuti & Stri Roga - Ground Floor)'
+  if (d.includes('KAUMAR') || d.includes('BAL')) return 'Room No. 06 (Kaumarbhritya / Bal Roga - Ground Floor)'
+  if (d.includes('SWASTHAVRITTA') || d.includes('YOGA')) return 'Room No. 07 (Swasthavritta & Yoga Wing - Ground Floor)'
+  if (d.includes('AGAD')) return 'Room No. 08 (Agad Tantra OPD - Ground Floor)'
+  if (d.includes('RASA') || d.includes('BHAISHAJYA')) return 'Dispensary Counter 01 (Pharmacy Block)'
+  if (d.includes('CASUALTY') || d.includes('EMERGENCY')) return 'Emergency / Casualty Room 00 (Main Gate)'
+  return 'Room No. 01 (OPD Ground Floor)'
+}
+export const getOpdChamberByDept = getOpdRoomByDept
+
+/**
+ * Generates and prints a prestigious, authentic Ayurvedic Hospital OPD Consultation & Queue Token Slip
  */
 export function printAppointmentSlip(appt: AppointmentSlipData) {
-  const w = window.open('', '_blank', 'width=750,height=800')
+  const w = window.open('', '_blank', 'width=800,height=920')
   if (!w) {
     alert('Popup blocked. Please allow popups for this site to print appointment slips.')
     return
@@ -769,6 +795,7 @@ export function printAppointmentSlip(appt: AppointmentSlipData) {
     year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
+    second: '2-digit',
   })
 
   const apptDateFormatted = new Date(appt.appointment_date).toLocaleDateString('en-IN', {
@@ -778,186 +805,611 @@ export function printAppointmentSlip(appt: AppointmentSlipData) {
     year: 'numeric',
   })
 
+  const formattedToken = String(appt.token_number).padStart(2, '0')
+  const cleanDoc = appt.doctor_name.startsWith('Dr.') ? appt.doctor_name : `Dr. ${appt.doctor_name}`
+  const deptUpper = (appt.department_name || 'AYURVEDA GENERAL OPD').toUpperCase()
+  const opdChamber = getOpdChamberByDept(deptUpper, appt.room_no)
+  const displayUHID = appt.patient_uhid.startsWith('#') ? appt.patient_uhid : `#${appt.patient_uhid}`
+  const shortApptId = appt.id ? appt.id.slice(0, 8).toUpperCase() : 'OPD2026'
+
   const html = `<!DOCTYPE html>
-<html>
+<html lang="hi">
 <head>
   <meta charset="utf-8" />
-  <title>Appointment Slip - ${esc(appt.patient_uhid)}</title>
+  <title>OPD Token Slip - ${esc(appt.patient_uhid)} - Token #${appt.token_number}</title>
   <style>
-    @page { size: A5 portrait; margin: 10mm; }
+    @page {
+      size: A5 portrait;
+      margin: 6mm 8mm;
+    }
+    * {
+      box-sizing: border-box;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
     body {
-      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
       margin: 0;
-      padding: 10px;
+      padding: 6px;
       color: #0F172A;
-      font-size: 12px;
-      line-height: 1.4;
+      font-size: 11px;
+      line-height: 1.35;
+      background: #F1F5F9;
+    }
+    @media print {
+      body {
+        background: #FFFFFF;
+        padding: 0;
+      }
+      .card {
+        box-shadow: none !important;
+      }
     }
     .card {
-      border: 2px solid #0D9488;
-      border-radius: 12px;
-      padding: 16px;
+      max-width: 680px;
+      margin: 0 auto;
+      border: 2px solid #0F766E;
+      border-radius: 14px;
+      padding: 14px 16px;
+      background: #FFFFFF;
+      box-shadow: 0 10px 25px -5px rgba(15, 118, 110, 0.15);
+      position: relative;
+    }
+    .double-border-inner {
+      border: 1px solid rgba(13, 148, 136, 0.35);
+      border-radius: 10px;
+      padding: 12px;
       background: #FFFFFF;
     }
-    .header {
+
+    /* ─── Top Hospital Header ─── */
+    .hospital-header {
       display: flex;
-      justify-content: space-between;
       align-items: center;
-      border-bottom: 2px solid #CCFBF1;
-      padding-bottom: 12px;
-      margin-bottom: 14px;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 10px;
+      border-bottom: 2px solid #0F766E;
     }
-    .logo-title h1 {
-      margin: 0;
-      font-size: 18px;
+    .header-logo {
+      width: 70px;
+      text-align: center;
+      flex-shrink: 0;
+    }
+    .header-logo img {
+      width: 60px;
+      height: 60px;
+      object-fit: contain;
+      display: block;
+      margin: 0 auto;
+    }
+    .logo-caption {
+      font-size: 8px;
       font-weight: 800;
-      color: #0F766E;
-      letter-spacing: -0.5px;
+      color: #0E4F7D;
+      margin-top: 2px;
+      letter-spacing: 0.5px;
     }
-    .logo-title p {
-      margin: 2px 0 0;
+    .header-center {
+      flex: 1;
+      text-align: center;
+      padding: 0 4px;
+    }
+    .inst-hindi {
+      font-size: 13px;
+      font-weight: 900;
+      color: #991B1B;
+      letter-spacing: 0.4px;
+      margin-bottom: 1px;
+    }
+    .inst-name-eng {
+      font-size: 15px;
+      font-weight: 900;
+      color: #0E4F7D;
+      letter-spacing: -0.2px;
+      line-height: 1.2;
+      text-transform: uppercase;
+      margin: 0;
+    }
+    .inst-address {
+      font-size: 9px;
+      color: #475569;
+      font-weight: 600;
+      margin-top: 2px;
+    }
+    .inst-badges {
+      font-size: 8.5px;
+      color: #0B7336;
+      font-weight: 700;
+      margin-top: 1px;
+      letter-spacing: 0.3px;
+    }
+
+    /* ─── Title Ribbon ─── */
+    .title-ribbon {
+      margin-top: 8px;
+      background: linear-gradient(90deg, #0F766E 0%, #115E59 100%);
+      color: #FFFFFF;
+      padding: 5px 12px;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
       font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+    }
+    .title-ribbon-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .title-ribbon-tag {
+      background: #FEF08A;
+      color: #854D0E;
+      font-size: 8.5px;
+      font-weight: 900;
+      padding: 2px 7px;
+      border-radius: 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    /* ─── Hero Token & Booking Banner ─── */
+    .hero-banner {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 12px;
+      align-items: center;
+      margin-top: 10px;
+      padding: 10px 14px;
+      background: #F0FDFA;
+      border: 1.5px solid #5EEAD4;
+      border-radius: 10px;
+    }
+    .hero-details {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .hero-meta-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 9px;
+      font-weight: 700;
+      color: #0F766E;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .hero-date-row {
+      font-size: 13px;
+      font-weight: 800;
+      color: #0F172A;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .hero-slot-pill {
+      background: #0F766E;
+      color: #FFFFFF;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 5px;
+    }
+    .hero-id-chip {
+      font-family: monospace;
+      font-size: 10px;
+      font-weight: 700;
       color: #64748B;
     }
-    .token-box {
-      background: #F0FDFA;
-      border: 2px dashed #0D9488;
-      padding: 6px 16px;
+    .token-display-box {
+      background: #FFFFFF;
+      border: 2.5px solid #0D9488;
       border-radius: 10px;
+      padding: 6px 16px;
       text-align: center;
+      box-shadow: 0 4px 10px rgba(13, 148, 136, 0.15);
+      min-width: 120px;
     }
-    .token-label {
-      font-size: 9px;
+    .token-label-text {
+      font-size: 8.5px;
+      font-weight: 800;
       text-transform: uppercase;
-      font-weight: 700;
-      color: #0D9488;
+      color: #0F766E;
       letter-spacing: 1px;
     }
-    .token-number {
-      font-size: 26px;
+    .token-number-hero {
+      font-size: 32px;
       font-weight: 900;
       color: #0F766E;
-      line-height: 1.1;
-      font-family: monospace;
+      line-height: 1;
+      font-family: 'Segoe UI', Tahoma, monospace, sans-serif;
+      margin: 2px 0;
     }
-    .grid {
+    .token-sub-text {
+      font-size: 8px;
+      font-weight: 700;
+      color: #0B7336;
+      background: #DCFCE7;
+      padding: 1px 6px;
+      border-radius: 3px;
+      display: inline-block;
+    }
+
+    /* ─── Two-Column Clinical Grid ─── */
+    .clinical-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 12px;
-      margin-bottom: 14px;
+      gap: 10px;
+      margin-top: 10px;
     }
-    .section {
+    .info-card {
       background: #F8FAFC;
-      border: 1px solid #E2E8F0;
+      border: 1px solid #CBD5E1;
       border-radius: 8px;
-      padding: 10px 12px;
+      padding: 9px 11px;
     }
-    .section-title {
-      font-size: 10px;
+    .info-card-header {
+      font-size: 9.5px;
+      font-weight: 800;
       text-transform: uppercase;
-      font-weight: 700;
-      color: #64748B;
+      letter-spacing: 0.6px;
+      color: #0F766E;
+      border-bottom: 1.5px solid #E2E8F0;
+      padding-bottom: 4px;
       margin-bottom: 6px;
-      border-bottom: 1px solid #E2E8F0;
-      padding-bottom: 3px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
     }
-    .row {
+    .info-card-header span {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .data-row {
       display: flex;
       justify-content: space-between;
-      margin-bottom: 4px;
+      align-items: baseline;
+      padding: 2.5px 0;
+      border-bottom: 1px dashed #F1F5F9;
+      font-size: 10.5px;
+    }
+    .data-row:last-child {
+      border-bottom: none;
+    }
+    .data-key {
+      color: #64748B;
+      font-weight: 600;
+      font-size: 10px;
+    }
+    .data-val {
+      color: #0F172A;
+      font-weight: 700;
+      text-align: right;
+      max-width: 65%;
+      word-break: break-word;
+    }
+    .data-val-highlight {
+      color: #0F766E;
+      font-weight: 800;
+      font-size: 11.5px;
+    }
+    .data-val-uhid {
+      font-family: monospace;
+      background: #E0F2FE;
+      color: #0369A1;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-weight: 800;
       font-size: 11px;
     }
-    .label {
-      color: #64748B;
+    .data-val-dept {
+      color: #0B7336;
+      font-weight: 800;
+      font-size: 10.5px;
+      text-transform: uppercase;
     }
-    .value {
-      font-weight: 600;
-      color: #0F172A;
-      text-align: right;
+
+    /* ─── Schedule & Symptoms Bar ─── */
+    .schedule-bar {
+      margin-top: 10px;
+      background: #F8FAFC;
+      border: 1px solid #CBD5E1;
+      border-radius: 8px;
+      padding: 8px 11px;
     }
-    .highlight {
-      color: #0F766E;
-      font-weight: 700;
-    }
-    .instructions {
-      font-size: 10px;
-      color: #475569;
-      background: #FEF3C7;
-      border: 1px solid #FCD34D;
-      padding: 8px 10px;
+    .complaint-box {
+      margin-top: 4px;
+      padding: 6px 9px;
+      background: #FFFFFF;
       border-radius: 6px;
-      margin-bottom: 12px;
+      border-left: 3px solid #0D9488;
+      font-size: 10px;
+      color: #334155;
+      font-weight: 600;
     }
-    .footer {
+
+    /* ─── Instructions & Security Bar ─── */
+    .security-bar {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 12px;
+      align-items: center;
+      margin-top: 10px;
+      padding: 8px 12px;
+      background: #FFFBEB;
+      border: 1px solid #FCD34D;
+      border-radius: 8px;
+    }
+    .instructions-list {
+      font-size: 9px;
+      color: #78350F;
+      line-height: 1.4;
+    }
+    .instructions-list strong {
+      color: #92400E;
+      font-size: 9.5px;
+      display: block;
+      margin-bottom: 2px;
+    }
+    .barcode-block {
+      text-align: center;
+      padding-left: 8px;
+      border-left: 1px dashed #FDE68A;
+      flex-shrink: 0;
+    }
+    .barcode-svg {
+      display: block;
+      margin: 0 auto;
+    }
+    .barcode-code {
+      font-family: monospace;
+      font-size: 8px;
+      color: #64748B;
+      font-weight: 700;
+      letter-spacing: 1px;
+      margin-top: 1px;
+    }
+
+    /* ─── Footer Signatures ─── */
+    .slip-footer {
       display: flex;
       justify-content: space-between;
       align-items: flex-end;
-      border-top: 1px dashed #CBD5E1;
-      padding-top: 10px;
-      font-size: 9px;
+      margin-top: 12px;
+      padding-top: 8px;
+      border-top: 1.5px dashed #94A3B8;
+      font-size: 8.5px;
       color: #64748B;
     }
-    .signature {
+    .footer-left {
+      line-height: 1.35;
+    }
+    .footer-center {
+      text-align: center;
+    }
+    .stamp-box {
+      border: 1.5px dashed #0D9488;
+      border-radius: 50%;
+      width: 60px;
+      height: 60px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      color: #0F766E;
+      font-size: 6.5px;
+      font-weight: 800;
+      line-height: 1.1;
+      transform: rotate(-8deg);
+      opacity: 0.85;
+      margin: 0 auto;
+    }
+    .signature-box {
       text-align: center;
       width: 140px;
-      border-top: 1px solid #94A3B8;
-      padding-top: 4px;
-      font-size: 10px;
-      font-weight: 600;
-      color: #334155;
+      border-top: 1.5px solid #334155;
+      padding-top: 3px;
+      font-size: 9px;
+      font-weight: 800;
+      color: #1E293B;
     }
   </style>
 </head>
 <body>
   <div class="card">
-    <div class="header">
-      <div class="logo-title">
-        <h1>${esc(hospitalInfo.name)}</h1>
-        <p>${esc(hospitalInfo.address)} • Phone: ${esc(hospitalInfo.phone)}</p>
-        <p style="color: #0F766E; font-weight: 600; margin-top: 3px;">OPD APPOINTMENT & QUEUE TOKEN SLIP</p>
-      </div>
-      <div class="token-box">
-        <div class="token-label">Token No</div>
-        <div class="token-number">#${appt.token_number}</div>
-      </div>
-    </div>
-
-    <div class="grid">
-      <div class="section">
-        <div class="section-title">Patient Information</div>
-        <div class="row"><span class="label">Patient Name:</span> <span class="value highlight">${esc(appt.patient_name)}</span></div>
-        <div class="row"><span class="label">UHID:</span> <span class="value" style="font-family: monospace;">${esc(appt.patient_uhid)}</span></div>
-        ${appt.patient_mobile ? `<div class="row"><span class="label">Mobile:</span> <span class="value">${esc(appt.patient_mobile)}</span></div>` : ''}
-        <div class="row"><span class="label">Booking Status:</span> <span class="value">${esc(appt.status)}</span></div>
+    <div class="double-border-inner">
+      <!-- 1. Hospital Header with Dual Official Logos -->
+      <div class="hospital-header">
+        <div class="header-logo">
+          <img src="${HOSPITAL_LOGO_LEFT}" alt="Maitri College Logo" />
+          <div class="logo-caption">ESTD. 2004</div>
+        </div>
+        <div class="header-center">
+          <div class="inst-hindi">मैत्री आयुर्वेदिक मेडिकल कॉलेज एवं चिकित्सालय</div>
+          <h1 class="inst-name-eng">Maitri Ayurvedic Medical College & Hospital</h1>
+          <div class="inst-address">G.E. Road, Anjora, Durg, Chhattisgarh - 491001 • Phone: 0788-2991355, 2998135</div>
+          <div class="inst-badges">Approved by NCISM, Ministry of AYUSH, Govt. of India • Affiliated to Ayush Univ. Raipur</div>
+        </div>
+        <div class="header-logo">
+          <img src="${HOSPITAL_LOGO_RIGHT}" alt="Ayurveda Seal" />
+          <div class="logo-caption">NABH / AYUSH</div>
+        </div>
       </div>
 
-      <div class="section">
-        <div class="section-title">Doctor & Department</div>
-        <div class="row"><span class="label">Doctor Assigned:</span> <span class="value highlight">${esc(appt.doctor_name)}</span></div>
-        <div class="row"><span class="label">Department:</span> <span class="value">${esc(appt.department_name || 'Ayurveda General')}</span></div>
-        ${appt.specialization ? `<div class="row"><span class="label">Specialty:</span> <span class="value">${esc(appt.specialization)}</span></div>` : ''}
-        ${appt.consultation_fee ? `<div class="row"><span class="label">Consultation Fee:</span> <span class="value">₹${appt.consultation_fee}</span></div>` : ''}
+      <!-- 2. Pass Title Ribbon -->
+      <div class="title-ribbon">
+        <div class="title-ribbon-left">
+          <span>⚕️</span>
+          <span>ओपीडी परामर्श एवं कतार टोकन पर्ची</span>
+          <span style="opacity: 0.7;">|</span>
+          <span>OPD CONSULTATION & QUEUE TOKEN PASS</span>
+        </div>
+        <div class="title-ribbon-tag">OFFICIAL OPD ENTRY</div>
       </div>
-    </div>
 
-    <div class="section" style="margin-bottom: 12px;">
-      <div class="section-title">Schedule & Timing</div>
-      <div class="row"><span class="label">Date:</span> <span class="value highlight">${apptDateFormatted}</span></div>
-      <div class="row"><span class="label">Allocated Time Slot:</span> <span class="value highlight">${esc(appt.time_slot || '09:00 AM - 01:00 PM')}</span></div>
-      ${appt.reason ? `<div class="row"><span class="label">Complaints / Reason:</span> <span class="value">${esc(appt.reason)}</span></div>` : ''}
-    </div>
-
-    <div class="instructions">
-      <strong>Important:</strong> Please report to the OPD reception 15 minutes before your time slot. Carry your previous medical reports and prescription file.
-    </div>
-
-    <div class="footer">
-      <div>
-        <div>Printed on: ${generatedDate}</div>
-        <div>Software: AHMS Maitri System</div>
+      <!-- 3. Hero Token & Queue Status Box -->
+      <div class="hero-banner">
+        <div class="hero-details">
+          <div class="hero-meta-badge">
+            <span style="display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #10B981;"></span>
+            <span>OPD CONSULTATION QUEUE PASS • STATUS: ${esc(appt.status)}</span>
+          </div>
+          <div class="hero-date-row">
+            <span>📅 ${apptDateFormatted}</span>
+            <span class="hero-slot-pill">⏰ ${esc(appt.time_slot || '09:00 AM - 01:00 PM')}</span>
+          </div>
+          <div class="hero-id-chip">
+            BOOKING REF: <strong>APPT-${shortApptId}</strong> • REGULAR AYURVEDA OPD
+          </div>
+        </div>
+        <div class="token-display-box">
+          <div class="token-label-text">OPD QUEUE TOKEN</div>
+          <div class="token-number-hero">#${formattedToken}</div>
+          <div class="token-sub-text">LIVE PATIENT QUEUE</div>
+        </div>
       </div>
-      <div class="signature">
-        Receptionist / OPD Desk
+
+      <!-- 4. Clinical Details Two-Column Grid -->
+      <div class="clinical-grid">
+        <!-- Patient Information Card -->
+        <div class="info-card">
+          <div class="info-card-header">
+            <span>👤 रोगी विवरण (Patient Information)</span>
+          </div>
+          <div class="data-row">
+            <span class="data-key">Patient Name:</span>
+            <span class="data-val data-val-highlight">${esc(appt.patient_name)}</span>
+          </div>
+          <div class="data-row">
+            <span class="data-key">UHID No:</span>
+            <span class="data-val"><span class="data-val-uhid">${esc(displayUHID)}</span></span>
+          </div>
+          ${(appt.patient_age || appt.patient_gender) ? `
+          <div class="data-row">
+            <span class="data-key">Age / Gender:</span>
+            <span class="data-val">${appt.patient_age ? `${appt.patient_age} Yrs` : ''}${appt.patient_gender ? ` / ${appt.patient_gender}` : ''}</span>
+          </div>` : ''}
+          ${appt.patient_mobile ? `
+          <div class="data-row">
+            <span class="data-key">Contact Mobile:</span>
+            <span class="data-val font-mono">+91 ${esc(appt.patient_mobile)}</span>
+          </div>` : ''}
+          <div class="data-row">
+            <span class="data-key">Registration Type:</span>
+            <span class="data-val">Walk-In OPD Visit</span>
+          </div>
+        </div>
+
+        <!-- Doctor & Department Card -->
+        <div class="info-card">
+          <div class="info-card-header">
+            <span>🩺 परामर्शदाता चिकित्सक (Doctor & Wing)</span>
+          </div>
+          <div class="data-row">
+            <span class="data-key">Consulting Doctor:</span>
+            <span class="data-val data-val-highlight">${cleanDoc}</span>
+          </div>
+          <div class="data-row">
+            <span class="data-key">Department:</span>
+            <span class="data-val data-val-dept">${deptUpper}</span>
+          </div>
+          ${appt.specialization ? `
+          <div class="data-row">
+            <span class="data-key">Specialization:</span>
+            <span class="data-val">${esc(appt.specialization)}</span>
+          </div>` : ''}
+          <div class="data-row">
+            <span class="data-key">Room Number:</span>
+            <span class="data-val data-val-highlight" style="color: #0F766E;">${esc(opdChamber)}</span>
+          </div>
+          <div class="data-row">
+            <span class="data-key">Consultation Fee:</span>
+            <span class="data-val" style="color: #0B7336; font-weight: 800;">₹${appt.consultation_fee ?? 0} (Complimentary Visit)</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 5. Schedule & Chief Complaints Details -->
+      <div class="schedule-bar">
+        <div class="info-card-header" style="margin-bottom: 4px;">
+          <span>📋 परामर्श का कारण व लक्षण (Chief Complaints & Clinical Mode)</span>
+          <span style="font-size: 8.5px; color: #64748B; font-weight: 700;">IN-PERSON OPD CONSULTATION</span>
+        </div>
+        <div class="complaint-box">
+          ${appt.reason ? esc(appt.reason) : 'Routine Ayurveda OPD Consultation & Health Assessment'}
+        </div>
+      </div>
+
+      <!-- 6. Important Guidelines & Verification Barcode -->
+      <div class="security-bar">
+        <div class="instructions-list">
+          <strong>⚠️ मरीज़ों के लिए आवश्यक निर्देश (Patient Guidelines):</strong>
+          <div>1. कृपया अपने टोकन समय से <strong>15 मिनट पूर्व</strong> ओपीडी नर्सिंग डेस्क पर उपस्थित हों।</div>
+          <div>2. पुरानी जांच रिपोर्ट, एक्स-रे, रक्त परीक्षण एवं पिछली दवाइयों की पर्चियां डॉक्टर को अवश्य दिखाएं।</div>
+          <div>3. डॉक्टर परामर्श एवं अस्पताल फार्मेसी से औषधि प्राप्त होने तक यह टोकन पर्ची अपने पास रखें।</div>
+        </div>
+        <div class="barcode-block">
+          <svg class="barcode-svg" width="130" height="26" viewBox="0 0 130 26">
+            <rect x="0" y="0" width="2" height="24" fill="#0F172A"/>
+            <rect x="4" y="0" width="3" height="24" fill="#0F172A"/>
+            <rect x="9" y="0" width="1" height="24" fill="#0F172A"/>
+            <rect x="12" y="0" width="4" height="24" fill="#0F172A"/>
+            <rect x="18" y="0" width="2" height="24" fill="#0F172A"/>
+            <rect x="22" y="0" width="1" height="24" fill="#0F172A"/>
+            <rect x="25" y="0" width="3" height="24" fill="#0F172A"/>
+            <rect x="30" y="0" width="2" height="24" fill="#0F172A"/>
+            <rect x="34" y="0" width="1" height="24" fill="#0F172A"/>
+            <rect x="37" y="0" width="4" height="24" fill="#0F172A"/>
+            <rect x="43" y="0" width="2" height="24" fill="#0F172A"/>
+            <rect x="47" y="0" width="3" height="24" fill="#0F172A"/>
+            <rect x="52" y="0" width="1" height="24" fill="#0F172A"/>
+            <rect x="55" y="0" width="2" height="24" fill="#0F172A"/>
+            <rect x="59" y="0" width="4" height="24" fill="#0F172A"/>
+            <rect x="65" y="0" width="2" height="24" fill="#0F172A"/>
+            <rect x="69" y="0" width="1" height="24" fill="#0F172A"/>
+            <rect x="72" y="0" width="3" height="24" fill="#0F172A"/>
+            <rect x="77" y="0" width="2" height="24" fill="#0F172A"/>
+            <rect x="81" y="0" width="4" height="24" fill="#0F172A"/>
+            <rect x="87" y="0" width="1" height="24" fill="#0F172A"/>
+            <rect x="90" y="0" width="3" height="24" fill="#0F172A"/>
+            <rect x="95" y="0" width="2" height="24" fill="#0F172A"/>
+            <rect x="99" y="0" width="4" height="24" fill="#0F172A"/>
+            <rect x="105" y="0" width="1" height="24" fill="#0F172A"/>
+            <rect x="108" y="0" width="2" height="24" fill="#0F172A"/>
+            <rect x="112" y="0" width="3" height="24" fill="#0F172A"/>
+            <rect x="117" y="0" width="1" height="24" fill="#0F172A"/>
+            <rect x="120" y="0" width="4" height="24" fill="#0F172A"/>
+            <rect x="126" y="0" width="2" height="24" fill="#0F172A"/>
+          </svg>
+          <div class="barcode-code">${esc(appt.patient_uhid)}-TK${formattedToken}</div>
+        </div>
+      </div>
+
+      <!-- 7. Footer Signatures & Audit Information -->
+      <div class="slip-footer">
+        <div class="footer-left">
+          <div><strong>Printed:</strong> ${generatedDate}</div>
+          <div><strong>System:</strong> AHMS Maitri Clinical EHR v2.4 • Verification ID: SEC-${shortApptId}</div>
+          <div><strong>Emergency Helpline:</strong> 0788-2991355 • Ambulance: 108</div>
+        </div>
+        <div class="footer-center">
+          <div class="stamp-box">
+            <span>MAITRI</span>
+            <span>HOSPITAL</span>
+            <span>★ OPD ★</span>
+            <span>VERIFIED</span>
+          </div>
+        </div>
+        <div class="signature-box">
+          Receptionist / OPD Desk<br />
+          <span style="font-size: 7.5px; font-weight: normal; color: #64748B;">Maitri Hospital, Anjora</span>
+        </div>
       </div>
     </div>
   </div>
@@ -1013,12 +1465,12 @@ export function printLabRequisitionSlip(order: LabOrderSlipData) {
 
   const orderDateFormatted = order.created_at
     ? new Date(order.created_at).toLocaleDateString('en-IN', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      })
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    })
     : generatedDate
 
   const totalCalculated = order.total_amount ?? order.items.reduce((sum, item) => sum + (item.cost || 0), 0)
@@ -1334,18 +1786,18 @@ export async function printAdmissionSlip(admission: any) {
 
   const doa = adm.admission_date
     ? new Date(adm.admission_date).toLocaleDateString('en-IN', {
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric',
-      }) + (adm.admission_time ? ` ${adm.admission_time}` : '')
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    }) + (adm.admission_time ? ` ${adm.admission_time}` : '')
     : '—'
 
   const dod = adm.discharged_at
     ? new Date(adm.discharged_at).toLocaleDateString('en-IN', {
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric',
-      })
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    })
     : (adm.expected_discharge_date ? `Exp: ${new Date(adm.expected_discharge_date).toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' })}` : '—')
 
   const diagnosis = adm.diagnosis || adm.reason || '—'
@@ -1778,10 +2230,10 @@ export async function printDischargeSlip(admission: any) {
 
   const doa = adm.admission_date
     ? new Date(adm.admission_date).toLocaleDateString('en-IN', {
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric',
-      }) + (adm.admission_time ? ` ${adm.admission_time}` : '')
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    }) + (adm.admission_time ? ` ${adm.admission_time}` : '')
     : '—'
 
   const rawDoctor = adm.doctor_name || (adm.doctor?.full_name ? adm.doctor.full_name : '')
@@ -1795,15 +2247,15 @@ export async function printDischargeSlip(admission: any) {
 
   const dod = adm.discharged_at
     ? new Date(adm.discharged_at).toLocaleDateString('en-IN', {
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric',
-      })
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    })
     : (dischargeData.created_at
-        ? new Date(dischargeData.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' })
-        : (adm.expected_discharge_date
-            ? `Exp: ${new Date(adm.expected_discharge_date).toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' })}`
-            : '—'))
+      ? new Date(dischargeData.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' })
+      : (adm.expected_discharge_date
+        ? `Exp: ${new Date(adm.expected_discharge_date).toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' })}`
+        : '—'))
 
   const rawDischargeType = (dischargeData.discharge_type || '').toUpperCase()
 

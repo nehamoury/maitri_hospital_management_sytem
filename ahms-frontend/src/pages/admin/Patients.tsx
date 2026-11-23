@@ -61,20 +61,6 @@ interface Doctor {
 
 const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']
 
-// Fallback Ayurvedic treatments for display when patient doesn't have custom disease entered
-const AYURVEDIC_TREATMENTS = [
-  'Panchakarma (Basti)',
-  'Sandhivata (Osteoarthritis)',
-  'Amavata (Rheumatoid)',
-  'Kasa-Swasa (Respiratory)',
-  'Amlapitta (Hyperacidity)',
-  'Prameha (Metabolic Care)',
-  'Twak Roga (Psoriasis Care)',
-  'Shirodhara (Insomnia)',
-  'Janu Basti (Knee Therapy)',
-  'Greeva Basti (Cervical Care)'
-]
-
 export default function Patients() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -83,6 +69,8 @@ export default function Patients() {
 
   const [patients, setPatients] = useState<Patient[] | null>(null)
   const [doctors, setDoctors] = useState<Doctor[]>([])
+  const [encounters, setEncounters] = useState<any[]>([])
+  const [appointments, setAppointments] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
@@ -117,6 +105,7 @@ export default function Patients() {
     allergies: '',
     chronic_diseases: '',
     remarks: '',
+    is_active: true,
   })
 
   // Quick In-Place Delete Confirm State
@@ -131,9 +120,11 @@ export default function Patients() {
     setLoading(true)
     setError('')
     try {
-      const [pRes, dRes] = await Promise.allSettled([
+      const [pRes, dRes, eRes, aRes] = await Promise.allSettled([
         api.get<{ data: Patient[] }>('/patients', { params: { search: query || undefined } }),
-        api.get<{ data: Doctor[] }>('/doctors')
+        api.get<{ data: Doctor[] }>('/doctors'),
+        api.get<{ data: any[] }>('/encounters'),
+        api.get<{ data: any[] }>('/appointments'),
       ])
 
       if (pRes.status === 'fulfilled') {
@@ -149,6 +140,14 @@ export default function Patients() {
       if (dRes.status === 'fulfilled') {
         setDoctors(dRes.value.data.data || [])
       }
+
+      if (eRes.status === 'fulfilled') {
+        setEncounters(eRes.value.data.data || [])
+      }
+
+      if (aRes.status === 'fulfilled') {
+        setAppointments(aRes.value.data.data || [])
+      }
     } catch (err) {
       setError(errorMessage(err, 'Failed to fetch patients'))
     } finally {
@@ -159,6 +158,20 @@ export default function Patients() {
   useEffect(() => {
     setPage(1)
     fetchPatients()
+
+    // Auto-refresh when tab is focused
+    const handleFocus = () => {
+      fetchPatients()
+    }
+    // Registration/booking screens dispatch this after a successful write;
+    // refetch so a newly registered+appointed patient shows up immediately.
+    const handleDataChanged = () => { fetchPatients() }
+    window.addEventListener('focus', handleFocus)
+    window.addEventListener('ahms:data-changed', handleDataChanged)
+    return () => {
+      window.removeEventListener('focus', handleFocus)
+      window.removeEventListener('ahms:data-changed', handleDataChanged)
+    }
   }, [query])
 
   // Open Edit Modal for a specific patient in-place
@@ -181,6 +194,7 @@ export default function Patients() {
       allergies: patient.allergies || '',
       chronic_diseases: patient.chronic_diseases || '',
       remarks: patient.remarks || '',
+      is_active: patient.is_active ?? true,
     })
     setIsEditModalOpen(true)
   }
@@ -208,23 +222,49 @@ export default function Patients() {
 
     setIsSavingEdit(true)
     try {
-      const payload = {
+      const payload: Record<string, any> = {
         full_name: editForm.full_name.trim(),
         gender: editForm.gender,
         age: Number(editForm.age) || 0,
-        dob: editForm.dob || undefined,
         mobile: editForm.mobile.trim(),
-        alternate_mobile: editForm.alternate_mobile?.trim() || undefined,
-        email: editForm.email?.trim() || undefined,
-        blood_group: editForm.blood_group || undefined,
-        address: editForm.address?.trim() || undefined,
-        city: editForm.city?.trim() || undefined,
-        state: editForm.state?.trim() || undefined,
-        emergency_contact_name: editForm.emergency_contact_name?.trim() || undefined,
-        emergency_contact: editForm.emergency_contact?.trim() || undefined,
-        allergies: editForm.allergies?.trim() || undefined,
-        chronic_diseases: editForm.chronic_diseases?.trim() || undefined,
-        remarks: editForm.remarks?.trim() || undefined,
+        is_active: editForm.is_active ?? editingPatient.is_active ?? true,
+      }
+
+      if (editForm.dob && /^\d{4}-\d{2}-\d{2}$/.test(editForm.dob)) {
+        payload.dob = editForm.dob
+      }
+      if (editForm.alternate_mobile?.trim() && editForm.alternate_mobile.trim().length >= 10) {
+        payload.alternate_mobile = editForm.alternate_mobile.trim()
+      }
+      if (editForm.email?.trim() && editForm.email.includes('@')) {
+        payload.email = editForm.email.trim()
+      }
+      if (editForm.blood_group?.trim()) {
+        payload.blood_group = editForm.blood_group.trim()
+      }
+      if (editForm.address?.trim()) {
+        payload.address = editForm.address.trim()
+      }
+      if (editForm.city?.trim()) {
+        payload.city = editForm.city.trim()
+      }
+      if (editForm.state?.trim()) {
+        payload.state = editForm.state.trim()
+      }
+      if (editForm.emergency_contact_name?.trim()) {
+        payload.emergency_contact_name = editForm.emergency_contact_name.trim()
+      }
+      if (editForm.emergency_contact?.trim() && editForm.emergency_contact.trim().length >= 10) {
+        payload.emergency_contact = editForm.emergency_contact.trim()
+      }
+      if (editForm.allergies?.trim()) {
+        payload.allergies = editForm.allergies.trim()
+      }
+      if (editForm.chronic_diseases?.trim()) {
+        payload.chronic_diseases = editForm.chronic_diseases.trim()
+      }
+      if (editForm.remarks?.trim()) {
+        payload.remarks = editForm.remarks.trim()
       }
 
       const res = await api.put<{ data: Patient }>(`/patients/${editingPatient.id}`, payload)
@@ -338,27 +378,114 @@ export default function Patients() {
     toast.success('Patient list exported as CSV successfully')
   }
 
-  // Helper for assigned doctor
-  const getAssignedDoctor = (p: Patient, index: number) => {
+  // Helper for assigned doctor (returns actual assigned practitioner or '—')
+  const getAssignedDoctor = (p: Patient) => {
+    const patId = String(p.id || '').toLowerCase().trim()
+    const patUhid = String((p as any).uh_id || p.uhid || '').toLowerCase().trim()
+
+    // 1. Look for active or upcoming scheduled appointment
+    const appt = appointments.find((a) => {
+      const aPatId = String(a.patient_id || '').toLowerCase().trim()
+      const aPatUhid = String(a.patient_uhid || '').toLowerCase().trim()
+      return (aPatId === patId || (patUhid && aPatUhid === patUhid)) && a.status !== 'CANCELLED'
+    })
+    if (appt) {
+      const docId = String(appt.doctor_id || '').toLowerCase().trim()
+      const doc = doctors.find((d) => String(d.id || '').toLowerCase().trim() === docId)
+      const docName = doc?.full_name || appt.doctor_name || 'Ayurvedic Doctor'
+      const rawDept = doc?.department_name || appt.department_name
+      const deptPart = rawDept ? ` (${rawDept.toUpperCase()})` : ''
+      return `${docName}${deptPart}`
+    }
+
+    // 2. Look for active or recent encounter
+    const enc = encounters.find((e) => {
+      const ePatId = String(e.patient_id || '').toLowerCase().trim()
+      const ePatUhid = String(e.patient_uhid || '').toLowerCase().trim()
+      return (ePatId === patId || (patUhid && ePatUhid === patUhid)) && e.status !== 'CANCELLED'
+    })
+    if (enc) {
+      const docId = String(enc.doctor_id || '').toLowerCase().trim()
+      const doc = doctors.find((d) => String(d.id || '').toLowerCase().trim() === docId)
+      const docName = doc?.full_name || enc.doctor_name || 'Ayurvedic Doctor'
+      const rawDept = doc?.department_name || enc.department_name
+      const deptPart = rawDept ? ` (${rawDept.toUpperCase()})` : ''
+      return `${docName}${deptPart}`
+    }
+
+    // 3. Check referral doctor
     if (p.referred_by && p.referred_by.toLowerCase().startsWith('dr.')) {
       return p.referred_by
     }
-    if (doctors.length > 0) {
-      return doctors[index % doctors.length].full_name
-    }
-    const defaults = ['Dr. Sarah Smith', 'Dr. Rajesh Sharma', 'Dr. John Doe', 'Dr. Jay Soni', 'Dr. Emma Watson']
-    return defaults[index % defaults.length]
+
+    // 4. Otherwise unassigned
+    return '—'
   }
 
-  // Helper for treatment
-  const getTreatment = (p: Patient, index: number) => {
+  // Helper for treatment / primary complaint
+  const getTreatment = (p: Patient) => {
+    const patId = String(p.id || '').toLowerCase().trim()
+    const patUhid = String((p as any).uh_id || p.uhid || '').toLowerCase().trim()
+
+    const appt = appointments.find((a) => {
+      const aPatId = String(a.patient_id || '').toLowerCase().trim()
+      const aPatUhid = String(a.patient_uhid || '').toLowerCase().trim()
+      return (aPatId === patId || (patUhid && aPatUhid === patUhid)) && a.status !== 'CANCELLED'
+    })
+    if (appt?.reason) {
+      const clean = appt.reason.replace(/^\[.*?\]\s*/, '').split(',')[0].trim()
+      if (clean) return clean
+    }
+
     if (p.chronic_diseases && p.chronic_diseases.trim().length > 1) {
       return p.chronic_diseases.split(',')[0].trim()
     }
     if (p.remarks && p.remarks.trim().length > 1) {
       return p.remarks.split('.')[0].trim()
     }
-    return AYURVEDIC_TREATMENTS[index % AYURVEDIC_TREATMENTS.length]
+    return 'General OPD'
+  }
+
+  // Helper for real patient status
+  const getPatientStatus = (p: Patient) => {
+    if (!p.is_active) {
+      return {
+        label: 'Inactive',
+        className: 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400 border-rose-200/60'
+      }
+    }
+    const enc = encounters.find((e) => e.patient_id === p.id && e.status !== 'CANCELLED')
+    if (enc) {
+      if (enc.status === 'IN_CONSULTATION') {
+        return {
+          label: 'In Consultation',
+          className: 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-400 border-blue-200/60'
+        }
+      }
+      if (enc.status === 'WAITING' || enc.status === 'REGISTERED') {
+        return {
+          label: 'In Queue',
+          className: 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-400 border-amber-200/60'
+        }
+      }
+      if (enc.status === 'COMPLETED') {
+        return {
+          label: 'Consulted',
+          className: 'bg-teal-50 text-teal-700 dark:bg-teal-950/60 dark:text-teal-400 border-teal-200/60'
+        }
+      }
+    }
+    const appt = appointments.find((a) => a.patient_id === p.id && a.status === 'SCHEDULED')
+    if (appt) {
+      return {
+        label: 'Appointment Scheduled',
+        className: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-400 border-indigo-200/60'
+      }
+    }
+    return {
+      label: 'Registered',
+      className: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400 border-emerald-200/60'
+    }
   }
 
   // Helper for avatar initials
@@ -819,7 +946,7 @@ export default function Patients() {
                 <th className="py-4 px-3.5 min-w-[150px]">Treatment</th>
                 <th className="py-4 px-3.5 min-w-[100px]">Gender</th>
                 <th className="py-4 px-3.5 min-w-[140px]">Mobile</th>
-                <th className="py-4 px-3.5 min-w-[125px]">Admission Date</th>
+                <th className="py-4 px-3.5 min-w-[130px]">Registration Date</th>
                 <th className="py-4 px-3.5 min-w-[150px]">Doctor Assigned</th>
                 <th className="py-4 px-3.5 min-w-[180px]">Address</th>
                 <th className="py-4 px-3.5 min-w-[100px]">Blood Group</th>
@@ -866,15 +993,13 @@ export default function Patients() {
                   </td>
                 </tr>
               ) : (
-                paginatedPatients.map((p, index) => {
+                paginatedPatients.map((p) => {
                   const isSelected = selectedIds.has(p.id)
                   const isFemale = p.gender?.toUpperCase() === 'FEMALE'
-                  const doctorAssigned = getAssignedDoctor(p, index)
-                  const treatment = getTreatment(p, index)
-                  const admissionDate = formatDate(p.created_at)
-
-                  // Status badge simulation from Cliniva reference
-                  const statusLabel = index % 3 === 0 ? 'Recovered' : index % 3 === 1 ? 'Under Treatment' : 'Under Observation'
+                  const doctorAssigned = getAssignedDoctor(p)
+                  const treatment = getTreatment(p)
+                  const regDate = formatDate(p.created_at)
+                  const statusInfo = getPatientStatus(p)
 
                   return (
                     <tr
@@ -978,14 +1103,18 @@ export default function Patients() {
                         </Link>
                       </td>
 
-                      {/* Admission Date */}
+                      {/* Registration Date */}
                       <td className="py-4 px-3.5 text-slate-700 dark:text-slate-300 font-mono text-xs font-medium">
-                        {admissionDate}
+                        {regDate}
                       </td>
 
                       {/* Doctor Assigned */}
                       <td className="py-4 px-3.5 font-semibold text-slate-800 dark:text-slate-200">
-                        {doctorAssigned}
+                        {doctorAssigned === '—' ? (
+                          <span className="text-slate-400 dark:text-slate-500 font-normal">Unassigned (—)</span>
+                        ) : (
+                          doctorAssigned
+                        )}
                       </td>
 
                       {/* Address with Location Pin Icon */}
@@ -1000,29 +1129,19 @@ export default function Patients() {
 
                       {/* Blood Group */}
                       <td className="py-4 px-3.5 font-extrabold text-slate-900 dark:text-white text-sm">
-                        {p.blood_group || 'O+'}
+                        {p.blood_group || '—'}
                       </td>
 
                       {/* Discharge Date */}
-                      <td className="py-4 px-3.5 text-slate-600 dark:text-slate-400 font-mono text-xs font-medium">
-                        {index % 2 === 0 ? formatDate(new Date(Date.now() + 86400000 * 5).toISOString()) : '-'}
+                      <td className="py-4 px-3.5 text-slate-400 dark:text-slate-500 font-mono text-xs">
+                        —
                       </td>
 
                       {/* Status */}
                       <td className="py-4 px-3.5">
-                        {statusLabel === 'Recovered' ? (
-                          <span className="inline-flex items-center px-3 py-1 rounded-md text-xs font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400 border border-emerald-200/60">
-                            Recovered
-                          </span>
-                        ) : statusLabel === 'Under Treatment' ? (
-                          <span className="inline-flex items-center px-3 py-1 rounded-md text-xs font-semibold bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-400 border border-blue-200/60">
-                            Under Treatment
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center px-3 py-1 rounded-md text-xs font-semibold bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-400 border border-amber-200/60">
-                            Under Observation
-                          </span>
-                        )}
+                        <span className={`inline-flex items-center px-3 py-1 rounded-md text-xs font-semibold border ${statusInfo.className}`}>
+                          {statusInfo.label}
+                        </span>
                       </td>
 
                       {/* Actions: View Profile, Edit In-Place, Print Slip, Delete */}

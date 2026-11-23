@@ -23,7 +23,7 @@ func NewService(repo Repository) Service {
 func (s *service) GetSummary(scope *models.DataScope) (*SummaryResponse, error) {
 	now := time.Now()
 
-	patientsToday, err := s.repo.CountPatientsRegisteredOn(now)
+	patientsToday, err := s.repo.CountPatientsRegisteredOn(now, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -39,7 +39,7 @@ func (s *service) GetSummary(scope *models.DataScope) (*SummaryResponse, error) 
 	if err != nil {
 		return nil, err
 	}
-	recentPatients, err := s.repo.RecentPatients(10)
+	recentPatients, err := s.repo.RecentPatients(10, scope)
 	if err != nil {
 		return nil, err
 	}

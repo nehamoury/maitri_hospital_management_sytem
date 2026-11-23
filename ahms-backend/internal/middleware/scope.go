@@ -13,35 +13,40 @@ import (
 // DataScopeMiddleware resolves contextual authorization constraints like
 // DoctorID for the logged-in user and injects a models.DataScope into
 // the Gin context. This ensures the database is queried only once per request.
+//
+// The role is read from the database (not from the JWT claims): permission
+// checks do the same, and a promoted/demoted user must not keep the data
+// scope of their old role until their token expires.
 func DataScopeMiddleware(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		roleNameVal, exists := c.Get("role_name")
+		userIDVal, exists := c.Get("user_id")
 		if !exists {
 			c.Next()
 			return
 		}
-
-		roleName := roleNameVal.(string)
-		scope := &models.DataScope{
-			Role: roleName,
+		userID, err := uuid.Parse(userIDVal.(string))
+		if err != nil {
+			utils.Fail(c, http.StatusForbidden, "invalid session identity")
+			c.Abort()
+			return
 		}
+
+		var user models.User
+		if err := db.Preload("Role").First(&user, "id = ?", userID).Error; err != nil || !user.IsActive {
+			utils.Fail(c, http.StatusForbidden, "account is not active")
+			c.Abort()
+			return
+		}
+		roleName := user.Role.Name
+		// Make the authoritative role visible to handlers and later
+		// middleware as well (JWT claims may be stale after a role change).
+		c.Set("role_name", roleName)
+
+		scope := &models.DataScope{Role: roleName}
 
 		if roleName == models.RoleDoctor || roleName == "PANCHAKARMA_DOCTOR" {
 			// Fail closed: a doctor who cannot be resolved to an active
 			// doctors row must not guess-list patient data.
-			userIDVal, exists := c.Get("user_id")
-			if !exists {
-				utils.Fail(c, http.StatusForbidden, "doctor identity missing from session")
-				c.Abort()
-				return
-			}
-			userID, err := uuid.Parse(userIDVal.(string))
-			if err != nil {
-				utils.Fail(c, http.StatusForbidden, "doctor identity invalid")
-				c.Abort()
-				return
-			}
-
 			var docIDStr string
 			// Scan into a string first: postgres returns the uuid column as
 			// text, and scanning straight into uuid.UUID fails.

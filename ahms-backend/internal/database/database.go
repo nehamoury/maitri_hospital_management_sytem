@@ -951,17 +951,17 @@ type departmentMaster struct {
 }
 
 var departmentMasterRows = []departmentMaster{
-	{Code: "KAYA", Name: "Kayachikitsa", Type: models.DepartmentTypeOPD, Description: "Internal medicine and general disorders.", Fee: 500,
-		LegacyNames: []string{"Kaya chikitsa", "General Ayurveda Consultation"}},
-	{Code: "PANCH", Name: "Panchakarma", Type: models.DepartmentTypeProcedure, Description: "Detoxification and rejuvenation therapies.", Fee: 800, LegacyCodes: []string{"PANCHA"}},
-	{Code: "SALYA", Name: "Shalya Tantra", Type: models.DepartmentTypeOPD, Description: "Ayurvedic surgical and para-surgical procedures.", Fee: 700, LegacyCodes: []string{"SHALYA"}},
-	{Code: "SHALAKYA", Name: "Shalakya Tantra", Type: models.DepartmentTypeOPD, Description: "Specialised therapies for the eye, ear, nose and throat.", Fee: 600},
-	{Code: "PRASUTI", Name: "Prasuti Tantra Evam Stri Roga", Type: models.DepartmentTypeOPD, Description: "Holistic women's health, obstetrics and gynaecology.", Fee: 700},
-	{Code: "KAUMAR", Name: "Kaumarbhritya (Bal Roga)", Type: models.DepartmentTypeOPD, Description: "Child-focused Ayurveda from newborn care to adolescent wellness.", Fee: 500},
-	{Code: "SWASTHA", Name: "Swasthavritta & Yoga", Type: models.DepartmentTypeWellness, Description: "Preventive medicine, seasonal regimen and yoga-based lifestyle care.", Fee: 400},
-	{Code: "AGAD", Name: "Agad Tantra Evam Vidhi Vaidyaka", Type: models.DepartmentTypeClinical, Description: "Toxicology, poisons, venoms and medico-legal care.", Fee: 600},
-	{Code: "RASA", Name: "Rasashastra & Bhaishajya Kalpana", Type: models.DepartmentTypePharmacy, Description: "Classical pharmacy, drug preparation and medicine dispensing.", Fee: 300},
-	{Code: "CAS", Name: "Casualty", Type: models.DepartmentTypeEmergency, Description: "24x7 emergency and casualty services for acute conditions.", Fee: 1000},
+	{Code: "KAYA", Name: "KAYACHIKITSA", Type: models.DepartmentTypeOPD, Description: "Internal medicine and general disorders.", Fee: 500,
+		LegacyNames: []string{"Kayachikitsa", "Kaya chikitsa", "General Ayurveda Consultation"}},
+	{Code: "PANCH", Name: "PANCHAKARMA", Type: models.DepartmentTypeProcedure, Description: "Detoxification and rejuvenation therapies.", Fee: 800, LegacyCodes: []string{"PANCHA"}, LegacyNames: []string{"Panchakarma"}},
+	{Code: "SALYA", Name: "SHALYA TANTRA", Type: models.DepartmentTypeOPD, Description: "Ayurvedic surgical and para-surgical procedures.", Fee: 700, LegacyCodes: []string{"SHALYA"}, LegacyNames: []string{"Shalya Tantra"}},
+	{Code: "SHALAKYA", Name: "SHALAKYA TANTRA", Type: models.DepartmentTypeOPD, Description: "Specialised therapies for the eye, ear, nose and throat.", Fee: 600, LegacyNames: []string{"Shalakya Tantra", "Shalakya Tantra Eye", "SHALAKYA TANTRA EYE"}},
+	{Code: "PRASUTI", Name: "PRASUTI TANTRA EVAM STRI ROGA", Type: models.DepartmentTypeOPD, Description: "Holistic women's health, obstetrics and gynaecology.", Fee: 700, LegacyNames: []string{"Prasuti Tantra Evam Stri Roga"}},
+	{Code: "KAUMAR", Name: "KAUMARBHRITYA (BAL ROGA)", Type: models.DepartmentTypeOPD, Description: "Child-focused Ayurveda from newborn care to adolescent wellness.", Fee: 500, LegacyNames: []string{"Kaumarbhritya (Bal Roga)"}},
+	{Code: "SWASTHA", Name: "SWASTHAVRITTA & YOGA", Type: models.DepartmentTypeWellness, Description: "Preventive medicine, seasonal regimen and yoga-based lifestyle care.", Fee: 400, LegacyNames: []string{"Swasthavritta & Yoga"}},
+	{Code: "AGAD", Name: "AGAD TANTRA EVAM VIDHI VAIDYAKA", Type: models.DepartmentTypeClinical, Description: "Toxicology, poisons, venoms and medico-legal care.", Fee: 600, LegacyNames: []string{"Agad Tantra Evam Vidhi Vaidyaka"}},
+	{Code: "RASA", Name: "RASASHASTRA & BHAISHAJYA KALPANA", Type: models.DepartmentTypePharmacy, Description: "Classical pharmacy, drug preparation and medicine dispensing.", Fee: 300, LegacyNames: []string{"Rasashastra & Bhaishajya Kalpana"}},
+	{Code: "CAS", Name: "CASUALTY", Type: models.DepartmentTypeEmergency, Description: "24x7 emergency and casualty services for acute conditions.", Fee: 1000, LegacyNames: []string{"Casualty"}},
 }
 
 func normalizeDeptName(s string) string {

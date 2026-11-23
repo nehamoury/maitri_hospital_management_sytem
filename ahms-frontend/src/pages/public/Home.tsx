@@ -33,14 +33,14 @@ interface Department {
 
 // Fallback when backend has no data yet
 const fallbackDepts: Department[] = [
-  { id: 'f1', name: 'Kayachikitsa', description: 'General Ayurvedic medicine treating internal diseases through herbs, diet and Panchakarma.', is_active: true },
-  { id: 'f2', name: 'Panchakarma', description: 'Classical five-fold detoxification and rejuvenation therapies for whole-body purification.', is_active: true },
-  { id: 'f3', name: 'Shalya Tantra', description: 'Ayurvedic surgical and para-surgical procedures for wound management and ano-rectal disorders.', is_active: true },
-  { id: 'f4', name: 'Prasuti & Stri Roga', description: "Women's health, obstetrics and gynecology through Ayurvedic principles.", is_active: true },
-  { id: 'f5', name: 'Kaumarabhritya', description: 'Pediatric Ayurvedic care from neonatal wellness to adolescent health.', is_active: true },
-  { id: 'f6', name: 'Rasayana & Rejuvenation', description: 'Anti-aging, immunity and vitality using traditional Rasayana herbs.', is_active: true },
-  { id: 'f7', name: 'Shalakya Tantra', description: 'Ophthalmology, ENT, and head & neck disorders through traditional Ayurvedic therapies.', is_active: true },
-  { id: 'f8', name: 'Agad Tantra & Toxicology', description: 'Ayurvedic toxicology, medical jurisprudence and purification from environmental toxins.', is_active: true },
+  { id: 'f1', name: 'KAYACHIKITSA', description: 'General Ayurvedic medicine treating internal diseases through herbs, diet and Panchakarma.', is_active: true },
+  { id: 'f2', name: 'PANCHAKARMA', description: 'Classical five-fold detoxification and rejuvenation therapies for whole-body purification.', is_active: true },
+  { id: 'f3', name: 'SHALYA TANTRA', description: 'Ayurvedic surgical and para-surgical procedures for wound management and ano-rectal disorders.', is_active: true },
+  { id: 'f4', name: 'PRASUTI TANTRA EVAM STRI ROGA', description: "Women's health, obstetrics and gynecology through Ayurvedic principles.", is_active: true },
+  { id: 'f5', name: 'KAUMARBHRITYA (BAL ROGA)', description: 'Pediatric Ayurvedic care from neonatal wellness to adolescent health.', is_active: true },
+  { id: 'f6', name: 'RASASHASTRA & BHAISHAJYA KALPANA', description: 'Anti-aging, immunity and vitality using traditional Rasayana herbs.', is_active: true },
+  { id: 'f7', name: 'SHALAKYA TANTRA', description: 'Ophthalmology, ENT, and head & neck disorders through traditional Ayurvedic therapies.', is_active: true },
+  { id: 'f8', name: 'AGAD TANTRA EVAM VIDHI VAIDYAKA', description: 'Ayurvedic toxicology, medical jurisprudence and purification from environmental toxins.', is_active: true },
 ]
 
 export default function Home() {

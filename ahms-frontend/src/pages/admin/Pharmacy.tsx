@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { api, errorMessage } from '../../lib/api'
 import { Can, useCan } from '../../lib/can'
 import { Card, CardHeader, Badge, Table, EmptyState, Spinner, PageHeader, Button, Input, Select, Field } from '../../components/ui'
+import { FileSpreadsheet, Download, Printer } from 'lucide-react'
 import Dispensing from './Dispensing'
 import Purchasing from './Purchasing'
 import Suppliers from './Suppliers'
@@ -413,6 +414,106 @@ export default function Pharmacy() {
     URL.revokeObjectURL(url)
   }
 
+  const exportExcel = () => {
+    if (!medicines || medicines.length === 0) return
+    const headers = ['Sr No', 'Medicine Name', 'Generic Name', 'Type', 'Strength', 'Formulation', 'Unit', 'Selling Price (₹)', 'Current Stock', 'Min Threshold', 'Reorder Level', 'Status']
+    let html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="UTF-8"><!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet><x:Name>Pharmacy Stock</x:Name><x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions></x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]--></head><body><table border="1">`
+    html += `<tr style="background:#0f766e;color:#ffffff;font-weight:bold;">${headers.map(h => `<th style="padding:6px 10px;">${h}</th>`).join('')}</tr>`
+    medicines.forEach((m, idx) => {
+      const status = m.out_of_stock ? 'OUT OF STOCK' : m.low_stock ? 'LOW STOCK' : m.is_active ? 'ACTIVE' : 'INACTIVE'
+      html += `<tr>
+        <td style="text-align:center;">${idx + 1}</td>
+        <td><b>${m.name || ''}</b></td>
+        <td>${m.generic_name || ''}</td>
+        <td>${m.medicine_type || ''}</td>
+        <td>${m.strength || ''}</td>
+        <td>${m.formulation || ''}</td>
+        <td>${m.unit || ''}</td>
+        <td style="text-align:right;">${(m.selling_price ?? 0).toFixed(2)}</td>
+        <td style="text-align:center;font-weight:bold;">${m.stock_qty ?? 0}</td>
+        <td style="text-align:center;">${m.low_stock_threshold ?? 0}</td>
+        <td style="text-align:center;">${m.reorder_level ?? 0}</td>
+        <td style="text-align:center;">${status}</td>
+      </tr>`
+    })
+    html += `</table></body></html>`
+    const blob = new Blob([html], { type: 'application/vnd.ms-excel;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `pharmacy-stock-${new Date().toISOString().slice(0, 10)}.xls`
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+  }
+
+  const printStockReport = () => {
+    if (!medicines || medicines.length === 0) return
+    const win = window.open('', '_blank')
+    if (!win) return
+    const rowsHtml = medicines.map((m, idx) => `
+      <tr>
+        <td style="text-align:center;">${idx + 1}</td>
+        <td><strong>${m.name}</strong>${m.generic_name ? `<br><small style="color:#64748b">${m.generic_name}</small>` : ''}</td>
+        <td>${m.formulation || m.medicine_type || '—'}</td>
+        <td style="text-align:center;">${m.unit || 'unit'}</td>
+        <td style="text-align:right;">₹${(m.selling_price || 0).toFixed(2)}</td>
+        <td style="text-align:center;font-weight:bold;color:${m.out_of_stock ? '#dc2626' : m.low_stock ? '#d97706' : '#059669'};">${m.stock_qty || 0}</td>
+        <td style="text-align:center;">${m.low_stock_threshold || 0}</td>
+        <td style="text-align:center;">${m.out_of_stock ? 'OUT OF STOCK' : m.low_stock ? 'LOW STOCK' : 'AVAILABLE'}</td>
+      </tr>
+    `).join('')
+
+    win.document.write(`
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <title>Pharmacy Stock Report</title>
+        <style>
+          body { font-family: 'Segoe UI', Arial, sans-serif; padding: 24px; color: #1e293b; }
+          .header { text-align: center; border-bottom: 2px solid #0f766e; padding-bottom: 12px; margin-bottom: 16px; }
+          .h-title { font-size: 18px; font-weight: 800; color: #0f766e; margin: 0; text-transform: uppercase; }
+          .h-sub { font-size: 11px; color: #64748b; margin-top: 4px; }
+          .h-badge { font-size: 13px; font-weight: bold; margin-top: 8px; color: #334155; }
+          table { width: 100%; border-collapse: collapse; font-size: 11.5px; margin-top: 10px; }
+          th { background: #0f766e; color: #fff; padding: 6px 8px; text-align: left; font-size: 11px; }
+          td { padding: 6px 8px; border-bottom: 1px solid #e2e8f0; }
+          tr:nth-child(even) td { background: #f8fafc; }
+          @media print { body { padding: 0; } }
+        </style>
+      </head>
+      <body>
+        <div class="header">
+          <div class="h-title">Maitri Ayurvedic Medical College & Hospital</div>
+          <div class="h-sub">Pharmacy Stock & Inventory Status Report &nbsp;·&nbsp; Printed: ${new Date().toLocaleString('en-IN')}</div>
+          <div class="h-badge">CURRENT STOCK AUDIT REGISTER (${medicines.length} ITEMS)</div>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th style="width:30px;text-align:center;">#</th>
+              <th>Medicine Name</th>
+              <th>Formulation</th>
+              <th style="text-align:center;">Unit</th>
+              <th style="text-align:right;">Rate (₹)</th>
+              <th style="text-align:center;">Current Stock</th>
+              <th style="text-align:center;">Threshold</th>
+              <th style="text-align:center;">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rowsHtml}
+          </tbody>
+        </table>
+      </body>
+      </html>
+    `)
+    win.document.close()
+    win.focus()
+    setTimeout(() => win.print(), 350)
+  }
+
   const tabs: { key: typeof tab; label: string; perm?: string }[] = [
     { key: 'inventory', label: 'Inventory' },
     { key: 'alerts', label: 'Alerts', perm: 'pharmacy.view' },
@@ -658,9 +759,38 @@ export default function Pharmacy() {
                   </button>
                 ))}
               </div>
-              <Button variant="secondary" onClick={exportCsv} disabled={!medicines || medicines.length === 0}>
-                Export CSV
-              </Button>
+              <div className="ml-auto flex flex-wrap items-center gap-2">
+                <Button
+                  variant="secondary"
+                  onClick={exportExcel}
+                  disabled={!medicines || medicines.length === 0}
+                  className="inline-flex items-center gap-1.5"
+                  title="Export Stock to Excel (.xls)"
+                >
+                  <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
+                  <span>Export Excel</span>
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={exportCsv}
+                  disabled={!medicines || medicines.length === 0}
+                  className="inline-flex items-center gap-1.5"
+                  title="Export Stock to CSV"
+                >
+                  <Download className="h-4 w-4 text-slate-600" />
+                  <span>CSV</span>
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={printStockReport}
+                  disabled={!medicines || medicines.length === 0}
+                  className="inline-flex items-center gap-1.5"
+                  title="Print Stock Report"
+                >
+                  <Printer className="h-4 w-4 text-indigo-600" />
+                  <span>Print Stock</span>
+                </Button>
+              </div>
             </div>
             {!medicines ? (
               <Spinner label="Loading medicines..." />

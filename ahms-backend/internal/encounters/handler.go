@@ -55,8 +55,16 @@ func (h *Handler) Create(c *gin.Context) {
 		return
 	}
 
-	encounter, err := h.service.Create(req, createdBy)
+	var scope *models.DataScope
+	if raw, ok := c.Get("data_scope"); ok {
+		scope, _ = raw.(*models.DataScope)
+	}
+	encounter, err := h.service.Create(req, createdBy, scope)
 	if err != nil {
+		if errors.Is(err, ErrPatientAccessDenied) || errors.Is(err, ErrDepartmentDoctorMismatch) {
+			utils.Fail(c, http.StatusForbidden, err.Error())
+			return
+		}
 		utils.Fail(c, http.StatusBadRequest, err.Error())
 		return
 	}

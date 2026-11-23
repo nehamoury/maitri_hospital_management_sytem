@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { api, errorMessage, downloadBillPdf, openDocPrint } from '../../lib/api'
 import { Can } from '../../lib/can'
 import { Card, CardHeader, Badge, Table, EmptyState, Spinner, Button, Input, Select, Field } from '../../components/ui'
+import { Printer, Download, FileSpreadsheet } from 'lucide-react'
 
 interface BillItem {
   id: string
@@ -168,6 +169,141 @@ export default function PharmacyBilling() {
 
   const printBill = (id: string) => openDocPrint(`/bills/${id}/print`).catch(() => {})
 
+  const exportExcel = () => {
+    if (!visible || visible.length === 0) return
+    const headers = ['Sr No', 'Bill No', 'Date & Time', 'Patient Name', 'Patient UHID', 'Billed By', 'Total Amount (₹)', 'Discount (₹)', 'Net Amount (₹)', 'Paid (₹)', 'Due (₹)', 'Payment Status']
+    let html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="UTF-8"><!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet><x:Name>Pharmacy Bills</x:Name><x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions></x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]--></head><body><table border="1">`
+    html += `<tr style="background:#0f766e;color:#ffffff;font-weight:bold;">${headers.map(h => `<th style="padding:6px 10px;">${h}</th>`).join('')}</tr>`
+    visible.forEach((b, idx) => {
+      html += `<tr>
+        <td style="text-align:center;">${idx + 1}</td>
+        <td><b>${b.bill_no}</b></td>
+        <td>${new Date(b.created_at).toLocaleString('en-IN')}</td>
+        <td>${b.patient_name || ''}</td>
+        <td>${b.patient_uhid || ''}</td>
+        <td>${b.billed_by || ''}</td>
+        <td style="text-align:right;">${(b.total_amount ?? 0).toFixed(2)}</td>
+        <td style="text-align:right;">${(b.discount ?? 0).toFixed(2)}</td>
+        <td style="text-align:right;font-weight:bold;">${(b.net_amount ?? 0).toFixed(2)}</td>
+        <td style="text-align:right;color:#059669;">${(b.paid_amount ?? 0).toFixed(2)}</td>
+        <td style="text-align:right;color:#dc2626;">${(b.due_amount ?? 0).toFixed(2)}</td>
+        <td style="text-align:center;">${b.payment_status}</td>
+      </tr>`
+    })
+    html += `</table></body></html>`
+    const blob = new Blob([html], { type: 'application/vnd.ms-excel;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `pharmacy-bills-${new Date().toISOString().slice(0, 10)}.xls`
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+  }
+
+  const exportCsv = () => {
+    if (!visible || visible.length === 0) return
+    const headers = ['Sr No', 'Bill No', 'Date', 'Patient Name', 'Patient UHID', 'Billed By', 'Total', 'Discount', 'Net Amount', 'Paid Amount', 'Due Amount', 'Status']
+    const rows = visible.map((b, idx) => [
+      idx + 1,
+      b.bill_no,
+      new Date(b.created_at).toISOString().slice(0, 10),
+      `"${(b.patient_name || '').replace(/"/g, '""')}"`,
+      b.patient_uhid || '',
+      `"${(b.billed_by || '').replace(/"/g, '""')}"`,
+      b.total_amount ?? 0,
+      b.discount ?? 0,
+      b.net_amount ?? 0,
+      b.paid_amount ?? 0,
+      b.due_amount ?? 0,
+      b.payment_status,
+    ])
+    const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\r\n')
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `pharmacy-bills-${new Date().toISOString().slice(0, 10)}.csv`
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+  }
+
+  const printSalesReport = () => {
+    if (!visible || visible.length === 0) return
+    const win = window.open('', '_blank')
+    if (!win) return
+    const rowsHtml = visible.map((b, idx) => `
+      <tr>
+        <td style="text-align:center;">${idx + 1}</td>
+        <td><strong>${b.bill_no}</strong></td>
+        <td>${new Date(b.created_at).toLocaleString('en-IN')}</td>
+        <td>${b.patient_name || ''} <small style="color:#64748b">(${b.patient_uhid || ''})</small></td>
+        <td style="text-align:right;">${inr(b.net_amount)}</td>
+        <td style="text-align:right;color:#059669;">${inr(b.paid_amount)}</td>
+        <td style="text-align:right;color:#dc2626;">${inr(b.due_amount)}</td>
+        <td style="text-align:center;">${b.payment_status}</td>
+      </tr>
+    `).join('')
+
+    win.document.write(`
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <title>Pharmacy Sales Register</title>
+        <style>
+          body { font-family: 'Segoe UI', Arial, sans-serif; padding: 24px; color: #1e293b; }
+          .header { text-align: center; border-bottom: 2px solid #0f766e; padding-bottom: 12px; margin-bottom: 16px; }
+          .h-title { font-size: 18px; font-weight: 800; color: #0f766e; margin: 0; text-transform: uppercase; }
+          .h-sub { font-size: 11px; color: #64748b; margin-top: 4px; }
+          .summary { display: flex; justify-content: space-around; background: #f8fafc; border: 1px solid #e2e8f0; padding: 10px; margin: 12px 0; border-radius: 6px; font-size: 12px; }
+          .summary div { text-align: center; }
+          .summary span { display: block; font-size: 14px; font-weight: bold; color: #0f766e; }
+          table { width: 100%; border-collapse: collapse; font-size: 11.5px; margin-top: 10px; }
+          th { background: #0f766e; color: #fff; padding: 6px 8px; text-align: left; font-size: 11px; }
+          td { padding: 6px 8px; border-bottom: 1px solid #e2e8f0; }
+          tr:nth-child(even) td { background: #f8fafc; }
+          @media print { body { padding: 0; } }
+        </style>
+      </head>
+      <body>
+        <div class="header">
+          <div class="h-title">Maitri Ayurvedic Medical College & Hospital</div>
+          <div class="h-sub">Pharmacy Sales & Billing Register &nbsp;·&nbsp; Printed: ${new Date().toLocaleString('en-IN')}</div>
+        </div>
+        <div class="summary">
+          <div>Bills: <span>${totals.bills}</span></div>
+          <div>Total Sales: <span>${inr(totals.net)}</span></div>
+          <div>Collected: <span style="color:#059669;">${inr(totals.paid)}</span></div>
+          <div>Outstanding Due: <span style="color:#dc2626;">${inr(totals.due)}</span></div>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th style="width:30px;text-align:center;">#</th>
+              <th>Bill No</th>
+              <th>Date & Time</th>
+              <th>Patient</th>
+              <th style="text-align:right;">Net (₹)</th>
+              <th style="text-align:right;">Paid (₹)</th>
+              <th style="text-align:right;">Due (₹)</th>
+              <th style="text-align:center;">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rowsHtml}
+          </tbody>
+        </table>
+      </body>
+      </html>
+    `)
+    win.document.close()
+    win.focus()
+    setTimeout(() => win.print(), 350)
+  }
+
   return (
     <div className="space-y-4">
       {error && <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
@@ -217,6 +353,39 @@ export default function PharmacyBilling() {
               </button>
             ))}
           </div>
+
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              onClick={exportExcel}
+              disabled={!visible || visible.length === 0}
+              className="inline-flex items-center gap-1.5"
+              title="Export Sales Register to Excel (.xls)"
+            >
+              <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
+              <span>Export Excel</span>
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={exportCsv}
+              disabled={!visible || visible.length === 0}
+              className="inline-flex items-center gap-1.5"
+              title="Export to CSV"
+            >
+              <Download className="h-4 w-4 text-slate-600" />
+              <span>CSV</span>
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={printSalesReport}
+              disabled={!visible || visible.length === 0}
+              className="inline-flex items-center gap-1.5"
+              title="Print Sales & Billing Register"
+            >
+              <Printer className="h-4 w-4 text-indigo-600" />
+              <span>Print Register</span>
+            </Button>
+          </div>
         </div>
 
         {!bills ? (
@@ -258,15 +427,30 @@ export default function PharmacyBilling() {
                     </div>
                     <Badge color={statusColor(b.payment_status)}>{b.payment_status}</Badge>
                     <Can permission="bill.print">
-                      <Button
-                        variant="secondary"
+                      <button
+                        type="button"
                         onClick={(e) => {
                           e.stopPropagation()
                           printBill(b.id)
                         }}
+                        className="group inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 shadow-2xs transition-all hover:border-emerald-400 hover:bg-emerald-50/80 hover:text-emerald-700 active:scale-95 cursor-pointer"
+                        title="Print Pharmacy Bill"
                       >
-                        Print
-                      </Button>
+                        <Printer className="h-3.5 w-3.5 text-slate-500 transition-transform group-hover:scale-110 group-hover:text-emerald-600" />
+                        <span>Print</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          downloadBillPdf(b.id, b.bill_no).catch(() => {})
+                        }}
+                        className="group inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 shadow-2xs transition-all hover:border-sky-400 hover:bg-sky-50/80 hover:text-sky-700 active:scale-95 cursor-pointer"
+                        title="Download PDF"
+                      >
+                        <Download className="h-3.5 w-3.5 text-slate-500 transition-transform group-hover:-translate-y-0.5 group-hover:text-sky-600" />
+                        <span>PDF</span>
+                      </button>
                     </Can>
                   </div>
                 </div>
@@ -277,6 +461,35 @@ export default function PharmacyBilling() {
                       <Spinner label="Loading bill..." />
                     ) : (
                       <div className="space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 pb-3">
+                          <div>
+                            <h4 className="text-sm font-bold text-slate-800">Bill Breakdown & Items</h4>
+                            <p className="text-xs text-slate-500">Itemized list of dispensed medicines and payment record</p>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <Can permission="bill.print">
+                              <button
+                                type="button"
+                                onClick={() => printBill(detail.id)}
+                                className="group inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/90 px-3.5 py-1.5 text-xs font-semibold text-emerald-800 shadow-2xs transition-all hover:border-emerald-300 hover:bg-emerald-100 hover:shadow-xs active:scale-95 cursor-pointer"
+                                title="Print Pharmacy Invoice / Receipt"
+                              >
+                                <Printer className="h-4 w-4 text-emerald-600 transition-transform group-hover:scale-110" />
+                                <span>Print / Receipt</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => downloadBillPdf(detail.id, detail.bill_no).catch(() => {})}
+                                className="group inline-flex items-center gap-2 rounded-xl border border-sky-200 bg-sky-50/90 px-3.5 py-1.5 text-xs font-semibold text-sky-800 shadow-2xs transition-all hover:border-sky-300 hover:bg-sky-100 hover:shadow-xs active:scale-95 cursor-pointer"
+                                title="Download PDF Bill"
+                              >
+                                <Download className="h-4 w-4 text-sky-600 transition-transform group-hover:-translate-y-0.5" />
+                                <span>Download PDF</span>
+                              </button>
+                            </Can>
+                          </div>
+                        </div>
+
                         <Table headers={['Medicine', 'Qty', 'Rate', 'Amount']}>
                           {(detail.items ?? []).map((it) => (
                             <tr key={it.id}>
@@ -358,20 +571,6 @@ export default function PharmacyBilling() {
                                 <p className="mt-2 text-xs text-slate-500">No balance due on this bill.</p>
                               </div>
                             )}
-
-                            <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-100 pt-3">
-                              <Can permission="bill.print">
-                                <Button variant="secondary" onClick={() => printBill(detail.id)}>
-                                  Print / Receipt
-                                </Button>
-                                <Button
-                                  variant="secondary"
-                                  onClick={() => downloadBillPdf(detail.id, detail.bill_no).catch(() => {})}
-                                >
-                                  Download PDF
-                                </Button>
-                              </Can>
-                            </div>
                           </div>
                         </div>
 

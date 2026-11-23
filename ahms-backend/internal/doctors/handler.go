@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/ahms/backend/internal/audit"
 	"github.com/ahms/backend/internal/models"
 	"github.com/ahms/backend/internal/utils"
 	"github.com/gin-gonic/gin"
@@ -13,12 +14,16 @@ import (
 // Handler wires HTTP requests to the doctors Service.
 type Handler struct {
 	service Service
+	audit   *audit.Recorder
 }
 
 // NewHandler builds a Handler.
 func NewHandler(service Service) *Handler {
 	return &Handler{service: service}
 }
+
+// SetAuditRecorder attaches the audit recorder.
+func (h *Handler) SetAuditRecorder(r *audit.Recorder) { h.audit = r }
 
 func toResponse(d *models.Doctor) DoctorResponse {
 	return DoctorResponse{
@@ -148,6 +153,13 @@ func (h *Handler) Update(c *gin.Context) {
 		return
 	}
 	utils.Success(c, http.StatusOK, "doctor updated", toResponse(doctor))
+	if h.audit != nil {
+		if req.Password != "" {
+			_ = h.audit.Log(c, "DOCTOR_PASSWORD_RESET", "doctor", doctor.ID.String())
+		} else {
+			_ = h.audit.Log(c, "doctor.update", "doctor", doctor.ID.String())
+		}
+	}
 }
 
 // Delete godoc

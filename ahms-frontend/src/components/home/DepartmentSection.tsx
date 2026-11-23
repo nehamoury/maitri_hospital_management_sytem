@@ -486,7 +486,7 @@ export function DepartmentSection({ departments }: { departments: Department[] |
                         className="text-xl sm:text-2xl font-bold text-foreground leading-snug tracking-tight mb-2.5 group-hover:text-teal-700 dark:group-hover:text-teal-400 transition-colors duration-300 line-clamp-1"
                         style={{ fontFamily: "'Outfit', 'Inter', sans-serif" }}
                       >
-                        {dept.name}
+                        {dept.name.toUpperCase()}
                       </h3>
 
                       {/* Description with Uniform Height */}

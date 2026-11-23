@@ -39,6 +39,14 @@ func (s *service) Book(req CreateAppointmentRequest, bookedByUserID uuid.UUID) (
 	if err != nil {
 		return nil, err
 	}
+	var departmentID *uuid.UUID
+	if req.DepartmentID != "" {
+		deptID, err := uuid.Parse(req.DepartmentID)
+		if err != nil {
+			return nil, err
+		}
+		departmentID = &deptID
+	}
 
 	appt := &models.Appointment{
 		PatientID:       patientID,
@@ -49,7 +57,7 @@ func (s *service) Book(req CreateAppointmentRequest, bookedByUserID uuid.UUID) (
 		BookedByUserID:  bookedByUserID,
 	}
 
-	if err := s.repo.CreateWithToken(appt); err != nil {
+	if err := s.repo.CreateWithToken(appt, departmentID); err != nil {
 		return nil, err
 	}
 
@@ -85,7 +93,7 @@ func (s *service) PublicBook(req PublicAppointmentRequest) (*models.Appointment,
 		BookedByUserID:  systemUserID,
 	}
 
-	if err := s.repo.CreateWithToken(appt); err != nil {
+	if err := s.repo.CreateWithToken(appt, nil); err != nil {
 		return nil, err
 	}
 

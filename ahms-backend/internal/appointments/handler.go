@@ -174,6 +174,10 @@ func (h *Handler) Create(c *gin.Context) {
 			utils.Fail(c, http.StatusConflict, "daily token limit reached (30) for this doctor")
 			return
 		}
+		if errors.Is(err, ErrDepartmentDoctorMismatch) || errors.Is(err, ErrPatientUnavailable) {
+			utils.Fail(c, http.StatusBadRequest, err.Error())
+			return
+		}
 		utils.Fail(c, http.StatusBadRequest, "failed to book appointment: "+err.Error())
 		return
 	}

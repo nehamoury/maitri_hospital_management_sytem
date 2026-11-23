@@ -128,7 +128,7 @@ export default function Appointment() {
             } catch (e) {}
             return {
               slug: d.slug,
-              name: d.name,
+              name: d.name.toUpperCase(),
               description: parsedDesc,
             };
           })
@@ -268,7 +268,7 @@ export default function Appointment() {
               <div className="space-y-2 text-sm text-foreground">
                 <p><strong>Reference UHID:</strong> <code className="bg-card px-2 py-0.5 border border-border rounded font-semibold text-primary">{referenceId}</code></p>
                 <p><strong>Doctor:</strong> {selectedDoctor?.name}</p>
-                <p><strong>Department:</strong> {selectedDoctor?.department}</p>
+                <p><strong>Department:</strong> {selectedDoctor?.department?.toUpperCase()}</p>
                 <p><strong>Date & Time:</strong> {selectedDate} at {selectedSlot}</p>
               </div>
             </div>
@@ -365,7 +365,7 @@ export default function Appointment() {
                           <IconComponent className="h-6 w-6" />
                         </div>
                         <div>
-                          <p className="text-base font-bold text-foreground">{d.name}</p>
+                          <p className="text-base font-bold text-foreground">{d.name.toUpperCase()}</p>
                           <p className="text-muted-foreground mt-2 text-xs leading-relaxed">{d.description.slice(0, 80)}...</p>
                         </div>
                       </button>
@@ -573,7 +573,7 @@ export default function Appointment() {
                 >
                   <dl className="space-y-3 text-sm text-foreground">
                     {[
-                      ['Department', selectedDept],
+                      ['Department', selectedDept?.toUpperCase()],
                       ['Doctor', selectedDoctor?.name],
                       ['Date', selectedDate],
                       ['Time Slot', selectedSlot],

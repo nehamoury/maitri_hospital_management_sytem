@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ahms/backend/internal/access"
 	"github.com/ahms/backend/internal/models"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -182,12 +183,14 @@ func (r *repository) FindAll(search string, scope *models.DataScope) ([]models.P
 	query := r.db.Order("created_at desc")
 	if search != "" {
 		like := "%" + search + "%"
-		query = query.Where("full_name ILIKE ? OR mobile ILIKE ? OR uh_id ILIKE ?", like, like, like)
+		// Parenthesize the OR group so a name/mobile/UHID match can never
+		// bypass the doctor access predicate appended below.
+		query = query.Where("(full_name ILIKE ? OR mobile ILIKE ? OR uh_id ILIKE ?)", like, like, like)
 	}
 
-	if scope != nil && scope.DoctorID != nil {
-		query = query.Where("EXISTS (SELECT 1 FROM encounters WHERE encounters.patient_id = patients.id AND encounters.doctor_id = ? AND encounters.deleted_at IS NULL)", *scope.DoctorID)
-	}
+	// Doctor access = assigned appointment OR own encounter OR authorized
+	// referral. Department membership alone is never enough.
+	query = access.ApplyPatientAccess(query, scope, "patients.id")
 
 	err := query.Find(&patientsList).Error
 	return patientsList, err
@@ -195,12 +198,7 @@ func (r *repository) FindAll(search string, scope *models.DataScope) ([]models.P
 
 func (r *repository) FindByID(id uuid.UUID, scope *models.DataScope) (*models.Patient, error) {
 	var patient models.Patient
-	query := r.db
-	if scope != nil && scope.DoctorID != nil {
-		// Doctors may only read patients they have treated (an encounter exists
-		// between the doctor and the patient).
-		query = query.Where("EXISTS (SELECT 1 FROM encounters WHERE encounters.patient_id = patients.id AND encounters.doctor_id = ? AND encounters.deleted_at IS NULL)", *scope.DoctorID)
-	}
+	query := access.ApplyPatientAccess(r.db, scope, "patients.id")
 	err := query.First(&patient, "id = ?", id).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, ErrNotFound
@@ -213,10 +211,7 @@ func (r *repository) Update(patient *models.Patient) error {
 }
 
 func (r *repository) Delete(id uuid.UUID, scope *models.DataScope) error {
-	result := r.db.Where("id = ?", id)
-	if scope != nil && scope.DoctorID != nil {
-		result = result.Where("EXISTS (SELECT 1 FROM encounters WHERE encounters.patient_id = patients.id AND encounters.doctor_id = ? AND encounters.deleted_at IS NULL)", *scope.DoctorID)
-	}
+	result := access.ApplyPatientAccess(r.db.Where("id = ?", id), scope, "patients.id")
 	result = result.Delete(&models.Patient{})
 	if result.Error != nil {
 		return result.Error

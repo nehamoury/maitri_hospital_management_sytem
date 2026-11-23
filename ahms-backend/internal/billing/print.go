@@ -87,151 +87,465 @@ func (h *Handler) PrintPDF(c *gin.Context) {
 }
 
 // renderBillHTML builds a browser-printable invoice shared by all bill types
+// renderBillHTML builds a browser-printable invoice shared by all bill types
 // (pharmacy, OPD, IPD, ...). It keeps the same hospital header/layout as the
 // prescription slip so printed documents look consistent.
 func renderBillHTML(b *models.Bill) string {
 	patient := b.Patient
 	paidBy := b.BilledBy.FullName
+	if paidBy == "" {
+		paidBy = "Hospital Billing Desk"
+	}
 
-	dateStr := ""
+	dateStr := time.Now().Format("02 Jan 2006, 15:04")
 	if !b.CreatedAt.IsZero() {
-		dateStr = b.CreatedAt.Format("02 Jan 2006 15:04")
+		dateStr = b.CreatedAt.Format("02 Jan 2006, 15:04")
 	}
 
 	var rows strings.Builder
-	for _, it := range b.Items {
-		fmt.Fprintf(&rows, `<tr>
-			<td>%s</td>
-			<td class="c">%s</td>
-			<td class="n">%d</td>
-			<td class="n">%s</td>
-			<td class="n">%s</td>
+	for idx, it := range b.Items {
+		bgClass := ""
+		if idx%2 == 1 {
+			bgClass = ` style="background-color:#f8fafc;"`
+		}
+		serviceType := it.ServiceType
+		if serviceType == "" {
+			serviceType = "PHARMACY"
+		}
+		fmt.Fprintf(&rows, `<tr%s>
+			<td style="text-align:center;font-weight:600;color:#64748b;">%d</td>
+			<td><strong style="color:#0f172a;font-size:12.5px;">%s</strong></td>
+			<td style="text-align:center;"><span style="display:inline-block;padding:2px 8px;border-radius:4px;font-size:10px;font-weight:700;background:#f1f5f9;color:#475569;">%s</span></td>
+			<td style="text-align:center;font-weight:700;color:#0f172a;">%d</td>
+			<td style="text-align:right;color:#334155;">%s</td>
+			<td style="text-align:right;font-weight:700;color:#0f172a;">%s</td>
 		</tr>`,
+			bgClass,
+			idx+1,
 			esc(it.Description),
-			esc(it.ServiceType),
+			esc(serviceType),
 			it.Quantity,
 			money(it.Rate),
 			money(it.Amount),
 		)
 	}
 	if rows.Len() == 0 {
-		rows.WriteString(`<tr><td colspan="5" class="c">No line items</td></tr>`)
+		rows.WriteString(`<tr><td colspan="6" style="text-align:center;padding:16px;color:#94a3b8;">No line items recorded on this invoice</td></tr>`)
 	}
 
 	var payRows strings.Builder
 	for _, p := range b.Payments {
 		label := p.Method
 		if p.ReferenceNumber != "" {
-			label += " / " + p.ReferenceNumber
+			label += " (Ref: " + p.ReferenceNumber + ")"
 		}
 		fmt.Fprintf(&payRows, `<tr>
-			<td>%s</td>
-			<td>%s</td>
-			<td class="n">%s</td>
+			<td><strong style="color:#0f172a;">%s</strong></td>
+			<td style="color:#64748b;">%s</td>
+			<td style="text-align:right;font-weight:700;color:#047857;">%s</td>
 		</tr>`,
 			esc(label),
-			p.CreatedAt.Format("02 Jan 2006 15:04"),
+			p.CreatedAt.Format("02 Jan 2006, 15:04"),
 			money(p.Amount),
 		)
 	}
 
-	statusColor := "#b91c1c"
-	switch b.PaymentStatus {
-	case models.BillPaid:
-		statusColor = "#15803d"
-	case models.BillPartial:
+	statusColor := "#047857"
+	statusBg := "#ecfdf5"
+	statusBorder := "#a7f3d0"
+	if b.PaymentStatus == models.BillPartial {
 		statusColor = "#b45309"
-	case models.BillRefunded:
-		statusColor = "#475569"
+		statusBg = "#fffbeb"
+		statusBorder = "#fde68a"
+	} else if b.PaymentStatus != models.BillPaid {
+		statusColor = "#b91c1c"
+		statusBg = "#fef2f2"
+		statusBorder = "#fecaca"
 	}
 
-	kindLabel := "Bill / Receipt"
+	kindLabel := "Hospital Invoice / Receipt"
+	badgeTitle := "HOSPITAL INVOICE & RECEIPT (अस्पताल बिल व रसीद)"
 	if b.BillType == models.BillTypePharmacy {
-		kindLabel = "Pharmacy Invoice"
+		kindLabel = "Pharmacy Tax Invoice"
+		badgeTitle = "PHARMACY TAX INVOICE & CASH MEMO (औषधि विक्रय रसीद)"
 	}
 
 	return fmt.Sprintf(`<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Bill %s</title>
+<title>%s - %s</title>
 <style>
-  body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0}
-  .hdr{border-bottom:3px double #333;padding-bottom:8px;text-align:center}
-  .hdr h1{margin:0;font-size:20px}
-  .hdr .sub{font-size:12px;color:#555}
-  .hdr .kind{font-size:14px;font-weight:bold;margin-top:2px}
-  .meta{width:100%%;margin:14px 0;font-size:13px}
-  .meta td{padding:3px 0}
-  .meta .lbl{font-weight:bold;width:110px}
-  table.items{width:100%%;border-collapse:collapse;font-size:12px;margin-top:8px}
-  table.items th,table.items td{border:1px solid #888;padding:6px 8px;text-align:left}
-  table.items th{background:#eee}
-  table.items .n{text-align:right}
-  table.items .c{text-align:center}
-  .tot{width:280px;margin-left:auto;margin-top:10px;font-size:13px;border-collapse:collapse}
-  .tot td{padding:3px 8px}
-  .tot .n{text-align:right}
-  .tot tr.grand td{border-top:2px solid #333;font-weight:bold}
-  .status{margin:14px 0;padding:6px 10px;border:1px solid #999;font-size:13px;text-align:center;font-weight:bold}
-  .pay{width:100%%;border-collapse:collapse;font-size:12px;margin-top:12px}
-  .pay th,.pay td{border:1px solid #aaa;padding:5px 8px}
-  .pay th{background:#f3f4f6;text-align:left}
-  .pay .n{text-align:right}
-  .sig{margin-top:40px}
-  .sig .line{border-top:1px solid #333;width:200px;display:inline-block;font-size:13px}
-  .foot{margin-top:30px;border-top:1px solid #999;font-size:12px;color:#555;text-align:center}
-  @media print{@page{margin:12mm}}
+  @page {
+    size: A4 portrait;
+    margin: 12mm 15mm;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    color: #0f172a;
+    background: #fff;
+    margin: 0;
+    padding: 0;
+    font-size: 12px;
+    line-height: 1.4;
+  }
+  .doc-wrapper {
+    max-width: 820px;
+    margin: 0 auto;
+    padding: 10px;
+  }
+  /* Letterhead Header */
+  .letterhead {
+    border-bottom: 2.5px solid #0f766e;
+    padding-bottom: 12px;
+    margin-bottom: 14px;
+    position: relative;
+    text-align: center;
+  }
+  .hosp-title {
+    font-size: 21px;
+    font-weight: 800;
+    color: #065f46;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    margin: 0 0 4px 0;
+  }
+  .hosp-sub {
+    font-size: 11px;
+    color: #475569;
+    font-weight: 500;
+    margin-bottom: 8px;
+  }
+  .doc-badge-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-top: 1px solid #e2e8f0;
+    padding-top: 8px;
+    margin-top: 6px;
+  }
+  .doc-badge {
+    display: inline-block;
+    background: #0f766e;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 3px 14px;
+    border-radius: 4px;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+  }
+  .status-pill {
+    display: inline-block;
+    padding: 3px 12px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    background: %s;
+    color: %s;
+    border: 1px solid %s;
+    text-transform: uppercase;
+  }
+
+  /* 2-Card Meta Layout */
+  .meta-card {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 12px 14px;
+    margin-bottom: 16px;
+  }
+  .meta-grid {
+    width: 100%%;
+    border-collapse: collapse;
+  }
+  .meta-grid td {
+    padding: 4px 6px;
+    font-size: 12px;
+    vertical-align: top;
+  }
+  .meta-lbl {
+    width: 105px;
+    color: #64748b;
+    font-weight: 600;
+    font-size: 11px;
+    text-transform: uppercase;
+  }
+  .meta-val {
+    color: #0f172a;
+    font-weight: 600;
+  }
+  .mono-tag {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    background: #e2e8f0;
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-weight: 700;
+    color: #0f766e;
+    font-size: 11.5px;
+  }
+
+  /* Table styling */
+  table.items-table {
+    width: 100%%;
+    border-collapse: collapse;
+    margin-top: 6px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  table.items-table th {
+    background: #0f766e;
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 7px 10px;
+    text-align: left;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+    border-right: 1px solid rgba(255,255,255,0.15);
+  }
+  table.items-table td {
+    padding: 7px 10px;
+    border-bottom: 1px solid #e2e8f0;
+    border-right: 1px solid #e2e8f0;
+    font-size: 11.5px;
+    vertical-align: middle;
+  }
+  table.items-table tr:last-child td {
+    border-bottom: none;
+  }
+
+  /* Totals & Financial Box */
+  .fin-wrapper {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 14px;
+  }
+  .tot-box {
+    width: 320px;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 8px 12px;
+  }
+  .tot-table {
+    width: 100%%;
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+  .tot-table td {
+    padding: 4px 0;
+    color: #475569;
+  }
+  .tot-table td.n {
+    text-align: right;
+    font-weight: 600;
+    color: #0f172a;
+  }
+  .grand-row td {
+    border-top: 1.5px solid #cbd5e1;
+    border-bottom: 1.5px solid #cbd5e1;
+    padding: 6px 0;
+    font-size: 13.5px;
+    font-weight: 800;
+    color: #0f172a !important;
+  }
+
+  /* Payments breakdown table */
+  table.pay-table {
+    width: 100%%;
+    border-collapse: collapse;
+    margin-top: 14px;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  table.pay-table th {
+    background: #f1f5f9;
+    color: #475569;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 6px 10px;
+    text-align: left;
+    text-transform: uppercase;
+  }
+  table.pay-table td {
+    padding: 6px 10px;
+    border-bottom: 1px solid #f1f5f9;
+    font-size: 11.5px;
+  }
+
+  /* Signatures */
+  .sig-section {
+    margin-top: 35px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    padding: 0 10px;
+  }
+  .sig-box {
+    text-align: center;
+    width: 200px;
+  }
+  .sig-line {
+    border-top: 1.5px solid #0f172a;
+    padding-top: 5px;
+    font-weight: 700;
+    color: #0f172a;
+    font-size: 11.5px;
+  }
+  .sig-sub {
+    font-size: 10.5px;
+    color: #64748b;
+    margin-top: 2px;
+  }
+
+  /* Footer */
+  .doc-footer {
+    margin-top: 25px;
+    border-top: 1px solid #cbd5e1;
+    padding-top: 8px;
+    text-align: center;
+    font-size: 10.5px;
+    color: #94a3b8;
+  }
+
+  @media print {
+    body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .doc-wrapper { padding: 0; max-width: 100%%; }
+  }
 </style>
 </head>
 <body>
-  <div class="hdr">
-    <h1>Maitri Ayurvedic Medical College &amp; Hospital</h1>
-    <div class="sub">Anjora, G.E. Road, Durg, Chhattisgarh — 491001 · Ph. +91 788 2623456</div>
-    <div class="kind">%s</div>
+  <div class="doc-wrapper">
+    <!-- Header -->
+    <div class="letterhead">
+      <div class="hosp-title">Maitri Ayurvedic Medical College &amp; Hospital</div>
+      <div class="hosp-sub">Anjora, G.E. Road, Durg, Chhattisgarh — 491001 &nbsp;·&nbsp; Phone: +91 788 2623456 &nbsp;·&nbsp; GSTIN: 22AAAAA0000A1Z5</div>
+      <div class="doc-badge-row">
+        <span class="doc-badge">%s</span>
+        <span class="status-pill">Payment Status: %s</span>
+      </div>
+    </div>
+
+    <!-- Meta Information Box -->
+    <div class="meta-card">
+      <table class="meta-grid">
+        <tr>
+          <td class="meta-lbl">Invoice / Bill No</td>
+          <td><span class="mono-tag">%s</span></td>
+          <td class="meta-lbl">Date &amp; Time</td>
+          <td class="meta-val">%s</td>
+        </tr>
+        <tr>
+          <td class="meta-lbl">Patient Name</td>
+          <td class="meta-val" style="font-size:13px;color:#0f766e;">%s</td>
+          <td class="meta-lbl">Patient UHID</td>
+          <td><span class="mono-tag">%s</span></td>
+        </tr>
+        <tr>
+          <td class="meta-lbl">Age / Gender</td>
+          <td class="meta-val">%d Yrs &nbsp;/&nbsp; %s</td>
+          <td class="meta-lbl">Contact No</td>
+          <td class="meta-val">%s</td>
+        </tr>
+        <tr>
+          <td class="meta-lbl">Billed By</td>
+          <td class="meta-val" style="color:#475569;">%s</td>
+          <td class="meta-lbl">Invoice Category</td>
+          <td class="meta-val" style="color:#0f766e;">%s</td>
+        </tr>
+      </table>
+    </div>
+
+    <!-- Line Items Table -->
+    <table class="items-table">
+      <thead>
+        <tr>
+          <th style="width:34px;text-align:center;">#</th>
+          <th>Description (Medicine / Service)</th>
+          <th style="width:110px;text-align:center;">Category</th>
+          <th style="width:55px;text-align:center;">Qty</th>
+          <th style="width:90px;text-align:right;">Rate (₹)</th>
+          <th style="width:105px;text-align:right;">Amount (₹)</th>
+        </tr>
+      </thead>
+      <tbody>
+        %s
+      </tbody>
+    </table>
+
+    <!-- Financial Calculation Summary -->
+    <div class="fin-wrapper">
+      <div class="tot-box">
+        <table class="tot-table">
+          <tr>
+            <td>Subtotal (मूल राशि)</td>
+            <td class="n">%s</td>
+          </tr>
+          <tr>
+            <td>Tax / GST (कर)</td>
+            <td class="n">%s</td>
+          </tr>
+          <tr>
+            <td>Discount / Concession (छूट)</td>
+            <td class="n" style="color:#b91c1c;">- %s</td>
+          </tr>
+          <tr class="grand-row">
+            <td>Net Payable (कुल देय)</td>
+            <td class="n">%s</td>
+          </tr>
+          <tr>
+            <td>Amount Paid (प्राप्त राशि)</td>
+            <td class="n" style="color:#047857;">%s</td>
+          </tr>
+          <tr>
+            <td>Balance Due (शेष राशि)</td>
+            <td class="n" style="color:#b91c1c;">%s</td>
+          </tr>
+        </table>
+      </div>
+    </div>
+
+    <!-- Payments Table if available -->
+    %s
+
+    <!-- Signatures -->
+    <div class="sig-section">
+      <div class="sig-box">
+        <div style="height:35px;"></div>
+        <div class="sig-line">Pharmacist / Cashier</div>
+        <div class="sig-sub">%s</div>
+      </div>
+      <div class="sig-box">
+        <div style="height:35px;"></div>
+        <div class="sig-line">Authorised Signatory</div>
+        <div class="sig-sub">Maitri Hospital Pharmacy</div>
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <div class="doc-footer">
+      This is a computer-generated official pharmacy invoice. &mdash; Printed on %s &nbsp;·&nbsp; Maitri Ayurvedic Medical College &amp; Hospital
+    </div>
   </div>
-
-  <table class="meta">
-    <tr><td class="lbl">Bill No</td><td>%s</td><td class="lbl">Date</td><td>%s</td></tr>
-    <tr><td class="lbl">Patient</td><td>%s</td><td class="lbl">UHID</td><td>%s</td></tr>
-    <tr><td class="lbl">Age / Sex</td><td>%d yrs / %s</td><td class="lbl">Mobile</td><td>%s</td></tr>
-    <tr><td class="lbl">Billed By</td><td>%s</td><td class="lbl">&nbsp;</td><td>&nbsp;</td></tr>
-  </table>
-
-  <table class="items">
-    <thead>
-      <tr><th>Description</th><th class="c">Type</th><th class="n">Qty</th><th class="n">Rate</th><th class="n">Amount</th></tr>
-    </thead>
-    <tbody>%s</tbody>
-  </table>
-
-  <table class="tot">
-    <tr><td>Subtotal</td><td class="n">%s</td></tr>
-    <tr><td>Tax</td><td class="n">%s</td></tr>
-    <tr><td>Discount</td><td class="n">- %s</td></tr>
-    <tr class="grand"><td>Net Amount</td><td class="n">%s</td></tr>
-    <tr><td>Paid</td><td class="n">%s</td></tr>
-    <tr><td>Due</td><td class="n">%s</td></tr>
-  </table>
-
-  <div class="status" style="color:%s">Payment Status: %s</div>
-
-  %s
-
-  <div class="sig">
-    <div style="float:right;text-align:center"><span class="line">Authorised Signature</span></div>
-    <div style="clear:both"></div>
-  </div>
-
-  <div class="foot">This is a computer-generated bill. &mdash; Printed %s</div>
 </body>
 </html>`,
+		esc(kindLabel), esc(b.BillNo),
+		statusBg, statusColor, statusBorder,
+		esc(badgeTitle),
+		esc(b.PaymentStatus),
 		esc(b.BillNo),
-		esc(b.BillNo), dateStr,
-		esc(kindLabel),
-		esc(patient.FullName), esc(patient.UHID),
-		patient.Age, esc(patient.Gender), esc(patient.Mobile),
+		dateStr,
+		esc(patient.FullName),
+		esc(patient.UHID),
+		patient.Age, esc(patient.Gender),
+		esc(patient.Mobile),
 		esc(paidBy),
+		esc(kindLabel),
 		rows.String(),
 		money(b.TotalAmount),
 		money(b.TaxAmount),
@@ -239,9 +553,9 @@ func renderBillHTML(b *models.Bill) string {
 		money(b.NetAmount),
 		money(b.PaidAmount),
 		money(b.DueAmount),
-		statusColor, esc(b.PaymentStatus),
 		paymentsTable(payRows.String()),
-		time.Now().Format("02 Jan 2006 15:04"),
+		esc(paidBy),
+		time.Now().Format("02 Jan 2006, 15:04"),
 	)
 }
 
@@ -249,10 +563,13 @@ func paymentsTable(rows string) string {
 	if rows == "" {
 		return ""
 	}
-	return `<table class="pay">
-		<thead><tr><th>Payment</th><th>When</th><th class="n">Amount</th></tr></thead>
-		<tbody>` + rows + `</tbody>
-	</table>`
+	return `<div style="margin-top:14px;">
+		<div style="font-weight:700;font-size:11px;color:#475569;text-transform:uppercase;margin-bottom:4px;">Payment Transactions (भुगतान विवरण):</div>
+		<table class="pay-table">
+			<thead><tr><th>Payment Mode</th><th>Transaction Timestamp</th><th style="text-align:right;">Amount Received</th></tr></thead>
+			<tbody>` + rows + `</tbody>
+		</table>
+	</div>`
 }
 
 func money(v float64) string {

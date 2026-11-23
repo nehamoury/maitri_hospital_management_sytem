@@ -2,6 +2,7 @@ import React, { useEffect, useState, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { api, errorMessage } from '../../lib/api'
 import { Can } from '../../lib/can'
+import { getOpdChamberByDept } from '../../lib/patientPrint'
 import {
   Calendar,
   Clock,
@@ -157,11 +158,15 @@ export default function QueueManagement() {
   const displayedEncounters = useMemo(() => {
     return encounters.filter((e) => {
       if (e.encounter_type !== 'OPD') return false
+      // The department tabs apply to the whole queue board, not only the
+      // bottom table — otherwise another department's patient can appear
+      // as "NOW SERVING" or "Up Next".
+      if (selectedDeptFilter !== 'ALL' && e.department_id !== selectedDeptFilter) return false
       if (dateFilter === 'all') return true
       const visitDay = e.visit_date ? e.visit_date.slice(0, 10) : ''
       return visitDay === todayStr || e.status === 'IN_CONSULTATION'
     })
-  }, [encounters, todayStr, dateFilter])
+  }, [encounters, todayStr, dateFilter, selectedDeptFilter])
 
   // KPIs
   const totalIssued = displayedEncounters.length
@@ -179,11 +184,13 @@ export default function QueueManagement() {
   const upNextList = waitingList.slice(0, 3)
 
   // Voice Synthesizer / Audio Chime for announcing tokens
-  const announceTokenAudio = (token: number, patientName: string, doctorOrRoom: string = 'Consultation Room') => {
+  const announceTokenAudio = (token: number, patientName: string, doctorOrRoom: string = 'Consultation Room', deptName?: string) => {
     setLastAnnounced(`Token #${token} - ${patientName}`)
     if ('speechSynthesis' in window) {
       window.speechSynthesis.cancel()
-      const text = `Attention please. Token number ${token}, ${patientName}, please proceed to ${doctorOrRoom}.`
+      const roomShort = deptName ? getOpdChamberByDept(deptName).split(' (')[0] : ''
+      const destination = roomShort ? `${roomShort}, ${doctorOrRoom}` : doctorOrRoom
+      const text = `Attention please. Token number ${token}, ${patientName}, please proceed to ${destination}.`
       const utterance = new SpeechSynthesisUtterance(text)
       utterance.rate = 0.92
       utterance.pitch = 1.05
@@ -225,7 +232,7 @@ export default function QueueManagement() {
       } else {
         await api.patch(`/encounters/${nextPatient.id}/status`, { status: 'IN_CONSULTATION' })
       }
-      announceTokenAudio(nextPatient.token_number, nextPatient.patient_name || 'Patient', nextPatient.doctor_name ? `Dr. ${nextPatient.doctor_name}` : 'Consultation Room')
+      announceTokenAudio(nextPatient.token_number, nextPatient.patient_name || 'Patient', nextPatient.doctor_name ? `Dr. ${nextPatient.doctor_name}` : 'Consultation Room', nextPatient.department_name)
       await loadQueue()
     } catch (err) {
       alert(errorMessage(err, 'Failed to call next patient'))
@@ -240,7 +247,7 @@ export default function QueueManagement() {
       alert('No patient currently in consultation.')
       return
     }
-    announceTokenAudio(currentServing.token_number, currentServing.patient_name || 'Patient', currentServing.doctor_name ? `Dr. ${currentServing.doctor_name}` : 'Consultation Room')
+    announceTokenAudio(currentServing.token_number, currentServing.patient_name || 'Patient', currentServing.doctor_name ? `Dr. ${currentServing.doctor_name}` : 'Consultation Room', currentServing.department_name)
   }
 
   // Action: Skip Patient (If patient is absent / not in waiting room)
@@ -257,7 +264,7 @@ export default function QueueManagement() {
         const nextInLine = waitingList.find((w) => w.id !== enc.id)
         if (nextInLine) {
           await api.patch(`/encounters/${nextInLine.id}/status`, { status: 'IN_CONSULTATION' })
-          announceTokenAudio(nextInLine.token_number, nextInLine.patient_name || 'Patient', nextInLine.doctor_name ? `Dr. ${nextInLine.doctor_name}` : 'Consultation Room')
+          announceTokenAudio(nextInLine.token_number, nextInLine.patient_name || 'Patient', nextInLine.doctor_name ? `Dr. ${nextInLine.doctor_name}` : 'Consultation Room', nextInLine.department_name)
         }
       }
       await loadQueue()
@@ -313,7 +320,7 @@ export default function QueueManagement() {
       } else {
         await api.patch(`/encounters/${enc.id}/status`, { status: 'IN_CONSULTATION' })
       }
-      announceTokenAudio(enc.token_number, enc.patient_name || 'Patient', enc.doctor_name ? `Dr. ${enc.doctor_name}` : 'Consultation Room')
+      announceTokenAudio(enc.token_number, enc.patient_name || 'Patient', enc.doctor_name ? `Dr. ${enc.doctor_name}` : 'Consultation Room', enc.department_name)
       await loadQueue()
     } catch (err) {
       alert(errorMessage(err, 'Failed to call patient'))
@@ -330,8 +337,11 @@ export default function QueueManagement() {
       return
     }
 
-    const selectedDeptId = issueDeptId || departments[0]?.id
     const selectedDoctorId = issueDoctorId || filteredModalDoctors[0]?.id || doctors[0]?.id
+    // Never fall back to the first department when a doctor was chosen:
+    // the backend now rejects doctor/department mismatches.
+    const selectedDoctor = doctors.find((d) => d.id === selectedDoctorId)
+    const selectedDeptId = issueDeptId || selectedDoctor?.department_id || departments[0]?.id
 
     if (!selectedDeptId || !selectedDoctorId) {
       alert('Please ensure both Department and Doctor are selected.')
@@ -607,7 +617,11 @@ export default function QueueManagement() {
                       {currentServing.uhid && <span className="font-mono bg-slate-800 px-2 py-0.5 rounded mr-2 text-teal-300">#{currentServing.uhid}</span>}
                       Dr. {currentServing.doctor_name || 'Ayurvedic Physician'}
                     </p>
-                    <p className="text-[11px] text-teal-300 font-semibold pt-1">
+                    <p className="text-xs font-semibold text-amber-300 flex items-center gap-1.5 pt-0.5">
+                      <span>📍</span>
+                      <span>{getOpdChamberByDept(currentServing.department_name)}</span>
+                    </p>
+                    <p className="text-[11px] text-teal-300 font-semibold pt-0.5">
                       ● Consultation In-Progress
                     </p>
                   </div>

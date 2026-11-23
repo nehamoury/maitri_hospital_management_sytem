@@ -70,7 +70,7 @@ export function PageHeader({ title, subtitle, action }: { title: string; subtitl
     <div className="mb-6 flex flex-col sm:flex-row sm:items-end justify-between border-b border-border pb-4 sm:pb-5 gap-3 sm:gap-4">
       <div>
         <h1 className="text-lg sm:text-xl md:text-2xl font-semibold text-slate-800 dark:text-slate-100 leading-tight tracking-tight">{title}</h1>
-        {subtitle && <p className="mt-1 text-xs sm:text-sm text-muted-foreground max-w-2xl">{subtitle}</p>}
+        {subtitle && <div className="mt-1 text-xs sm:text-sm text-muted-foreground max-w-2xl">{subtitle}</div>}
       </div>
       {action && <div className="shrink-0">{action}</div>}
     </div>

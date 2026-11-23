@@ -32,6 +32,7 @@ type AdmissionReader interface {
 // layer needs.
 type ConsultationReader interface {
 	GetByID(id uuid.UUID, scope *models.DataScope) (*models.Consultation, error)
+	GetByEncounterID(encounterID uuid.UUID, scope *models.DataScope) (*models.Consultation, error)
 }
 
 // DietReader is the slice of the diet service the print layer needs to render

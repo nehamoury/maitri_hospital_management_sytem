@@ -72,7 +72,7 @@ export default function DepartmentDetail() {
       </div>
 
       <PageHeader
-        title={department.name}
+        title={department.name?.toUpperCase()}
         subtitle="Department Details & Assigned Doctors"
       />
 

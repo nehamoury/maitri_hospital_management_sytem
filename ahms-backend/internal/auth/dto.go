@@ -2,8 +2,9 @@
 package auth
 
 // LoginRequest is the payload for POST /api/v1/auth/login.
+// Accepts either an email address or a registered mobile number.
 type LoginRequest struct {
-	Email    string `json:"email" binding:"required,email"`
+	Email    string `json:"email" binding:"required"`
 	Password string `json:"password" binding:"required,min=6"`
 }
 

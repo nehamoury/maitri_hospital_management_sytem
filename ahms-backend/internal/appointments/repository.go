@@ -22,9 +22,17 @@ var ErrSlotAlreadyBooked = errors.New("appointment slot already booked")
 // (appointments + encounters combined) on the requested day.
 var ErrTokenLimitReached = errors.New("daily token limit reached (30) for this doctor")
 
+// ErrDepartmentDoctorMismatch is returned when the requested department does
+// not match the selected doctor's own department.
+var ErrDepartmentDoctorMismatch = errors.New("selected doctor does not belong to the selected department")
+
+// ErrPatientUnavailable is returned when booking references an unknown or
+// deactivated patient record.
+var ErrPatientUnavailable = errors.New("patient not found or inactive")
+
 // Repository is the data-access layer for appointments.
 type Repository interface {
-	CreateWithToken(appt *models.Appointment) error
+	CreateWithToken(appt *models.Appointment, expectedDepartmentID *uuid.UUID) error
 	FindAll(doctorID, patientID *uuid.UUID, date *time.Time, scope *models.DataScope) ([]models.Appointment, error)
 	FindByID(id uuid.UUID, scope *models.DataScope) (*models.Appointment, error)
 	UpdateStatus(id uuid.UUID, status string, scope *models.DataScope) (*models.Appointment, error)
@@ -62,14 +70,27 @@ func NewRepository(db *gorm.DB, patientRepo PatientRepository) Repository {
 // patients can never receive the same token for the same day, and the
 // same time slot is never double-booked (a slot is single-occupancy per
 // doctor per day regardless of how the request arrives, including the
-// public no-auth booking endpoint).
-func (r *repository) CreateWithToken(appt *models.Appointment) error {
+// public no-auth booking endpoint). It also validates that the patient is
+// active and, when supplied, that the department matches the doctor.
+func (r *repository) CreateWithToken(appt *models.Appointment, expectedDepartmentID *uuid.UUID) error {
 	return r.db.Transaction(func(tx *gorm.DB) error {
 		var doctor models.Doctor
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 			First(&doctor, "id = ?", appt.DoctorID).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return fmt.Errorf("doctor not found")
+			}
+			return err
+		}
+		// A department selection must agree with the doctor's own department;
+		// otherwise reception can book a patient under the wrong specialist.
+		if expectedDepartmentID != nil && *expectedDepartmentID != doctor.DepartmentID {
+			return ErrDepartmentDoctorMismatch
+		}
+		var patient models.Patient
+		if err := tx.Where("is_active = ?", true).First(&patient, "id = ?", appt.PatientID).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrPatientUnavailable
 			}
 			return err
 		}

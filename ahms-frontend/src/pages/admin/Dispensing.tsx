@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { api, errorMessage, openPrescriptionPrint, openDocPrint, downloadBillPdf } from '../../lib/api'
 import { Can } from '../../lib/can'
 import { Card, Badge, EmptyState, Spinner, Button, Input, Select, Textarea } from '../../components/ui'
+import { Printer, Download, FileSpreadsheet } from 'lucide-react'
 
 interface RxItem {
   id: string
@@ -176,7 +177,7 @@ export default function Dispensing() {
     api
       .get<{ data: Medicine[] }>('/medicines')
       .then((res) => setMedicines(res.data.data))
-      .catch(() => {})
+      .catch(() => { })
   }
 
   useEffect(() => {
@@ -212,6 +213,123 @@ export default function Dispensing() {
       setAmountPaid('')
       setDiscount('')
     }
+  }
+
+  const exportDispensingExcel = () => {
+    if (!list || list.length === 0) return
+    const headers = ['Sr No', 'Date & Time', 'Patient Name', 'UHID', 'Doctor', 'Medicines Prescribed', 'Status', 'Verified By']
+    let html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="UTF-8"><!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet><x:Name>Dispensing Register</x:Name><x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions></x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]--></head><body><table border="1">`
+    html += `<tr style="background:#0f766e;color:#ffffff;font-weight:bold;">${headers.map(h => `<th style="padding:6px 10px;">${h}</th>`).join('')}</tr>`
+    list.forEach((rx, idx) => {
+      const meds = (rx.items || []).map(it => `${it.medicine} (${it.quantity})`).join('; ')
+      html += `<tr>
+        <td style="text-align:center;">${idx + 1}</td>
+        <td>${new Date(rx.created_at).toLocaleString('en-IN')}</td>
+        <td><b>${rx.patient_name || ''}</b></td>
+        <td>${rx.patient_uh_id || ''}</td>
+        <td>${rx.doctor_name || ''}</td>
+        <td>${meds}</td>
+        <td style="text-align:center;">${rx.status}</td>
+        <td>${rx.verified_by_name || '—'}</td>
+      </tr>`
+    })
+    html += `</table></body></html>`
+    const blob = new Blob([html], { type: 'application/vnd.ms-excel;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `pharmacy-dispensing-${new Date().toISOString().slice(0, 10)}.xls`
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+  }
+
+  const exportDispensingCsv = () => {
+    if (!list || list.length === 0) return
+    const headers = ['Sr No', 'Date', 'Patient Name', 'UHID', 'Doctor', 'Medicines', 'Status', 'Verified By']
+    const rows = list.map((rx, idx) => [
+      idx + 1,
+      new Date(rx.created_at).toISOString().slice(0, 10),
+      `"${(rx.patient_name || '').replace(/"/g, '""')}"`,
+      rx.patient_uh_id || '',
+      `"${(rx.doctor_name || '').replace(/"/g, '""')}"`,
+      `"${(rx.items || []).map(it => `${it.medicine} (${it.quantity})`).join('; ').replace(/"/g, '""')}"`,
+      rx.status,
+      `"${(rx.verified_by_name || '—').replace(/"/g, '""')}"`,
+    ])
+    const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\r\n')
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `pharmacy-dispensing-${new Date().toISOString().slice(0, 10)}.csv`
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+  }
+
+  const printDispensingReport = () => {
+    if (!list || list.length === 0) return
+    const win = window.open('', '_blank')
+    if (!win) return
+    const rowsHtml = list.map((rx, idx) => `
+      <tr>
+        <td style="text-align:center;">${idx + 1}</td>
+        <td>${new Date(rx.created_at).toLocaleString('en-IN')}</td>
+        <td><strong>${rx.patient_name || ''}</strong><br><small style="color:#64748b">${rx.patient_uh_id || ''}</small></td>
+        <td>${rx.doctor_name || ''}</td>
+        <td>${(rx.items || []).map(it => `${it.medicine} (Qty: ${it.quantity})`).join(', ')}</td>
+        <td style="text-align:center;font-weight:bold;">${rx.status}</td>
+        <td>${rx.verified_by_name || '—'}</td>
+      </tr>
+    `).join('')
+
+    win.document.write(`
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <title>Prescription Dispensing Log</title>
+        <style>
+          body { font-family: 'Segoe UI', Arial, sans-serif; padding: 24px; color: #1e293b; }
+          .header { text-align: center; border-bottom: 2px solid #0f766e; padding-bottom: 12px; margin-bottom: 16px; }
+          .h-title { font-size: 18px; font-weight: 800; color: #0f766e; margin: 0; text-transform: uppercase; }
+          .h-sub { font-size: 11px; color: #64748b; margin-top: 4px; }
+          table { width: 100%; border-collapse: collapse; font-size: 11.5px; margin-top: 10px; }
+          th { background: #0f766e; color: #fff; padding: 6px 8px; text-align: left; font-size: 11px; }
+          td { padding: 6px 8px; border-bottom: 1px solid #e2e8f0; }
+          tr:nth-child(even) td { background: #f8fafc; }
+          @media print { body { padding: 0; } }
+        </style>
+      </head>
+      <body>
+        <div class="header">
+          <div class="h-title">Maitri Ayurvedic Medical College & Hospital</div>
+          <div class="h-sub">Pharmacy Prescription Dispensing Queue & Log &nbsp;·&nbsp; Printed: ${new Date().toLocaleString('en-IN')}</div>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th style="width:30px;text-align:center;">#</th>
+              <th>Date & Time</th>
+              <th>Patient</th>
+              <th>Prescribed By</th>
+              <th>Medicines</th>
+              <th style="text-align:center;">Status</th>
+              <th>Verified By</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rowsHtml}
+          </tbody>
+        </table>
+      </body>
+      </html>
+    `)
+    win.document.close()
+    win.focus()
+    setTimeout(() => win.print(), 350)
   }
 
   const dispense = async (rx: Prescription) => {
@@ -374,15 +492,27 @@ export default function Dispensing() {
                 </p>
               )}
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {result.bill && (
                 <Can permission="bill.print">
-                  <Button variant="secondary" onClick={() => openDocPrint(`/bills/${result.bill!.id}/print`).catch(() => {})}>
-                    Print Receipt
-                  </Button>
-                  <Button variant="secondary" onClick={() => downloadBillPdf(result.bill!.id, result.bill!.bill_no).catch(() => {})}>
-                    Download PDF
-                  </Button>
+                  <button
+                    type="button"
+                    onClick={() => openDocPrint(`/bills/${result.bill!.id}/print`).catch(() => { })}
+                    className="group inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3.5 py-1.5 text-xs font-semibold text-emerald-800 shadow-xs transition-all hover:border-emerald-300 hover:bg-emerald-100 hover:shadow-sm active:scale-95 cursor-pointer"
+                    title="Print Pharmacy Receipt"
+                  >
+                    <Printer className="h-4 w-4 text-emerald-600 transition-transform group-hover:scale-110" />
+                    <span>Print Receipt</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => downloadBillPdf(result.bill!.id, result.bill!.bill_no).catch(() => { })}
+                    className="group inline-flex items-center gap-2 rounded-xl border border-sky-200 bg-sky-50/80 px-3.5 py-1.5 text-xs font-semibold text-sky-800 shadow-xs transition-all hover:border-sky-300 hover:bg-sky-100 hover:shadow-sm active:scale-95 cursor-pointer"
+                    title="Download PDF Bill"
+                  >
+                    <Download className="h-4 w-4 text-sky-600 transition-transform group-hover:-translate-y-0.5" />
+                    <span>Download PDF</span>
+                  </button>
                 </Can>
               )}
               {result.status !== 'REVERSED' && (
@@ -473,13 +603,45 @@ export default function Dispensing() {
               <button
                 key={f.key}
                 onClick={() => setStatus(f.key)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
-                  status === f.key ? 'bg-emerald-100 text-emerald-800' : 'text-slate-500 hover:bg-slate-100'
-                }`}
+                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${status === f.key ? 'bg-emerald-100 text-emerald-800' : 'text-slate-500 hover:bg-slate-100'
+                  }`}
               >
                 {f.label}
               </button>
             ))}
+          </div>
+
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              onClick={exportDispensingExcel}
+              disabled={!list || list.length === 0}
+              className="inline-flex items-center gap-1.5"
+              title="Export Dispensing Log to Excel (.xls)"
+            >
+              <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
+              <span>Export Excel</span>
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={exportDispensingCsv}
+              disabled={!list || list.length === 0}
+              className="inline-flex items-center gap-1.5"
+              title="Export to CSV"
+            >
+              <Download className="h-4 w-4 text-slate-600" />
+              <span>CSV</span>
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={printDispensingReport}
+              disabled={!list || list.length === 0}
+              className="inline-flex items-center gap-1.5"
+              title="Print Dispensing Queue & Log"
+            >
+              <Printer className="h-4 w-4 text-indigo-600" />
+              <span>Print Log</span>
+            </Button>
           </div>
         </div>
 
@@ -519,7 +681,7 @@ export default function Dispensing() {
                         variant="secondary"
                         onClick={(e) => {
                           e.stopPropagation()
-                          openPrescriptionPrint(rx.id).catch(() => {})
+                          openPrescriptionPrint(rx.id).catch(() => { })
                         }}
                       >
                         Print

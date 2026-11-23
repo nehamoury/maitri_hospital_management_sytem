@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  Calendar, CalendarPlus, UserPlus, Users, Bed, Activity,
+  Calendar, UserPlus, Users, Bed, Activity,
   Stethoscope, Building2, HeartPulse, Pill, Receipt,
   Package, ArrowUpRight, Printer, Phone, BriefcaseMedical
 } from 'lucide-react'
@@ -185,7 +185,7 @@ export default function HospitalAdminDashboard() {
         onRefresh={loadAllData}
         refreshing={refreshing}
         actions={[
-          { label: '+ New Appointment', to: '/admin/appointments/new', icon: CalendarPlus, perm: 'appointment.create', variant: 'primary' },
+          { label: 'New Appointment', to: '/admin/appointments/new', icon: Calendar, perm: 'appointment.create', variant: 'primary' },
           { label: 'Register Patient', to: '/admin/patients/new', icon: UserPlus, perm: 'patient.create' },
           { label: 'Staff Directory', to: '/admin/users', icon: Users, perm: 'user.view' },
         ]}

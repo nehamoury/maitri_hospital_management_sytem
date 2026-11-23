@@ -40,6 +40,12 @@ interface Department {
   name: string
 }
 
+interface Doctor {
+  id: string
+  full_name: string
+  department_id?: string
+}
+
 const priorityColor = (p: string) =>
   p === 'EMERGENCY' ? 'red' : p === 'URGENT' ? 'amber' : 'blue'
 
@@ -53,6 +59,7 @@ export default function Referrals() {
   const [patients, setPatients] = useState<Patient[]>([])
   const [encounters, setEncounters] = useState<Encounter[]>([])
   const [departments, setDepartments] = useState<Department[]>([])
+  const [doctors, setDoctors] = useState<Doctor[]>([])
   const [selectedDeptId, setSelectedDeptId] = useState('')
   const [error, setError] = useState('')
   
@@ -63,6 +70,7 @@ export default function Referrals() {
     patient_id: searchParams.get('patient_id') || '',
     source_encounter_id: searchParams.get('encounter_id') || '',
     to_department_id: '',
+    preferred_doctor_id: '',
     reason: '',
     clinical_notes: '',
     priority: 'ROUTINE',
@@ -86,7 +94,13 @@ export default function Referrals() {
     api.get<{ data: Patient[] }>('/patients').then((res) => setPatients(res.data.data)).catch(() => {})
     api.get<{ data: Encounter[] }>('/encounters').then((res) => setEncounters(res.data.data)).catch(() => {})
     api.get<{ data: Department[] }>('/departments').then((res) => setDepartments(res.data.data)).catch(() => {})
+    api.get<{ data: Doctor[] }>('/doctors').then((res) => setDoctors(res.data.data || [])).catch(() => {})
   }, [])
+
+  const destinationDoctors = useMemo(() => {
+    if (!form.to_department_id) return []
+    return doctors.filter((d) => d.department_id === form.to_department_id)
+  }, [doctors, form.to_department_id])
 
   const patientEncounters = useMemo(() => {
     return encounters.filter((e) => e.patient_id === form.patient_id)
@@ -114,7 +128,7 @@ export default function Referrals() {
     setError('')
     try {
       const res = await api.post<{ data: { id: string } }>('/referrals', form)
-      setForm({ ...form, patient_id: '', source_encounter_id: '', to_department_id: '', reason: '', clinical_notes: '', recommended_treatment: '', diagnosis: '' })
+      setForm({ ...form, patient_id: '', source_encounter_id: '', to_department_id: '', preferred_doctor_id: '', reason: '', clinical_notes: '', recommended_treatment: '', diagnosis: '' })
       setTab('incoming')
       loadIncoming(selectedDeptId)
       navigate(`/admin/referrals/${res.data.data.id}`)
@@ -126,17 +140,17 @@ export default function Referrals() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className={`mx-auto space-y-5 px-1 sm:px-2 ${tab === 'create' ? 'max-w-3xl' : 'max-w-6xl'}`}>
       <PageHeader
         title="Referrals"
         subtitle="Inter-department medical referrals & specialist transfers"
         action={
           <div className="flex gap-2">
-            <Button variant={tab === 'incoming' ? 'primary' : 'secondary'} onClick={() => setTab('incoming')}>
+            <Button variant={tab === 'incoming' ? 'primary' : 'secondary'} onClick={() => setTab('incoming')} className="!gap-1.5 text-xs sm:text-sm">
               Incoming Referrals
             </Button>
             <Can permission="referral.create">
-              <Button variant={tab === 'create' ? 'primary' : 'secondary'} onClick={() => setTab('create')}>
+              <Button variant={tab === 'create' ? 'primary' : 'secondary'} onClick={() => setTab('create')} className="!gap-1.5 text-xs sm:text-sm">
                 + Create Referral
               </Button>
             </Can>
@@ -144,50 +158,58 @@ export default function Referrals() {
         }
       />
 
-      {/* ─── 4 Top KPI Summary Cards ─── */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-2xs">
+      {/* ─── 4 Top KPI Summary Cards (Compact & Form-Width Aligned) ─── */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-2.5 shadow-2xs hover:border-slate-300 dark:hover:border-slate-700 transition-colors">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500 uppercase tracking-wider">Total Referrals</span>
-            <div className="h-8 w-8 rounded-xl bg-teal-50 dark:bg-teal-950/40 text-teal-600 flex items-center justify-center">
-              <ArrowLeftRight className="h-4 w-4" />
+            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Total</span>
+            <div className="h-6 w-6 rounded-lg bg-teal-50 dark:bg-teal-950/40 text-teal-600 flex items-center justify-center">
+              <ArrowLeftRight className="h-3.5 w-3.5" />
             </div>
           </div>
-          <p className="mt-2 text-2xl font-semibold text-slate-800 dark:text-slate-100 font-mono">{totalCount}</p>
-          <span className="text-[11px] text-slate-400">Recorded transfers</span>
+          <div className="mt-1 flex items-baseline justify-between">
+            <span className="text-lg font-bold text-slate-800 dark:text-slate-100 font-mono">{totalCount}</span>
+            <span className="text-[10px] text-slate-400">Transfers</span>
+          </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-2xs">
+        <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-2.5 shadow-2xs hover:border-slate-300 dark:hover:border-slate-700 transition-colors">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-amber-600 uppercase tracking-wider">Pending Action</span>
-            <div className="h-8 w-8 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 flex items-center justify-center">
-              <Clock className="h-4 w-4" />
+            <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 uppercase tracking-wider">Pending</span>
+            <div className="h-6 w-6 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-600 flex items-center justify-center">
+              <Clock className="h-3.5 w-3.5" />
             </div>
           </div>
-          <p className="mt-2 text-2xl font-semibold text-amber-600 font-mono">{pendingCount}</p>
-          <span className="text-[11px] text-slate-400">Awaiting acknowledgment</span>
+          <div className="mt-1 flex items-baseline justify-between">
+            <span className="text-lg font-bold text-amber-600 font-mono">{pendingCount}</span>
+            <span className="text-[10px] text-slate-400">Awaiting</span>
+          </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-2xs">
+        <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-2.5 shadow-2xs hover:border-slate-300 dark:hover:border-slate-700 transition-colors">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-blue-600 uppercase tracking-wider">In Progress</span>
-            <div className="h-8 w-8 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 flex items-center justify-center">
-              <AlertCircle className="h-4 w-4" />
+            <span className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 uppercase tracking-wider">In Progress</span>
+            <div className="h-6 w-6 rounded-lg bg-blue-50 dark:bg-blue-950/40 text-blue-600 flex items-center justify-center">
+              <AlertCircle className="h-3.5 w-3.5" />
             </div>
           </div>
-          <p className="mt-2 text-2xl font-semibold text-blue-600 font-mono">{inProgressCount}</p>
-          <span className="text-[11px] text-slate-400">Accepted / in consult</span>
+          <div className="mt-1 flex items-baseline justify-between">
+            <span className="text-lg font-bold text-blue-600 font-mono">{inProgressCount}</span>
+            <span className="text-[10px] text-slate-400">In consult</span>
+          </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-2xs">
+        <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-2.5 shadow-2xs hover:border-slate-300 dark:hover:border-slate-700 transition-colors">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-emerald-600 uppercase tracking-wider">Completed</span>
-            <div className="h-8 w-8 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 flex items-center justify-center">
-              <CheckCircle2 className="h-4 w-4" />
+            <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">Completed</span>
+            <div className="h-6 w-6 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 flex items-center justify-center">
+              <CheckCircle2 className="h-3.5 w-3.5" />
             </div>
           </div>
-          <p className="mt-2 text-2xl font-semibold text-emerald-600 font-mono">{completedCount}</p>
-          <span className="text-[11px] text-slate-400">Consultation done</span>
+          <div className="mt-1 flex items-baseline justify-between">
+            <span className="text-lg font-bold text-emerald-600 font-mono">{completedCount}</span>
+            <span className="text-[10px] text-slate-400">Done</span>
+          </div>
         </div>
       </div>
 
@@ -263,7 +285,7 @@ export default function Referrals() {
       )}
 
       {tab === 'create' && (
-        <Card className="max-w-2xl mx-auto">
+        <Card className="w-full">
           <CardHeader title="Create Department Referral" subtitle="Transfer patient care or request specialist opinion in another department." />
           <form onSubmit={create} className="grid gap-4 p-5 sm:grid-cols-2">
             <Field label="Patient *">
@@ -278,12 +300,26 @@ export default function Referrals() {
             </Field>
 
             <Field label="To Department *">
-              <Select value={form.to_department_id} onChange={(e) => setForm({ ...form, to_department_id: e.target.value })} required>
+              <Select value={form.to_department_id} onChange={(e) => setForm({ ...form, to_department_id: e.target.value, preferred_doctor_id: '' })} required>
                 <option value="">Select department</option>
                 {departments.map((d) => (
                   <option key={d.id} value={d.id}>
                     {d.name}
                   </option>
+                ))}
+              </Select>
+            </Field>
+
+            <Field label="Preferred Doctor *" hint="Only this doctor (not the whole department) gains access to the referred patient">
+              <Select
+                value={form.preferred_doctor_id}
+                onChange={(e) => setForm({ ...form, preferred_doctor_id: e.target.value })}
+                required
+                disabled={!form.to_department_id}
+              >
+                <option value="">{form.to_department_id ? 'Select doctor' : 'Select a department first'}</option>
+                {destinationDoctors.map((d) => (
+                  <option key={d.id} value={d.id}>{d.full_name}</option>
                 ))}
               </Select>
             </Field>

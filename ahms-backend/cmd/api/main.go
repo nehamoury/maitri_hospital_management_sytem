@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ahms/backend/internal/access"
 	"github.com/ahms/backend/internal/appointments"
 	"github.com/ahms/backend/internal/audit"
 	"github.com/ahms/backend/internal/auth"
@@ -273,6 +274,7 @@ func main() {
 			doctorRepo := doctors.NewRepository(db)
 			doctorService := doctors.NewService(doctorRepo)
 			doctorHandler := doctors.NewHandler(doctorService)
+			doctorHandler.SetAuditRecorder(auditRecorder)
 			doctors.RegisterRoutes(sharedReadGroup(pagesettings.PageDoctors,
 				pagesettings.PageAppointments, pagesettings.PageOPD, pagesettings.PageConsultations,
 				pagesettings.PageReferrals, pagesettings.PageTreatmentPlans, pagesettings.PageIPD,
@@ -469,15 +471,19 @@ func main() {
 					}
 					like := "%" + q + "%"
 
-					// Doctor scoping: doctors only see patients they have treated,
-					// with their referrals and bills. Other staff see everything.
-					var doctorConds string
-					var doctorArgs []interface{}
+					// Every result set is filtered with the same patient-level
+					// access policy used by /patients. The old raw queries used
+					// a non-existent p.patient_id column and silently dropped
+					// all results for doctors.
+					var scope *models.DataScope
 					if raw, ok := c.Get("data_scope"); ok {
-						if scope, ok2 := raw.(*models.DataScope); ok2 && scope.DoctorID != nil {
-							doctorConds = "AND EXISTS (SELECT 1 FROM encounters WHERE encounters.patient_id = p.patient_id AND encounters.doctor_id = ? AND encounters.deleted_at IS NULL)"
-							doctorArgs = []interface{}{*scope.DoctorID}
+						if s, ok := raw.(*models.DataScope); ok {
+							scope = s
 						}
+					}
+					failSearch := func(err error) {
+						log.Printf("global search query failed: %v", err)
+						utils.Fail(c, http.StatusInternalServerError, "search failed")
 					}
 
 					type PatientResult struct {
@@ -489,9 +495,15 @@ func main() {
 					}
 					var patResults []PatientResult
 					if pageSettingsService.IsEnabled(pagesettings.PagePatients) {
-						args := []interface{}{like, like, like}
-						args = append(args, doctorArgs...)
-						db.Raw(`SELECT id, uh_id, full_name, mobile, gender FROM patients p WHERE p.deleted_at IS NULL AND (p.full_name ILIKE ? OR p.mobile ILIKE ? OR p.uh_id ILIKE ?)`+doctorConds+` LIMIT 10`, args...).Scan(&patResults)
+						query := access.ApplyPatientAccess(
+							db.Table("patients p").
+								Select("p.id, p.uh_id, p.full_name, p.mobile, p.gender").
+								Where("p.deleted_at IS NULL AND (p.full_name ILIKE ? OR p.mobile ILIKE ? OR p.uh_id ILIKE ?)", like, like, like),
+							scope, "p.id")
+						if err := query.Limit(10).Scan(&patResults).Error; err != nil {
+							failSearch(err)
+							return
+						}
 					}
 
 					type ReferralResult struct {
@@ -504,9 +516,17 @@ func main() {
 					}
 					var refResults []ReferralResult
 					if pageSettingsService.IsEnabled(pagesettings.PageReferrals) {
-						args := []interface{}{like, like}
-						args = append(args, doctorArgs...)
-						db.Raw(`SELECT r.id, r.patient_id, COALESCE(p.full_name,'') AS patient_name, COALESCE(d.name,'') AS from_department_name, r.status, r.created_at::text FROM referrals r LEFT JOIN patients p ON p.id = r.patient_id LEFT JOIN departments d ON d.id = r.from_department_id WHERE r.deleted_at IS NULL AND (p.full_name ILIKE ? OR r.referral_no ILIKE ?)`+doctorConds+` LIMIT 10`, args...).Scan(&refResults)
+						query := access.ApplyPatientAccess(
+							db.Table("referrals r").
+								Select("r.id, r.patient_id, COALESCE(p.full_name,'') AS patient_name, COALESCE(d.name,'') AS from_department_name, r.status, r.created_at::text AS created_at").
+								Joins("LEFT JOIN patients p ON p.id = r.patient_id").
+								Joins("LEFT JOIN departments d ON d.id = r.from_department_id").
+								Where("r.deleted_at IS NULL AND (p.full_name ILIKE ? OR r.referral_no ILIKE ?)", like, like),
+							scope, "r.patient_id")
+						if err := query.Limit(10).Scan(&refResults).Error; err != nil {
+							failSearch(err)
+							return
+						}
 					}
 
 					type BillResult struct {
@@ -519,9 +539,16 @@ func main() {
 					}
 					var billResults []BillResult
 					if pageSettingsService.IsEnabled(pagesettings.PageBilling) {
-						args := []interface{}{like, like}
-						args = append(args, doctorArgs...)
-						db.Raw(`SELECT b.id, b.bill_no, b.patient_id, COALESCE(p.full_name,'') AS patient_name, b.total_amount, b.status FROM bills b LEFT JOIN patients p ON p.id = b.patient_id WHERE b.deleted_at IS NULL AND (b.bill_no ILIKE ? OR p.full_name ILIKE ?)`+doctorConds+` LIMIT 10`, args...).Scan(&billResults)
+						query := access.ApplyPatientAccess(
+							db.Table("bills b").
+								Select("b.id, b.bill_no, b.patient_id, COALESCE(p.full_name,'') AS patient_name, b.total_amount, b.status").
+								Joins("LEFT JOIN patients p ON p.id = b.patient_id").
+								Where("b.deleted_at IS NULL AND (b.bill_no ILIKE ? OR p.full_name ILIKE ?)", like, like),
+							scope, "b.patient_id")
+						if err := query.Limit(10).Scan(&billResults).Error; err != nil {
+							failSearch(err)
+							return
+						}
 					}
 
 					utils.Success(c, 200, "ok", gin.H{"patients": patResults, "referrals": refResults, "bills": billResults})

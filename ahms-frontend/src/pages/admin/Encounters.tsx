@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { api, errorMessage, openDocPrint } from '../../lib/api'
 import { Can } from '../../lib/can'
 import { Card, CardHeader, Badge, Table, EmptyState, Spinner, PageHeader, Button, Select, Input, Field } from '../../components/ui'
-import { Stethoscope, Printer, FileText } from 'lucide-react'
+import { Stethoscope, Printer, FileText, User } from 'lucide-react'
 
 interface Encounter {
   id: string
@@ -21,6 +21,21 @@ interface Encounter {
   status: string
   consultation_fee: number
   payment_status: string
+  // Set for rows synthesized from a scheduled appointment (not yet an encounter).
+  source?: 'encounter' | 'appointment'
+  appointment_id?: string
+}
+
+interface AppointmentRow {
+  id: string
+  patient_id: string
+  patient_name: string
+  patient_uhid: string
+  doctor_id: string
+  doctor_name: string
+  appointment_date: string
+  token_number: number
+  status: string
 }
 
 interface Patient {
@@ -46,6 +61,7 @@ interface Department {
 
 export default function Encounters() {
   const [encounters, setEncounters] = useState<Encounter[] | null>(null)
+  const [appointments, setAppointments] = useState<AppointmentRow[]>([])
   const [patients, setPatients] = useState<Patient[]>([])
   const [doctors, setDoctors] = useState<Doctor[]>([])
   const [departments, setDepartments] = useState<Department[]>([])
@@ -69,9 +85,17 @@ export default function Encounters() {
   })
 
   const load = () => {
-    api
-      .get<{ data: Encounter[] }>('/encounters')
-      .then((res) => setEncounters(res.data.data))
+    Promise.all([
+      api.get<{ data: Encounter[] }>('/encounters'),
+      // Backend auto-scopes this to the logged-in doctor. Admin/receptionist
+      // keep their hospital-wide view.
+      api.get<{ data: AppointmentRow[] }>('/appointments').catch(() => ({ data: { data: [] } })),
+    ])
+      .then(([encRes, apptRes]) => {
+        setEncounters(encRes.data.data || [])
+        setAppointments(apptRes.data.data || [])
+        setError('')
+      })
       .catch((err) => setError(errorMessage(err, 'Failed to load encounters')))
   }
 
@@ -145,15 +169,90 @@ export default function Encounters() {
     }
   }
 
-  const statusColor = (s: string) =>
-    s === 'COMPLETED' ? 'green' : s === 'IN_CONSULTATION' ? 'blue' : s === 'WAITING' ? 'amber' : 'slate'
+  // Scheduled appointments are the doctor's "patients to check". Show them
+  // in OPD Visits as pending visits so the doctor can start a consultation
+  // with one click instead of filling a long registration form.
+  const allVisits = useMemo(() => {
+    const real = (encounters || []).map((e) => ({ ...e, source: 'encounter' as const }))
+    const existing = new Set(
+      real
+        .filter((e) => e.encounter_type === 'OPD')
+        .map((e) => `${e.patient_id}|${e.visit_date?.slice(0, 10)}`),
+    )
+    const pending: Encounter[] = appointments
+      .filter((a) => a.status !== 'CANCELLED')
+      .filter((a) => !existing.has(`${a.patient_id}|${a.appointment_date?.slice(0, 10)}`))
+      .map((a) => {
+        const doc = doctors.find((d) => d.id === a.doctor_id)
+        return {
+          id: `appt-${a.id}`,
+          appointment_id: a.id,
+          patient_id: a.patient_id,
+          uhid: a.patient_uhid || '',
+          patient_name: a.patient_name,
+          department_id: doc?.department_id || '',
+          department_name: doc?.department_name || '',
+          doctor_id: a.doctor_id,
+          doctor_name: a.doctor_name,
+          encounter_type: 'OPD',
+          visit_type: 'NEW',
+          visit_date: a.appointment_date,
+          token_number: a.token_number,
+          status: 'SCHEDULED',
+          consultation_fee: doc?.consultation_fee || 0,
+          payment_status: '',
+          source: 'appointment' as const,
+        }
+      })
+    return [...real, ...pending].sort((x, y) => {
+      const dx = new Date(x.visit_date).getTime()
+      const dy = new Date(y.visit_date).getTime()
+      return dy - dx || x.token_number - y.token_number
+    })
+  }, [encounters, appointments, doctors])
 
-  const opdCount = encounters?.filter((e) => e.encounter_type === 'OPD').length ?? 0
-  const totalCount = encounters?.length ?? 0
+  // One-click OPD visit creation from a scheduled appointment. No long form:
+  // patient/doctor/department/date come from the appointment itself.
+  const startVisit = async (row: Encounter) => {
+    const doc = doctors.find((d) => d.id === row.doctor_id)
+    if (!doc?.department_id) {
+      setError('Doctor department could not be resolved. Refresh and try again.')
+      return
+    }
+    setLoading(true)
+    setError('')
+    try {
+      await api.post('/encounters', {
+        patient_id: row.patient_id,
+        doctor_id: row.doctor_id,
+        department_id: doc.department_id,
+        visit_date: row.visit_date?.slice(0, 10),
+        encounter_type: 'OPD',
+        visit_type: 'NEW',
+      })
+      load()
+    } catch (err) {
+      setError(errorMessage(err, 'Failed to start OPD visit'))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const statusColor = (s: string) =>
+    s === 'COMPLETED'
+      ? 'green'
+      : s === 'IN_CONSULTATION'
+        ? 'blue'
+        : s === 'WAITING' || s === 'SCHEDULED' || s === 'REGISTERED'
+          ? 'amber'
+          : 'slate'
+
+  const opdCount = allVisits.filter((e) => e.encounter_type === 'OPD').length
+  const totalCount = allVisits.length
 
   const filteredEncounters = useMemo(() => {
     if (!encounters) return []
-    return encounters.filter((e) => {
+    return allVisits.filter((e) => {
       // Tab filter
       if (activeTab === 'OPD' && e.encounter_type !== 'OPD') {
         return false
@@ -165,11 +264,11 @@ export default function Encounters() {
           e.department_name?.toLowerCase().includes(searchTerm.toLowerCase())
         : true
       const matchesDate = filterDate
-        ? new Date(e.visit_date).toISOString().slice(0, 10) === filterDate
+        ? e.visit_date?.slice(0, 10) === filterDate
         : true
       return matchesName && matchesDate
     })
-  }, [encounters, activeTab, searchTerm, filterDate])
+  }, [encounters, allVisits, activeTab, searchTerm, filterDate])
 
   const ITEMS_PER_PAGE = 10
   const totalPages = Math.ceil(filteredEncounters.length / ITEMS_PER_PAGE)
@@ -355,23 +454,45 @@ export default function Encounters() {
                       })}
                     </td>
                     <td className="px-4 py-3 font-mono">
-                      <span className="inline-flex items-center justify-center min-w-[28px] h-7 px-2 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold text-xs">
+                      <span className="inline-flex items-center justify-center min-w-[32px] h-7 px-2.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 font-bold text-xs shadow-2xs">
                         #{e.token_number}
                       </span>
                     </td>
                     <td className="px-4 py-3">
-                      <div className="flex flex-col">
-                        <Link
-                          to={`/admin/patients/${e.patient_id}`}
-                          className="font-medium text-slate-800 dark:text-slate-100 hover:text-emerald-700 dark:hover:text-emerald-400 transition-colors"
-                        >
-                          {e.patient_name?.trim() ? e.patient_name : <span className="italic text-slate-400">Unnamed Patient</span>}
-                        </Link>
-                        {e.uhid && (
-                          <span className="font-mono text-[10px] text-slate-400">
-                            {e.uhid}
-                          </span>
-                        )}
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-8 h-8 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 font-semibold text-xs flex items-center justify-center shrink-0 border border-emerald-200/50">
+                          {e.patient_name?.trim() ? e.patient_name.trim().charAt(0).toUpperCase() : <User className="w-3.5 h-3.5 opacity-60" />}
+                        </div>
+                        <div className="flex flex-col min-w-0">
+                          <Link
+                            to={`/admin/patients/${e.patient_id}`}
+                            className="font-medium text-slate-900 dark:text-slate-100 hover:text-emerald-700 dark:hover:text-emerald-400 transition-colors truncate text-sm"
+                          >
+                            {e.patient_name?.trim() ? (
+                              e.patient_name
+                            ) : (
+                              <span className="italic text-amber-600 dark:text-amber-400 font-normal">
+                                {e.uhid ? `Patient (${e.uhid})` : 'Unnamed Patient'}
+                              </span>
+                            )}
+                          </Link>
+                          <div className="flex items-center gap-1.5 mt-0.5">
+                            {e.uhid ? (
+                              <span className="inline-flex items-center px-1.5 py-0.2 rounded font-mono text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200/60">
+                                UHID: {e.uhid}
+                              </span>
+                            ) : (
+                              <span className="font-mono text-[10px] text-slate-400">
+                                ID: {e.patient_id ? e.patient_id.slice(0, 8) : '—'}
+                              </span>
+                            )}
+                            {e.source === 'appointment' && (
+                              <span className="inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-medium bg-blue-50 text-blue-700 border border-blue-100">
+                                Appt
+                              </span>
+                            )}
+                          </div>
+                        </div>
                       </div>
                     </td>
                     <td className="px-4 py-3 text-slate-600 dark:text-slate-300 text-xs">{e.department_name}</td>
@@ -409,6 +530,21 @@ export default function Encounters() {
                     </td>
                     <td className="px-4 py-3 text-right">
                       <div className="flex items-center justify-end gap-1.5 text-xs">
+                        {e.source === 'appointment' ? (
+                          <Can permission="encounter.create">
+                            <button
+                              type="button"
+                              disabled={loading}
+                              onClick={() => void startVisit(e)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-60 font-semibold transition-all shadow-2xs cursor-pointer"
+                              title="Create OPD visit and token from this appointment"
+                            >
+                              <Stethoscope className="w-3.5 h-3.5" />
+                              {loading ? 'Starting...' : 'Start Visit'}
+                            </button>
+                          </Can>
+                        ) : (
+                        <>
                         {/* Consultation is a clinical action: only roles with
                             consultation.view (doctors / admins) get the entry
                             point. The route is permission-gated too, so a
@@ -442,6 +578,8 @@ export default function Encounters() {
                             <span className="hidden xl:inline">Print Slip</span>
                           </button>
                         </Can>
+                        </>
+                        )}
                       </div>
                     </td>
                   </tr>

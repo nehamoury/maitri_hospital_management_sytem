@@ -131,6 +131,8 @@ export default function Users() {
   })
 
   const filteredUsers = sortedUsers.filter((u) => {
+    // Hide Developer / Super Admin account from Hospital Admin and staff
+    if (!isSuperAdmin && u.role_name === 'SUPER_ADMIN') return false
     const term = query.toLowerCase()
     return (
       u.full_name.toLowerCase().includes(term) ||
@@ -232,7 +234,7 @@ export default function Users() {
             <Link to="/admin/users/new">
               <Button className="font-semibold shadow-xs">
                 <UserPlus className="h-4 w-4 mr-1.5" />
-                + Add Staff Member
+                Add Staff Member
               </Button>
             </Link>
           </Can>

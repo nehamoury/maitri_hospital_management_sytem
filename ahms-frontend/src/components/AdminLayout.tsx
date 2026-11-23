@@ -242,9 +242,9 @@ const navSections: NavSection[] = [
           { to: '/admin/users/new', label: 'Add Staff Member', perm: 'user.create' },
         ],
       },
-      { to: '/admin/roles', label: 'Roles & Permissions', icon: ShieldCheck, anyPerms: ['role.view', 'role.manage'] },
-      { to: '/admin/page-management', label: 'Page Management', icon: Settings, perm: 'config.manage' },
-      { to: '/admin/audit', label: 'Audit Logs', icon: FileText, perm: 'audit.view' },
+      { to: '/admin/roles', label: 'Roles & Permissions', icon: ShieldCheck, anyPerms: ['role.view', 'role.manage'], roles: ['SUPER_ADMIN'] },
+      { to: '/admin/page-management', label: 'Page Management', icon: Settings, perm: 'config.manage', roles: ['SUPER_ADMIN'] },
+      { to: '/admin/audit', label: 'Audit Logs', icon: FileText, perm: 'audit.view', roles: ['SUPER_ADMIN'] },
     ],
   },
 ]
@@ -1400,14 +1400,23 @@ export function AdminLayout() {
       const socket = ws
       ws = null
       if (socket) {
-        socket.onopen = null
         socket.onmessage = null
         socket.onerror = null
         socket.onclose = null
-        try {
-          socket.close()
-        } catch {
-          // ignore
+        if (socket.readyState === WebSocket.OPEN) {
+          try {
+            socket.close()
+          } catch {
+            // ignore
+          }
+        } else if (socket.readyState === WebSocket.CONNECTING) {
+          socket.onopen = () => {
+            try {
+              socket.close()
+            } catch {
+              // ignore
+            }
+          }
         }
       }
     }

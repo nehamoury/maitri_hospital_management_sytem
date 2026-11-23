@@ -95,6 +95,45 @@ func (s *service) Create(encounterID uuid.UUID, req CreateConsultationRequest, d
 		return nil, err
 	}
 
+	// Repeated saves (the UI uses POST on first save) must update the same
+	// consultation instead of inserting a second row for the encounter.
+	if existing, findErr := s.repo.FindByEncounterID(encounterID, scope); findErr == nil && existing != nil {
+		updated, err := s.Update(existing.ID, UpdateConsultationRequest{
+			ChiefComplaints: req.ChiefComplaints,
+			History:         req.History,
+			Examination:     req.Examination,
+			ClinicalNotes:   req.ClinicalNotes,
+			TreatmentPlan:   req.TreatmentPlan,
+			DietPathya:      req.DietPathya,
+			DietApathya:     req.DietApathya,
+			FamilyHistory:   req.FamilyHistory,
+			PersonalHistory: req.PersonalHistory,
+			Vitals:          req.Vitals,
+			Investigations:  req.Investigations,
+			Procedures:      req.Procedures,
+			GPE:             req.GPE,
+			AyurvedaFields:  req.AyurvedaFields,
+			Prakriti:        req.Prakriti,
+			Vikriti:         req.Vikriti,
+			Dosha:           req.Dosha,
+			Agni:            req.Agni,
+			Nadi:            req.Nadi,
+			Mala:            req.Mala,
+			Mutra:           req.Mutra,
+			Jihva:           req.Jihva,
+			Nidra:           req.Nidra,
+			FollowUpDate:    req.FollowUpDate,
+			Diagnoses:       req.Diagnoses,
+		}, scope)
+		if err != nil {
+			return nil, err
+		}
+		if err := s.repo.CompleteEncounter(encounterID, scope); err != nil {
+			return nil, err
+		}
+		return updated, nil
+	}
+
 	followUp, err := parseFollowUp(req.FollowUpDate)
 	if err != nil {
 		return nil, err
@@ -118,7 +157,11 @@ func (s *service) Create(encounterID uuid.UUID, req CreateConsultationRequest, d
 		GPE:             req.GPE,
 		FollowUpDate:    followUp,
 	}
-	applyAyurvedaSync(c, scalarInput(req), req.AyurvedaFields)
+	ayurvedaFields, err := SanitizeAyurvedaFields(req.AyurvedaFields)
+	if err != nil {
+		return nil, err
+	}
+	applyAyurvedaSync(c, scalarInput(req), ayurvedaFields)
 
 	diagnoses := buildDiagnoses(encounterID, encounter.DoctorID, req.Diagnoses)
 
@@ -167,7 +210,13 @@ func (s *service) Update(id uuid.UUID, req UpdateConsultationRequest, scope *mod
 	c.Investigations = req.Investigations
 	c.Procedures = req.Procedures
 	c.GPE = req.GPE
-	applyAyurvedaSync(c, scalarInputUpdate(req), req.AyurvedaFields)
+	// A partial consultation update must not erase a previously saved
+	// examination. Merge first, then validate/normalize the nested sections.
+	ayurvedaFields, err := SanitizeAyurvedaFields(MergeAyurvedaFields(c.AyurvedaFields, req.AyurvedaFields))
+	if err != nil {
+		return nil, err
+	}
+	applyAyurvedaSync(c, scalarInputUpdate(req), ayurvedaFields)
 	c.FollowUpDate = followUp
 
 	diagnoses := buildDiagnoses(c.EncounterID, c.DoctorID, req.Diagnoses)

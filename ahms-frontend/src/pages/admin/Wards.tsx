@@ -539,7 +539,7 @@ export default function Wards() {
               className="inline-flex items-center gap-1.5 rounded-xl border border-teal-200 dark:border-teal-800 bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300 hover:bg-teal-100/80 px-4 py-2 text-xs font-semibold shadow-xs transition-all cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" />
-              + Add Bed
+              Add Bed
             </button>
           </Can>
 
@@ -549,7 +549,7 @@ export default function Wards() {
               className="inline-flex items-center gap-1.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white px-4 py-2 text-xs font-semibold shadow-xs hover:shadow transition-all cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" />
-              + Add Ward
+              Add Ward
             </button>
           </Can>
         </div>
@@ -670,7 +670,7 @@ export default function Wards() {
                 <option value="ALL">All Departments</option>
                 {departments.map((d) => (
                   <option key={d.id} value={d.id}>
-                    {d.name}
+                    {d.name.toUpperCase()}
                   </option>
                 ))}
               </select>
@@ -786,7 +786,7 @@ export default function Wards() {
                       <td className="px-5 py-3.5 font-semibold text-slate-800 dark:text-slate-200">
                         <span className="inline-flex items-center gap-1.5">
                           <span className="h-2 w-2 rounded-full bg-teal-600 dark:bg-teal-400"></span>
-                          {room.departmentName}
+                          {room.departmentName?.toUpperCase()}
                         </span>
                       </td>
 
@@ -900,7 +900,7 @@ export default function Wards() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               {wards.map((w) => {
                 const deptName =
-                  w.department_name || (departments.find((d) => d.id === w.department_id)?.name ?? 'General IPD')
+                  (w.department_name || (departments.find((d) => d.id === w.department_id)?.name ?? 'General IPD')).toUpperCase()
                 const wardBeds = allRooms.filter((r) => r.wardId === w.id)
                 const wardTotal = wardBeds.length
                 const wardAvail = wardBeds.filter((r) => r.status === 'AVAILABLE').length
@@ -1079,7 +1079,7 @@ export default function Wards() {
                   <option value="">None / General Hospital</option>
                   {departments.map((d) => (
                     <option key={d.id} value={d.id}>
-                      {d.name} {d.code ? `(${d.code})` : ''}
+                      {d.name.toUpperCase()} {d.code ? `(${d.code})` : ''}
                     </option>
                   ))}
                 </select>
@@ -1247,7 +1247,7 @@ export default function Wards() {
                   Update Status for Bed {statusChangeBed.bedNo}
                 </h3>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  {statusChangeBed.departmentName} · {statusChangeBed.wardName}
+                  {statusChangeBed.departmentName?.toUpperCase()} · {statusChangeBed.wardName}
                 </p>
               </div>
               <button

@@ -2,8 +2,8 @@ import { useEffect, useState, useMemo } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { api, errorMessage } from '../../lib/api'
 import { Can } from '../../lib/can'
-import { Card, CardHeader, Badge, Table, EmptyState, Spinner, PageHeader, Button, Input, Select, Field } from '../../components/ui'
-import { Search, FolderPlus, Trash2, Edit, Eye, X } from 'lucide-react'
+import { Card, Badge, Table, EmptyState, Spinner, PageHeader, Button, Input, Select, Field } from '../../components/ui'
+import { Search, Plus, Trash2, Edit, Eye, X, Building2 } from 'lucide-react'
 import { cn } from '../../lib/utils'
 
 interface Department {
@@ -61,8 +61,8 @@ export default function Departments() {
     setError('')
     try {
       const payload = {
-        name: formName,
-        code: formCode,
+        name: formName.trim().toUpperCase(),
+        code: formCode.trim().toUpperCase(),
         type: formType,
         description: formDescription,
         default_fee: Number(formFee || 0),
@@ -97,12 +97,11 @@ export default function Departments() {
     setEditingId(d.id)
     setFormName(d.name)
     setFormCode(d.code || '')
-    setFormType(d.type || 'OPD')
+    setFormType(d.type || 'Clinical')
     setFormFee(d.default_fee ? String(d.default_fee) : '')
     setFormDescription(d.description || '')
     setFormIsActive(d.is_active)
     setShowForm(true)
-    window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   const remove = async (id: string) => {
@@ -148,9 +147,9 @@ export default function Departments() {
         action={
           <Can permission="department.create">
             <Link to="/admin/departments/new">
-              <Button className="flex items-center gap-1.5 shadow-xs font-semibold">
-                <FolderPlus className="h-4 w-4" />
-                + Add Department
+              <Button className="flex items-center gap-2 shadow-xs font-semibold">
+                <Plus className="h-4 w-4" />
+                Add Department
               </Button>
             </Link>
           </Can>
@@ -162,47 +161,110 @@ export default function Departments() {
         </div>
       )}
 
+      {/* Edit / Create Modal Popup Dialog */}
       {showForm && (
-        <Card className="mb-6 max-w-2xl animate-in fade-in slide-in-from-top-2 duration-150">
-          <CardHeader title={editingId ? 'Edit Department Record' : 'Create Hospital Department'} />
-          <form onSubmit={save} className="grid gap-4 p-6 sm:grid-cols-2">
-            <Field label="Department Name *">
-              <Input value={formName} onChange={(e) => setFormName(e.target.value)} required placeholder="e.g. Panchakarma Therapy Unit" />
-            </Field>
-            <Field label="Department Code (Auto-generated)">
-              <Input value={formCode} disabled className="bg-muted/50 cursor-not-allowed text-xs font-medium" />
-            </Field>
-            <Field label="Department Type *">
-              <Select value={formType} onChange={(e) => setFormType(e.target.value)} required>
-                {DEPARTMENT_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
-              </Select>
-            </Field>
-            {editingId && (
-              <Field label="Operational Status">
-                <Select
-                  value={formIsActive ? 'true' : 'false'}
-                  onChange={(e) => setFormIsActive(e.target.value === 'true')}
-                >
-                  <option value="true">ACTIVE</option>
-                  <option value="false">INACTIVE</option>
-                </Select>
-              </Field>
-            )}
-            <div className="sm:col-span-2">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-200">
+          <div 
+            className="relative w-full max-w-xl rounded-2xl border border-border bg-card shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="flex items-center justify-between border-b border-border px-6 py-4.5 bg-muted/20">
+              <div>
+                <h3 className="text-base sm:text-lg font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                  <Building2 className="h-5 w-5 text-primary" />
+                  {editingId ? 'Edit Department Record' : 'Create Hospital Department'}
+                </h3>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  {editingId ? 'Modify department settings, type classification and operational status.' : 'Register a new specialty clinical department.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => { setShowForm(false); setEditingId(null); }}
+                className="rounded-xl p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer"
+                aria-label="Close"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {/* Modal Form Body */}
+            <form onSubmit={save} className="p-6 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Field label="Department Name *">
+                  <Input
+                    value={formName}
+                    onChange={(e) => setFormName(e.target.value.toUpperCase())}
+                    required
+                    placeholder="e.g. PANCHAKARMA"
+                    className="uppercase font-semibold tracking-wide"
+                  />
+                </Field>
+                <Field label="Department Code (Auto-generated)">
+                  <Input
+                    value={formCode}
+                    disabled
+                    className="bg-muted/50 cursor-not-allowed text-xs font-medium font-mono"
+                  />
+                </Field>
+                <Field label="Department Type *">
+                  <Select
+                    value={formType}
+                    onChange={(e) => setFormType(e.target.value)}
+                    required
+                  >
+                    {DEPARTMENT_TYPES.map((t) => (
+                      <option key={t} value={t}>{t}</option>
+                    ))}
+                  </Select>
+                </Field>
+                {editingId ? (
+                  <Field label="Operational Status">
+                    <Select
+                      value={formIsActive ? 'true' : 'false'}
+                      onChange={(e) => setFormIsActive(e.target.value === 'true')}
+                    >
+                      <option value="true">ACTIVE</option>
+                      <option value="false">INACTIVE</option>
+                    </Select>
+                  </Field>
+                ) : (
+                  <Field label="Default Fee (₹)">
+                    <Input
+                      type="number"
+                      min="0"
+                      value={formFee}
+                      onChange={(e) => setFormFee(e.target.value)}
+                      placeholder="0"
+                    />
+                  </Field>
+                )}
+              </div>
+
               <Field label="Brief Description">
-                <Input value={formDescription} onChange={(e) => setFormDescription(e.target.value)} placeholder="e.g. Traditional Ayurvedic detoxification treatments and therapies." />
+                <Input
+                  value={formDescription}
+                  onChange={(e) => setFormDescription(e.target.value)}
+                  placeholder="e.g. Traditional Ayurvedic detoxification treatments and therapies."
+                />
               </Field>
-            </div>
-            <div className="sm:col-span-2 pt-2 border-t border-border mt-2 flex gap-3">
-              <Button type="submit" disabled={loading}>
-                {loading ? 'Saving...' : editingId ? 'Update Department' : 'Create Department'}
-              </Button>
-              <Button type="button" variant="secondary" onClick={() => setShowForm(false)}>
-                Cancel
-              </Button>
-            </div>
-          </form>
-        </Card>
+
+              <div className="pt-4 border-t border-border flex items-center justify-end gap-3">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => { setShowForm(false); setEditingId(null); }}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={loading} className="px-5">
+                  {loading ? 'Saving...' : editingId ? 'Update Department' : 'Create Department'}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
 
       {/* Filter and Search controls */}
@@ -257,7 +319,7 @@ export default function Departments() {
                 <td className="px-4 py-3 text-sm font-semibold text-primary">
                   {d.code || '—'}
                 </td>
-                <td className="px-4 py-3 font-semibold text-foreground text-sm">{d.name}</td>
+                <td className="px-4 py-3 font-semibold text-foreground text-sm uppercase tracking-wide">{d.name.toUpperCase()}</td>
                 <td className="px-4 py-3 text-muted-foreground text-sm">{d.type || '—'}</td>
                 <td className="px-4 py-3 text-foreground font-medium text-sm">{d.doctorCount}</td>
                 <td className="px-4 py-3">

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/ahms/backend/internal/access"
 	"github.com/ahms/backend/internal/models"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -13,6 +14,14 @@ import (
 
 // ErrNotFound is returned when a referral/encounter id doesn't match.
 var ErrNotFound = errors.New("referral not found")
+
+// ErrInvalidSourceEncounter is returned when the supplied source encounter
+// belongs to a different patient than the referral.
+var ErrInvalidSourceEncounter = errors.New("source encounter does not belong to the referred patient")
+
+// ErrPreferredDoctorDepartment is returned when the preferred receiving
+// doctor is not a doctor of the destination department.
+var ErrPreferredDoctorDepartment = errors.New("preferred doctor does not belong to the destination department")
 
 // Repository is the data-access layer for referrals. CreateWithNumber
 // issues the next REF-YYYY-NNNNNN number under a row lock on the year's
@@ -40,24 +49,39 @@ func NewRepository(db *gorm.DB) Repository {
 }
 
 // applyDoctorScope restricts referral queries to referrals the given
-// doctor is entitled to see: either on patients the doctor has treated,
-// or active referrals routed to the doctor's own department (the receiving
-// doctor must be able to review an incoming referral before creating the
-// destination encounter). A nil scope or a scope without a DoctorID leaves
-// the query unscoped (referring/receiving staff get full access).
+// doctor is entitled to see: patients the doctor has treated, or referrals
+// whose PreferredDoctorID is that doctor in an authorized workflow state.
+//
+// Department membership alone NEVER grants access: a referral addressed to
+// Doctor B must not be visible to every doctor in Doctor B's department.
+// A nil scope or a scope without a DoctorID leaves the query unscoped
+// (admin/receptionist keep their hospital-wide workflow).
 func applyDoctorScope(q *gorm.DB, scope *models.DataScope) *gorm.DB {
 	if scope == nil || scope.DoctorID == nil {
 		return q
 	}
-	// Note: referral_statuses must stay in sync with the active statuses
-	// service.Incoming uses (CREATED/RECEIVED/ACCEPTED/CONSULTATION_STARTED).
+	statuses := make([]interface{}, 0, len(access.ReferralAccessStatuses))
+	for _, s := range access.ReferralAccessStatuses {
+		statuses = append(statuses, s)
+	}
 	return q.Where(`(
 		EXISTS (SELECT 1 FROM encounters WHERE encounters.patient_id = referrals.patient_id AND encounters.doctor_id = ? AND encounters.deleted_at IS NULL)
 		OR (
-			referrals.status IN ('CREATED', 'RECEIVED', 'ACCEPTED', 'CONSULTATION_STARTED')
-			AND EXISTS (SELECT 1 FROM doctors WHERE doctors.id = ? AND doctors.department_id = referrals.to_department_id AND doctors.deleted_at IS NULL)
+			referrals.preferred_doctor_id = ? AND referrals.deleted_at IS NULL
+			AND referrals.status IN (`+placeholders(len(statuses))+`)
 		)
-	)`, *scope.DoctorID, *scope.DoctorID)
+	)`, append([]interface{}{*scope.DoctorID, *scope.DoctorID}, statuses...)...)
+}
+
+func placeholders(n int) string {
+	if n <= 0 {
+		return ""
+	}
+	s := "?"
+	for i := 1; i < n; i++ {
+		s += ", ?"
+	}
+	return s
 }
 
 func (r *repository) CreateWithNumber(referral *models.Referral) error {
@@ -69,6 +93,9 @@ func (r *repository) CreateWithNumber(referral *models.Referral) error {
 				return fmt.Errorf("source encounter not found")
 			}
 			return err
+		}
+		if enc.PatientID != referral.PatientID {
+			return ErrInvalidSourceEncounter
 		}
 		var patient models.Patient
 		if err := tx.First(&patient, "id = ?", referral.PatientID).Error; err != nil {
@@ -83,6 +110,18 @@ func (r *repository) CreateWithNumber(referral *models.Referral) error {
 				return fmt.Errorf("destination department not found")
 			}
 			return err
+		}
+		if referral.PreferredDoctorID != nil {
+			var preferred models.Doctor
+			if err := tx.First(&preferred, "id = ?", *referral.PreferredDoctorID).Error; err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					return fmt.Errorf("preferred doctor not found")
+				}
+				return err
+			}
+			if preferred.DepartmentID != referral.ToDepartmentID {
+				return ErrPreferredDoctorDepartment
+			}
 		}
 
 		year := time.Now().Year()
@@ -194,19 +233,25 @@ func (r *repository) AttachFile(att *models.ReferralAttachment) error {
 }
 
 // applyAttachmentDoctorScope restricts attachment queries to referrals
-// the given doctor is entitled to see — on patients the doctor treated, or
-// active referrals routed to the doctor's own department.
+// the given doctor is entitled to see — patients the doctor treated, or
+// referrals addressed to that doctor (never to their whole department).
 func applyAttachmentDoctorScope(q *gorm.DB, scope *models.DataScope, table string) *gorm.DB {
 	if scope == nil || scope.DoctorID == nil {
 		return q
 	}
+	statuses := make([]interface{}, 0, len(access.ReferralAccessStatuses))
+	for _, s := range access.ReferralAccessStatuses {
+		statuses = append(statuses, s)
+	}
+	args := []interface{}{*scope.DoctorID, *scope.DoctorID}
+	args = append(args, statuses...)
 	return q.Where(`EXISTS (SELECT 1 FROM referrals WHERE referrals.id = `+table+`.referral_id AND (
 		EXISTS (SELECT 1 FROM encounters WHERE encounters.patient_id = referrals.patient_id AND encounters.doctor_id = ? AND encounters.deleted_at IS NULL)
 		OR (
-			referrals.status IN ('CREATED', 'RECEIVED', 'ACCEPTED', 'CONSULTATION_STARTED')
-			AND EXISTS (SELECT 1 FROM doctors WHERE doctors.id = ? AND doctors.department_id = referrals.to_department_id AND doctors.deleted_at IS NULL)
+			referrals.preferred_doctor_id = ? AND referrals.deleted_at IS NULL
+			AND referrals.status IN (`+placeholders(len(statuses))+`)
 		)
-	))`, *scope.DoctorID, *scope.DoctorID)
+	))`, args...)
 }
 
 func (r *repository) FindAttachmentsByReferralID(referralID uuid.UUID, scope *models.DataScope) ([]models.ReferralAttachment, error) {

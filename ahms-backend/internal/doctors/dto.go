@@ -19,8 +19,7 @@ type CreateDoctorRequest struct {
 }
 
 // UpdateDoctorRequest is the payload for PUT /api/v1/doctors/{id}.
-// Login credentials are not editable here — that belongs to a future
-// account-management module.
+// Password is optional; when provided, it securely resets the linked user account login credential.
 type UpdateDoctorRequest struct {
 	FullName        string  `json:"full_name" binding:"required,min=2,max=150"`
 	Mobile          string  `json:"mobile" binding:"required,min=10,max=15"`
@@ -33,6 +32,7 @@ type UpdateDoctorRequest struct {
 	ConsultationFee float64 `json:"consultation_fee" binding:"gte=0"`
 	ImageUrl        string  `json:"image_url"`
 	IsActive        *bool   `json:"is_active" binding:"required"`
+	Password        string  `json:"password" binding:"omitempty,min=8"`
 }
 
 // DoctorResponse is the public shape of a doctor record.

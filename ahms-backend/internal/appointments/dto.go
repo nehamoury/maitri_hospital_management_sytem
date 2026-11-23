@@ -21,6 +21,9 @@ var StandardSlotSchedule = []string{
 type CreateAppointmentRequest struct {
 	PatientID       string `json:"patient_id" binding:"required,uuid"`
 	DoctorID        string `json:"doctor_id" binding:"required,uuid"`
+	// DepartmentID is optional legacy-friendly input; when supplied it must
+	// match the selected doctor's own department.
+	DepartmentID    string `json:"department_id" binding:"omitempty,uuid"`
 	AppointmentDate string `json:"appointment_date" binding:"required,datetime=2006-01-02"`
 	Reason          string `json:"reason" binding:"max=500"`
 	TimeSlot        string `json:"time_slot" binding:"max=12"`

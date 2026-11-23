@@ -183,7 +183,7 @@ export default function PortalAppointments() {
                       }}
                       className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm transition-colors hover:bg-slate-50 hover:text-teal-700 ${selectedDeptId === d.id ? 'bg-teal-50/30 text-teal-700 font-semibold' : 'text-slate-600'}`}
                     >
-                      {d.name}
+                      {d.name.toUpperCase()}
                       {selectedDeptId === d.id && <Check className="h-4 w-4" />}
                     </button>
                   ))}

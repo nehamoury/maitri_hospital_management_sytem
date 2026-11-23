@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/ahms/backend/internal/access"
 	"github.com/ahms/backend/internal/models"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -18,12 +19,18 @@ var ErrNotFound = errors.New("encounter not found")
 // registered on the requested day. The hospital's daily token cap is 30.
 var ErrTokenLimitReached = errors.New("daily token limit reached (30) for this doctor")
 
+// ErrDepartmentDoctorMismatch is returned when an encounter is booked with a
+// doctor who does not belong to the selected department.
+var ErrDepartmentDoctorMismatch = errors.New("selected doctor does not belong to the selected department")
+
 // Repository is the data-access layer for encounters. CreateWithToken
 // assigns the next sequential token for (DoctorID, VisitDate) inside a
 // transaction that row-locks the doctor row, so concurrent registrations
 // for the same doctor on the same day can never collide.
 type Repository interface {
 	CreateWithToken(e *models.Encounter) error
+	// PatientAccessible applies the central doctor/patient access policy.
+	PatientAccessible(patientID, doctorID uuid.UUID) (bool, error)
 	FindAll(patientID, departmentID, doctorID *uuid.UUID, status string, date *time.Time, encounterType string, scope *models.DataScope) ([]models.Encounter, error)
 	FindByID(id uuid.UUID, scope *models.DataScope) (*models.Encounter, error)
 	FindByAdmissionID(admissionID uuid.UUID, scope *models.DataScope) ([]models.Encounter, error)
@@ -61,6 +68,9 @@ func (r *repository) CreateWithToken(e *models.Encounter) error {
 			return err
 		}
 
+		if doctor.DepartmentID != e.DepartmentID {
+			return ErrDepartmentDoctorMismatch
+		}
 		var dept models.Department
 		if err := tx.First(&dept, "id = ?", e.DepartmentID).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -109,8 +119,20 @@ func (r *repository) CreateWithToken(e *models.Encounter) error {
 	})
 }
 
+// PatientAccessible reports whether the doctor has a direct care
+// relationship with the patient (appointment, encounter or referral).
+func (r *repository) PatientAccessible(patientID, doctorID uuid.UUID) (bool, error) {
+	clause, args := access.PatientAccessClause("patients.id", doctorID)
+	var count int64
+	err := r.db.Model(&models.Patient{}).
+		Where("patients.id = ?", patientID).
+		Where(clause, args...).
+		Count(&count).Error
+	return count > 0, err
+}
+
 func (r *repository) FindAll(patientID, departmentID, doctorID *uuid.UUID, status string, date *time.Time, encounterType string, scope *models.DataScope) ([]models.Encounter, error) {
-	query := r.db.Preload("Patient").Preload("Department").Preload("Doctor", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).Preload("Doctor.User", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
+	query := r.db.Preload("Patient", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).Preload("Department").Preload("Doctor", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).Preload("Doctor.User", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
 		Order("visit_date desc, token_number asc")
 
 	if patientID != nil {
@@ -148,7 +170,7 @@ func (r *repository) FindAll(patientID, departmentID, doctorID *uuid.UUID, statu
 // record link, so printouts can resolve the admission's case history.
 func (r *repository) FindByAdmissionID(admissionID uuid.UUID, scope *models.DataScope) ([]models.Encounter, error) {
 	query := r.db.
-		Preload("Patient").
+		Preload("Patient", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
 		Preload("Department").
 		Preload("Doctor", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
 		Preload("Doctor.User", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
@@ -166,7 +188,7 @@ func (r *repository) FindByAdmissionID(admissionID uuid.UUID, scope *models.Data
 func (r *repository) FindByID(id uuid.UUID, scope *models.DataScope) (*models.Encounter, error) {
 	var e models.Encounter
 	err := r.db.
-		Preload("Patient").
+		Preload("Patient", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
 		Preload("Department").
 		Preload("Doctor", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
 		Preload("Doctor.User", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).

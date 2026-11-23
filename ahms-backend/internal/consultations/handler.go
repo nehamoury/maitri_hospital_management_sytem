@@ -2,6 +2,7 @@ package consultations
 
 import (
 	"errors"
+	"log"
 	"net/http"
 
 	"github.com/ahms/backend/internal/audit"
@@ -71,6 +72,7 @@ func (h *Handler) Create(c *gin.Context) {
 			utils.Fail(c, http.StatusNotFound, "encounter or doctor record not found")
 			return
 		}
+		log.Printf("consultation create rejected: %v", err)
 		utils.Fail(c, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -137,6 +139,7 @@ func (h *Handler) Update(c *gin.Context) {
 			utils.Fail(c, http.StatusNotFound, "consultation not found")
 			return
 		}
+		log.Printf("consultation update rejected (id=%s): %v", id, err)
 		utils.Fail(c, http.StatusBadRequest, err.Error())
 		return
 	}

@@ -225,99 +225,428 @@ func renderPrescriptionHTML(p *models.Prescription) string {
 	doctor := p.Doctor
 	doctorUser := doctor.User
 
-	dateStr := ""
+	dateStr := time.Now().Format("02 Jan 2006")
 	if !p.CreatedAt.IsZero() {
 		dateStr = p.CreatedAt.Format("02 Jan 2006")
 	}
 
+	docName := doctorUser.FullName
+	if docName == "" {
+		docName = "Ayurvedic Physician"
+	}
+	if !strings.HasPrefix(strings.ToLower(docName), "dr") {
+		docName = "Dr. " + docName
+	}
+
 	var rows strings.Builder
-	for _, it := range p.Items {
-		fmt.Fprintf(&rows, `<tr>
-			<td>%s</td>
-			<td>%s</td>
-			<td>%s</td>
-			<td>%s</td>
-			<td>%s</td>
-			<td>%d</td>
-			<td>%s</td>
+	for idx, it := range p.Items {
+		freqDur := strings.TrimSpace(it.Frequency + " " + it.Duration)
+		if freqDur == "" {
+			freqDur = "—"
+		}
+		route := it.Route
+		if route == "" {
+			route = "Oral"
+		}
+		anupana := it.Anupana
+		if it.Instructions != "" {
+			if anupana != "" {
+				anupana += " (" + it.Instructions + ")"
+			} else {
+				anupana = it.Instructions
+			}
+		}
+		if anupana == "" {
+			anupana = "—"
+		}
+
+		bgClass := ""
+		if idx%2 == 1 {
+			bgClass = ` style="background-color:#f8fafc;"`
+		}
+
+		fmt.Fprintf(&rows, `<tr%s>
+			<td style="text-align:center;font-weight:600;color:#64748b;">%d</td>
+			<td><strong style="color:#0f172a;font-size:13px;">%s</strong></td>
+			<td style="color:#334155;">%s</td>
+			<td style="text-align:center;color:#0f766e;font-weight:600;">%s</td>
+			<td style="text-align:center;color:#334155;">%s</td>
+			<td style="text-align:center;color:#64748b;font-size:11px;">%s</td>
+			<td style="text-align:center;font-weight:700;color:#0f172a;font-size:13px;">%d</td>
+			<td style="color:#475569;font-size:11px;">%s</td>
 		</tr>`,
+			bgClass,
+			idx+1,
 			htmlEscape(it.Medicine),
 			htmlEscape(it.Formulation),
 			htmlEscape(it.Dose),
-			htmlEscape(it.Frequency+" "+it.Duration),
-			htmlEscape(it.Route),
+			htmlEscape(freqDur),
+			htmlEscape(route),
 			it.Quantity,
-			htmlEscape(it.Anupana),
+			htmlEscape(anupana),
 		)
+	}
+
+	notesBlock := ""
+	if strings.TrimSpace(p.Notes) != "" {
+		notesBlock = fmt.Sprintf(`
+		<div style="margin-top:16px;padding:12px 14px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:6px;">
+			<div style="font-weight:700;font-size:12px;color:#166534;margin-bottom:4px;text-transform:uppercase;letter-spacing:0.5px;">
+				Advice &amp; Pathya / Apathya (पथ्य / अपथ्य एवं आहार-विहार निर्देश):
+			</div>
+			<div style="font-size:12px;color:#1e293b;line-height:1.5;white-space:pre-wrap;">%s</div>
+		</div>`, htmlEscape(p.Notes))
+	}
+
+	statusColor := "#047857"
+	statusBg := "#ecfdf5"
+	statusBorder := "#a7f3d0"
+	if p.Status == "CANCELLED" {
+		statusColor = "#b91c1c"
+		statusBg = "#fef2f2"
+		statusBorder = "#fecaca"
 	}
 
 	return fmt.Sprintf(`<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Prescription</title>
+<title>Prescription - %s</title>
 <style>
-  body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0}
-  .hdr{border-bottom:3px double #333;padding-bottom:8px;text-align:center}
-  .hdr h1{margin:0;font-size:20px}
-  .hdr .sub{font-size:12px;color:#555}
-  .meta{width:100%%;margin:14px 0;font-size:13px}
-  .meta td{padding:3px 0}
-  .meta .lbl{font-weight:bold;width:120px}
-  table.items{width:100%%;border-collapse:collapse;font-size:12px;margin-top:8px}
-  table.items th,table.items td{border:1px solid #888;padding:6px 8px;text-align:left}
-  table.items th{background:#eee}
-  .status{margin:12px 0;padding:8px 10px;border:1px solid #999;font-size:13px}
-  .sig{margin-top:40px}
-  .sig td{width:50%%;padding-top:6px}
-  .sig .line{border-top:1px solid #333;width:220px;display:inline-block;font-size:13px}
-  .foot{margin-top:40px;border-top:1px solid #999;font-size:12px;color:#555;text-align:center}
-  @media print{@page{margin:12mm}}
+  @page {
+    size: A4 portrait;
+    margin: 12mm 15mm;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    color: #0f172a;
+    background: #fff;
+    margin: 0;
+    padding: 0;
+    font-size: 12px;
+    line-height: 1.4;
+  }
+  .doc-wrapper {
+    max-width: 820px;
+    margin: 0 auto;
+    padding: 10px;
+  }
+  /* Letterhead Header */
+  .letterhead {
+    border-bottom: 2.5px solid #0f766e;
+    padding-bottom: 12px;
+    margin-bottom: 14px;
+    position: relative;
+    text-align: center;
+  }
+  .hosp-title {
+    font-size: 21px;
+    font-weight: 800;
+    color: #065f46;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    margin: 0 0 4px 0;
+  }
+  .hosp-sub {
+    font-size: 11px;
+    color: #475569;
+    font-weight: 500;
+    margin-bottom: 8px;
+  }
+  .doc-badge-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-top: 1px solid #e2e8f0;
+    padding-top: 8px;
+    margin-top: 6px;
+  }
+  .doc-badge {
+    display: inline-block;
+    background: #0f766e;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 3px 14px;
+    border-radius: 4px;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+  }
+  .status-pill {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    background: %s;
+    color: %s;
+    border: 1px solid %s;
+  }
+
+  /* Patient & Consultation Meta Box */
+  .meta-card {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 12px 14px;
+    margin-bottom: 16px;
+  }
+  .meta-grid {
+    width: 100%%;
+    border-collapse: collapse;
+  }
+  .meta-grid td {
+    padding: 4px 6px;
+    font-size: 12px;
+    vertical-align: top;
+  }
+  .meta-lbl {
+    width: 115px;
+    color: #64748b;
+    font-weight: 600;
+    font-size: 11px;
+    text-transform: uppercase;
+  }
+  .meta-val {
+    color: #0f172a;
+    font-weight: 600;
+  }
+  .uhid-tag {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    background: #e2e8f0;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-weight: 700;
+    color: #0f766e;
+    font-size: 11px;
+  }
+
+  /* Rx Symbol Heading */
+  .rx-heading {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .rx-symbol {
+    font-size: 26px;
+    font-weight: 900;
+    font-family: "Times New Roman", Times, serif;
+    color: #0f766e;
+    line-height: 1;
+  }
+  .rx-label {
+    font-size: 12px;
+    font-weight: 700;
+    color: #334155;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  /* Medicines Table */
+  table.med-table {
+    width: 100%%;
+    border-collapse: collapse;
+    margin-top: 4px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  table.med-table th {
+    background: #0f766e;
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 7px 8px;
+    text-align: left;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+    border-right: 1px solid rgba(255,255,255,0.15);
+  }
+  table.med-table td {
+    padding: 7px 8px;
+    border-bottom: 1px solid #e2e8f0;
+    border-right: 1px solid #e2e8f0;
+    font-size: 11.5px;
+    vertical-align: middle;
+  }
+  table.med-table tr:last-child td {
+    border-bottom: none;
+  }
+
+  /* Doctor Signature Section */
+  .sig-section {
+    margin-top: 35px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    padding: 0 10px;
+  }
+  .instructions-note {
+    font-size: 11px;
+    color: #64748b;
+    max-width: 440px;
+    line-height: 1.4;
+  }
+  .sig-box {
+    text-align: center;
+    width: 220px;
+  }
+  .sig-line {
+    border-top: 1.5px solid #0f172a;
+    padding-top: 5px;
+    font-weight: 700;
+    color: #0f172a;
+    font-size: 12px;
+  }
+  .sig-doc-name {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #0f766e;
+    margin-top: 2px;
+  }
+  .sig-doc-dept {
+    font-size: 10.5px;
+    color: #64748b;
+  }
+
+  /* Footer */
+  .doc-footer {
+    margin-top: 30px;
+    border-top: 1px solid #cbd5e1;
+    padding-top: 10px;
+    text-align: center;
+  }
+  .motto {
+    font-size: 12px;
+    font-weight: 600;
+    color: #065f46;
+    letter-spacing: 0.5px;
+    margin-bottom: 4px;
+  }
+  .foot-sub {
+    font-size: 10.5px;
+    color: #94a3b8;
+  }
+
+  @media print {
+    body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .doc-wrapper { padding: 0; max-width: 100%%; }
+  }
 </style>
 </head>
 <body>
-  <div class="hdr">
-    <h1>Maitri Ayurvedic Medical College &amp; Hospital</h1>
-    <div class="sub">Anjora, G.E. Road, Durg, Chhattisgarh — 491001 · Ph. +91 788 2623456</div>
-    <strong>Prescription</strong>
+  <div class="doc-wrapper">
+    <!-- Header -->
+    <div class="letterhead">
+      <div class="hosp-title">Maitri Ayurvedic Medical College &amp; Hospital</div>
+      <div class="hosp-sub">Anjora, G.E. Road, Durg, Chhattisgarh — 491001 &nbsp;·&nbsp; Phone: +91 788 2623456 &nbsp;·&nbsp; Emergency: 108</div>
+      <div class="doc-badge-row">
+        <span class="doc-badge">Medical Prescription (चिकित्सा परामर्श)</span>
+        <span class="status-pill">Status: %s</span>
+      </div>
+    </div>
+
+    <!-- Patient Meta Box -->
+    <div class="meta-card">
+      <table class="meta-grid">
+        <tr>
+          <td class="meta-lbl">Patient Name</td>
+          <td class="meta-val" style="font-size:13px;color:#0f766e;">%s</td>
+          <td class="meta-lbl">Date &amp; Time</td>
+          <td class="meta-val">%s</td>
+        </tr>
+        <tr>
+          <td class="meta-lbl">UHID</td>
+          <td><span class="uhid-tag">%s</span></td>
+          <td class="meta-lbl">Department</td>
+          <td class="meta-val">%s</td>
+        </tr>
+        <tr>
+          <td class="meta-lbl">Age / Gender</td>
+          <td class="meta-val">%d Yrs &nbsp;/&nbsp; %s</td>
+          <td class="meta-lbl">Consultant Doctor</td>
+          <td class="meta-val">%s</td>
+        </tr>
+        <tr>
+          <td class="meta-lbl">Prescription ID</td>
+          <td class="meta-val" style="font-family:monospace;font-size:11px;color:#64748b;">%s</td>
+          <td class="meta-lbl">Qualification</td>
+          <td class="meta-val" style="color:#64748b;">%s</td>
+        </tr>
+      </table>
+    </div>
+
+    <!-- Rx Symbol & Table -->
+    <div class="rx-heading">
+      <span class="rx-symbol">&#8478;</span>
+      <span class="rx-label">Prescribed Medicines &amp; Regimen (निर्धारित औषधियां)</span>
+    </div>
+
+    <table class="med-table">
+      <thead>
+        <tr>
+          <th style="width:34px;text-align:center;">#</th>
+          <th>Medicine Name</th>
+          <th>Formulation</th>
+          <th style="text-align:center;">Dose</th>
+          <th style="text-align:center;">Frequency &amp; Duration</th>
+          <th style="text-align:center;">Route</th>
+          <th style="width:48px;text-align:center;">Qty</th>
+          <th>Anupana &amp; Instructions</th>
+        </tr>
+      </thead>
+      <tbody>
+        %s
+      </tbody>
+    </table>
+
+    <!-- Notes & Pathya / Apathya -->
+    %s
+
+    <!-- Signatures -->
+    <div class="sig-section">
+      <div class="instructions-note">
+        <strong>Important Instructions:</strong><br>
+        1. Take Ayurvedic medicines strictly as directed with the specified Anupana (Warm water / Milk / Honey).<br>
+        2. In case of any adverse symptoms, please contact the OPD helpline or visit immediately.
+      </div>
+      <div class="sig-box">
+        <div style="height:40px;"></div>
+        <div class="sig-line">Doctor&rsquo;s Signature / Seal</div>
+        <div class="sig-doc-name">%s</div>
+        <div class="sig-doc-dept">%s · %s</div>
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <div class="doc-footer">
+      <div class="motto">&#x0965; सर्वे भवन्तु सुखिनः सर्वे सन्तु निरामयाः &#x0965;</div>
+      <div class="foot-sub">This is a verified digital prescription generated on %s &nbsp;·&nbsp; Maitri Ayurvedic Medical College &amp; Hospital</div>
+    </div>
   </div>
-
-  <table class="meta">
-    <tr><td class="lbl">Prescription ID</td><td>%s</td><td class="lbl">Date</td><td>%s</td></tr>
-    <tr><td class="lbl">Patient</td><td>%s</td><td class="lbl">UHID</td><td>%s</td></tr>
-    <tr><td class="lbl">Age / Sex</td><td>%d yrs / %s</td><td class="lbl">Department</td><td>%s</td></tr>
-    <tr><td class="lbl">Doctor</td><td>%s</td><td class="lbl">Qualification</td><td>%s</td></tr>
-  </table>
-
-  <div class="status">Prescription Status: <strong>%s</strong></div>
-
-  <table>
-    <thead>
-      <tr><th>S</th><th>Medicine</th><th>Formulation</th><th>Dose</th><th>Freq / Duration</th><th>Qty</th><th>Anupana</th></tr>
-    </thead>
-    <tbody>%s</tbody>
-  </table>
-
-  <div class="sig">
-    <div style="float:right;text-align:center"><span class="line">Doctor&rsquo;s Signature</span></div>
-    <div style="clear:both"></div>
-  </div>
-
-  <div class="foot">This is a computer-generated prescription. &mdash; Generated %s</div>
 </body>
 </html>`,
-		htmlEscape(p.ID.String()),
-		dateStr,
 		htmlEscape(patient.FullName),
+		statusBg, statusColor, statusBorder,
+		htmlEscape(p.Status),
+		htmlEscape(patient.FullName),
+		dateStr,
 		htmlEscape(patient.UHID),
+		htmlEscape(department.Name),
 		patient.Age,
 		htmlEscape(patient.Gender),
-		htmlEscape(department.Name),
-		htmlEscape(doctorUser.FullName),
+		htmlEscape(docName),
+		htmlEscape(p.ID.String()[:8]),
 		htmlEscape(doctor.Qualification),
-		htmlEscape(p.Status),
 		rows.String(),
-		time.Now().Format("02 Jan 2006 15:04"),
+		notesBlock,
+		htmlEscape(docName),
+		htmlEscape(department.Name),
+		htmlEscape(doctor.Qualification),
+		time.Now().Format("02 Jan 2006, 15:04"),
 	)
 }
 

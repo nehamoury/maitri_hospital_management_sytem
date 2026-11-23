@@ -1,6 +1,7 @@
 package encounters
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -9,10 +10,11 @@ import (
 )
 
 type fakeRepo struct {
-	created    []*models.Encounter
-	byID       *models.Encounter
-	err        error
-	updateErr  error
+	created         []*models.Encounter
+	byID            *models.Encounter
+	err             error
+	updateErr       error
+	patientAccessible bool
 }
 
 func (f *fakeRepo) CreateWithToken(e *models.Encounter) error {
@@ -54,6 +56,10 @@ func (f *fakeRepo) UpdateStatus(id uuid.UUID, status string, scope *models.DataS
 
 func (f *fakeRepo) SetReferral(id uuid.UUID, referralID uuid.UUID) error { return nil }
 
+func (f *fakeRepo) PatientAccessible(patientID, doctorID uuid.UUID) (bool, error) {
+	return f.patientAccessible, nil
+}
+
 func newTestService(f *fakeRepo) Service {
 	return NewService(f)
 }
@@ -68,7 +74,7 @@ func TestEncounterCreateHappyPath(t *testing.T) {
 		DoctorID:      uuid.NewString(),
 		EncounterType: "OPD",
 		VisitType:     "NEW",
-	}, uuid.New())
+	}, uuid.New(), nil)
 
 	if err != nil {
 		t.Fatalf("create should succeed, got %v", err)
@@ -95,7 +101,7 @@ func TestEncounterCreateDefaultsToOPDAndNew(t *testing.T) {
 		PatientID:    uuid.NewString(),
 		DepartmentID: uuid.NewString(),
 		DoctorID:     uuid.NewString(),
-	}, uuid.New())
+	}, uuid.New(), nil)
 
 	if err != nil {
 		t.Fatalf("create should succeed, got %v", err)
@@ -116,7 +122,7 @@ func TestEncounterCreateRejectsInvalidUUID(t *testing.T) {
 		PatientID:    "not-a-uuid",
 		DepartmentID: uuid.NewString(),
 		DoctorID:     uuid.NewString(),
-	}, uuid.New())
+	}, uuid.New(), nil)
 
 	if err == nil {
 		t.Fatal("invalid patient id must return an error")
@@ -135,7 +141,7 @@ func TestEncounterCreateRejectsBadVisitDate(t *testing.T) {
 		DepartmentID: uuid.NewString(),
 		DoctorID:     uuid.NewString(),
 		VisitDate:    "03/08/2026",
-	}, uuid.New())
+	}, uuid.New(), nil)
 
 	if err == nil {
 		t.Fatal("invalid visit date must return an error")
@@ -149,6 +155,63 @@ func TestEncounterUpdateStatusNotFound(t *testing.T) {
 	_, err := svc.UpdateStatus(uuid.New(), models.EncounterCompleted, nil)
 	if err == nil {
 		t.Fatal("updating a missing encounter must return ErrNotFound")
+	}
+}
+
+func TestDoctorCannotOpenEncounterForUnrelatedPatient(t *testing.T) {
+	repo := &fakeRepo{patientAccessible: false}
+	svc := newTestService(repo)
+	doctorID := uuid.New()
+	scope := &models.DataScope{Role: models.RoleDoctor, DoctorID: &doctorID}
+
+	_, err := svc.Create(CreateEncounterRequest{
+		PatientID:    uuid.NewString(),
+		DepartmentID: uuid.NewString(),
+		DoctorID:     doctorID.String(),
+	}, uuid.New(), scope)
+
+	if !errors.Is(err, ErrPatientAccessDenied) {
+		t.Fatalf("expected ErrPatientAccessDenied, got %v", err)
+	}
+	if len(repo.created) != 0 {
+		t.Fatal("unauthorized encounter must not be persisted")
+	}
+}
+
+func TestDoctorCannotOpenEncounterForAnotherDoctor(t *testing.T) {
+	repo := &fakeRepo{patientAccessible: true}
+	svc := newTestService(repo)
+	doctorID := uuid.New()
+	scope := &models.DataScope{Role: models.RoleDoctor, DoctorID: &doctorID}
+
+	_, err := svc.Create(CreateEncounterRequest{
+		PatientID:    uuid.NewString(),
+		DepartmentID: uuid.NewString(),
+		DoctorID:     uuid.NewString(),
+	}, uuid.New(), scope)
+
+	if !errors.Is(err, ErrPatientAccessDenied) {
+		t.Fatalf("expected ErrPatientAccessDenied, got %v", err)
+	}
+}
+
+func TestDoctorCanOpenEncounterForReferredPatient(t *testing.T) {
+	repo := &fakeRepo{patientAccessible: true}
+	svc := newTestService(repo)
+	doctorID := uuid.New()
+	scope := &models.DataScope{Role: models.RoleDoctor, DoctorID: &doctorID}
+
+	e, err := svc.Create(CreateEncounterRequest{
+		PatientID:    uuid.NewString(),
+		DepartmentID: uuid.NewString(),
+		DoctorID:     doctorID.String(),
+	}, uuid.New(), scope)
+
+	if err != nil {
+		t.Fatalf("authorized referral should allow encounter creation, got %v", err)
+	}
+	if e.DoctorID != doctorID {
+		t.Fatalf("encounter must belong to the authenticated doctor")
 	}
 }
 

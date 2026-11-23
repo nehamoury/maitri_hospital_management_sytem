@@ -42,8 +42,8 @@ export function DepartmentCard({ name, description, subtitle, code, type, fee, s
 
         {/* Text Details */}
         <div className="flex-1 flex flex-col">
-          <h3 className="text-base sm:text-lg font-semibold leading-snug text-slate-800 dark:text-slate-100">
-            {name}
+          <h3 className="text-base sm:text-lg font-semibold leading-snug text-slate-800 dark:text-slate-100 uppercase tracking-wide">
+            {name.toUpperCase()}
           </h3>
 
           {(type || subtitle) && (

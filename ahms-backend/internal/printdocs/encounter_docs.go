@@ -127,8 +127,12 @@ func (h *Handler) loadConsultation(c *gin.Context) (*models.Consultation, *model
 	}
 	con, err := h.consultations.GetByID(id, scopeFrom(c))
 	if err != nil {
-		notFound(c, "consultation not found")
-		return nil, nil, false
+		// Fallback: try resolving by Encounter ID in case caller passed encounter id
+		con, err = h.consultations.GetByEncounterID(id, scopeFrom(c))
+		if err != nil {
+			notFound(c, "consultation not found")
+			return nil, nil, false
+		}
 	}
 	enc, err := h.encounters.GetByID(con.EncounterID, scopeFrom(c))
 	if err != nil {

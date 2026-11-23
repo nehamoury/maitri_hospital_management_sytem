@@ -75,6 +75,7 @@ const (
 	RegistrationTypeWalkIn   = "WALK_IN"
 	RegistrationTypeOnline   = "ONLINE"
 	RegistrationTypeReferral = "REFERRAL"
+	RegistrationTypeCamp     = "CAMP"
 )
 
 func (Patient) TableName() string {

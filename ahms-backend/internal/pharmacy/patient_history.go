@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ahms/backend/internal/access"
 	"github.com/ahms/backend/internal/models"
 	"github.com/ahms/backend/internal/utils"
 	"github.com/gin-gonic/gin"
@@ -59,17 +60,12 @@ type PatientDispensingReturn struct {
 
 // PatientDispensingHistory loads the patient's dispensing and return history.
 // Access is bounded by the caller's data scope so a doctor can only read
-// patients they have encountered; pharmacy/admin roles get the full patient
-// history for their tenant.
+// patients they are authorized to access; pharmacy/admin roles get the full
+// patient history for their tenant.
 func (r *repository) PatientDispensingHistory(patientID uuid.UUID, scope *models.DataScope) (*PatientDispensingHistoryResponse, error) {
 	var patient models.Patient
 	patientQuery := r.db.Where("patients.id = ?", patientID)
-	if scope != nil && scope.DoctorID != nil {
-		patientQuery = patientQuery.Where(
-			"EXISTS (SELECT 1 FROM encounters WHERE encounters.patient_id = patients.id AND encounters.doctor_id = ? AND encounters.deleted_at IS NULL)",
-			*scope.DoctorID,
-		)
-	}
+	patientQuery = access.ApplyPatientAccess(patientQuery, scope, "patients.id")
 	if err := patientQuery.First(&patient).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrNotFound

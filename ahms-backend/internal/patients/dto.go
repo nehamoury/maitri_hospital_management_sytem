@@ -47,7 +47,7 @@ type CreatePatientRequest struct {
 	ChronicDiseases   string  `json:"chronic_diseases"`
 	CurrentMedication string  `json:"current_medication"`
 
-	RegistrationType string `json:"registration_type" binding:"omitempty,oneof=WALK_IN ONLINE REFERRAL"`
+	RegistrationType string `json:"registration_type" binding:"omitempty,oneof=WALK_IN ONLINE REFERRAL CAMP"`
 	ReferredBy       string `json:"referred_by" binding:"max=150"`
 	Branch           string `json:"branch" binding:"max=100"`
 	Remarks          string `json:"remarks"`
@@ -97,12 +97,12 @@ type UpdatePatientRequest struct {
 	ChronicDiseases   string  `json:"chronic_diseases"`
 	CurrentMedication string  `json:"current_medication"`
 
-	RegistrationType string `json:"registration_type" binding:"omitempty,oneof=WALK_IN ONLINE REFERRAL"`
+	RegistrationType string `json:"registration_type" binding:"omitempty,oneof=WALK_IN ONLINE REFERRAL CAMP"`
 	ReferredBy       string `json:"referred_by" binding:"max=150"`
 	Branch           string `json:"branch" binding:"max=100"`
 	Remarks          string `json:"remarks"`
 
-	IsActive *bool `json:"is_active" binding:"required"`
+	IsActive *bool `json:"is_active"`
 }
 
 // PatientResponse is the public shape of a patient record.
