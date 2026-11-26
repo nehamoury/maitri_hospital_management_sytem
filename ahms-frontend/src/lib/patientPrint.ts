@@ -41,6 +41,9 @@ export interface PatientSlipData {
   created_at?: string
   department_name?: string
   room_no?: string
+  treatment_summary?: string
+  doctor_assigned?: string
+  clinical_status?: string
 }
 
 const escBlank = (s?: string | number | null) => {
@@ -577,18 +580,21 @@ export function printPatientsList(patients: PatientSlipData[], filterQuery?: str
     .map((p, idx) => {
       const addr = [p.city, p.state].filter(Boolean).join(', ') || p.address || '—'
       const reg = p.created_at ? new Date(p.created_at).toLocaleDateString('en-IN') : '—'
-      const statusBadge = p.is_active !== false ? 'ACTIVE' : 'INACTIVE'
-      const statusColor = p.is_active !== false ? '#16A34A' : '#DC2626'
+      const genderAge = [p.gender || '—', p.age ? `${p.age}y` : ''].filter(Boolean).join(' / ')
+      const blood = p.blood_group || '—'
+      const treatment = p.treatment_summary || p.chronic_diseases || 'General OPD'
+      const doctor = p.doctor_assigned || p.referred_by || '—'
 
       return `<tr>
         <td style="text-align: center; color: #64748B;">${idx + 1}</td>
         <td style="font-weight: 700; color: #0F766E;">${esc(p.uhid)}</td>
         <td style="font-weight: 700; color: #0F172A;">${esc(p.full_name)}</td>
-        <td>${esc(p.gender)}</td>
-        <td style="text-align: center;">${esc(p.age)}</td>
+        <td>${esc(genderAge)}</td>
+        <td style="text-align: center; font-weight: 700; color: #B91C1C;">${esc(blood)}</td>
         <td>${esc(p.mobile)}</td>
         <td>${esc(addr)}</td>
-        <td style="text-align: center; font-weight: 700; color: ${statusColor}; font-size: 10px;">${statusBadge}</td>
+        <td>${esc(treatment)}</td>
+        <td>${esc(doctor)}</td>
         <td style="text-align: center; color: #475569; font-size: 10px;">${reg}</td>
       </tr>`
     })
@@ -704,15 +710,16 @@ export function printPatientsList(patients: PatientSlipData[], filterQuery?: str
   <table>
     <thead>
       <tr>
-        <th style="width: 4%; text-align: center;">#</th>
-        <th style="width: 15%;">UHID</th>
-        <th style="width: 18%;">Patient Name</th>
-        <th style="width: 8%;">Gender</th>
-        <th style="width: 6%; text-align: center;">Age</th>
-        <th style="width: 13%;">Mobile</th>
-        <th style="width: 18%;">Address / City</th>
-        <th style="width: 8%; text-align: center;">Status</th>
-        <th style="width: 10%; text-align: center;">Reg. Date</th>
+        <th style="width: 3%; text-align: center;">#</th>
+        <th style="width: 11%;">UHID</th>
+        <th style="width: 14%;">Patient Name</th>
+        <th style="width: 9%;">Gender / Age</th>
+        <th style="width: 6%; text-align: center;">Blood</th>
+        <th style="width: 11%;">Mobile</th>
+        <th style="width: 15%;">Address / City</th>
+        <th style="width: 13%;">Treatment / Complaint</th>
+        <th style="width: 11%;">Doctor Assigned</th>
+        <th style="width: 7%; text-align: center;">Reg. Date</th>
       </tr>
     </thead>
     <tbody>

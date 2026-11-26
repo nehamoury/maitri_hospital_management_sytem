@@ -1041,3 +1041,51 @@ func TestCreateDietPlanRejectsPatientMismatch(t *testing.T) {
 		t.Fatalf("expected ErrPatientMismatch, got %v", err)
 	}
 }
+
+func TestSaveDietPlanMenuAutoGeneratesTodaysMealsIdempotently(t *testing.T) {
+	s, f := newTestService()
+	admID := seedActiveAdmission(f)
+	planID := seedActivePlan(f, admID)
+	today := todayInKolkata()
+	todayUTC := time.Date(today.Year(), today.Month(), today.Day(), 0, 0, 0, 0, time.UTC)
+	f.plans[planID].StartDate = todayUTC
+	f.plans[planID].EndDate = todayUTC.AddDate(0, 0, 2)
+	group, item := seedGroupAndItems(t, s)
+
+	req := SaveDietPlanMenuRequest{
+		Days: []DietPlanMenuDayInput{{
+			DayNo: 1,
+			Meals: []DietPlanMenuMealInput{
+				{
+					MealType: models.MealTypeBreakfast,
+					Groups: []DietPlanMenuGroupInput{{
+						GroupID: group.ID.String(),
+						Items:   []DietPlanMenuItemInput{{FoodItemID: strPtr(item.ID.String())}},
+					}},
+				},
+				{
+					MealType: models.MealTypeLunch,
+					Groups: []DietPlanMenuGroupInput{{
+						GroupID: group.ID.String(),
+						Items:   []DietPlanMenuItemInput{{Text: "Lauki Sabzi"}},
+					}},
+				},
+			},
+		}},
+	}
+
+	if _, err := s.SaveDietPlanMenu(planID, req, nil); err != nil {
+		t.Fatalf("SaveDietPlanMenu failed: %v", err)
+	}
+	if len(f.meals) != 2 {
+		t.Fatalf("expected 2 auto-generated meals for today, got %d", len(f.meals))
+	}
+
+	// Saving the menu a second time must remain idempotent (no duplicate meals).
+	if _, err := s.SaveDietPlanMenu(planID, req, nil); err != nil {
+		t.Fatalf("second SaveDietPlanMenu failed: %v", err)
+	}
+	if len(f.meals) != 2 {
+		t.Fatalf("expected 2 meals after idempotent re-save, got %d", len(f.meals))
+	}
+}

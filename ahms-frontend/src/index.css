@@ -233,6 +233,37 @@
   h6 { font-size: 0.9375rem; }
 }
 
+/* ─── Smooth Scrolling (Lenis) ───────────────────────── */
+/* Lenis needs <html>/<body> to size themselves from content. The base layer
+   above pins them to 100% for the full-height app shells, so these unlayered
+   rules win whenever Lenis is active. */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+
+/* Native `scroll-behavior: smooth` fights Lenis' own animation, so disable it
+   for as long as Lenis is driving the scroll. */
+html.lenis {
+  scroll-behavior: auto !important;
+}
+
+.lenis:not(.lenis-autoToggle).lenis-stopped {
+  overflow: clip;
+}
+
+.lenis [data-lenis-prevent],
+.lenis [data-lenis-prevent-wheel],
+.lenis [data-lenis-prevent-touch],
+.lenis [data-lenis-prevent-vertical],
+.lenis [data-lenis-prevent-horizontal] {
+  overscroll-behavior: contain;
+}
+
+.lenis.lenis-smooth iframe {
+  pointer-events: none;
+}
+
 /* ─── New UI Utility Classes ─────────────────────────── */
 @utility container-page {
   margin-inline: auto;

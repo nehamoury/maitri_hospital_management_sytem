@@ -21,6 +21,8 @@ var ErrSlotAlreadyBooked = errors.New("appointment slot already booked")
 // ErrTokenLimitReached is returned when a doctor already has 30 tokens
 // (appointments + encounters combined) on the requested day.
 var ErrTokenLimitReached = errors.New("daily token limit reached (30) for this doctor")
+var ErrDoctorOnLeave = errors.New("doctor is on approved leave for this date")
+var ErrDoctorNotScheduled = errors.New("doctor is not scheduled for this date/time")
 
 // ErrDepartmentDoctorMismatch is returned when the requested department does
 // not match the selected doctor's own department.
@@ -40,6 +42,7 @@ type Repository interface {
 	FindOrCreatePatient(fullName, mobile, email string) (*models.Patient, error)
 	GetSystemUserID() (uuid.UUID, error)
 	CountSlotsOnDay(doctorID uuid.UUID, dayStart, dayEnd time.Time) (map[string]int64, error)
+	GetDoctorSchedulesAndLeaves(doctorID uuid.UUID, day time.Time) ([]models.DoctorSchedule, []models.DoctorLeave, error)
 }
 
 // PatientRepository is the subset of the patients data layer that public
@@ -100,6 +103,69 @@ func (r *repository) CreateWithToken(appt *models.Appointment, expectedDepartmen
 			0, 0, 0, 0, appt.AppointmentDate.Location(),
 		)
 		dayEnd := dayStart.Add(24 * time.Hour)
+
+		// Block new bookings when the doctor is on an approved leave covering
+		// this date. Half-day leaves only block the relevant half of the day.
+		var leaves []models.DoctorLeave
+		if err := tx.Where("doctor_id = ? AND status = ? AND from_date <= ? AND to_date >= ?",
+			appt.DoctorID, "APPROVED", dayStart, dayStart).Find(&leaves).Error; err == nil {
+			for _, lv := range leaves {
+				switch lv.LeaveType {
+				case "FULL_DAY", "EMERGENCY", "ADVANCE":
+					return ErrDoctorOnLeave
+				case "FIRST_HALF":
+					if appt.TimeSlot == "" {
+						return ErrDoctorOnLeave
+					}
+					slotHour := 0
+					fmt.Sscanf(appt.TimeSlot, "%d", &slotHour)
+					if slotHour < 12 {
+						return ErrDoctorOnLeave
+					}
+				case "SECOND_HALF":
+					if appt.TimeSlot == "" {
+						return ErrDoctorOnLeave
+					}
+					slotHour := 0
+					fmt.Sscanf(appt.TimeSlot, "%d", &slotHour)
+					if slotHour >= 12 {
+						return ErrDoctorOnLeave
+					}
+				}
+			}
+		}
+
+		// Enforce weekly working schedule when configured. Doctors with no
+		// schedule rows are treated as unrestricted (backward compatible).
+		var scheds []models.DoctorSchedule
+		if err := tx.Where("doctor_id = ? AND is_active = ?", appt.DoctorID, true).Find(&scheds).Error; err == nil && len(scheds) > 0 {
+			dayScheds := make([]models.DoctorSchedule, 0)
+			for _, sc := range scheds {
+				if sc.Weekday == int(dayStart.Weekday()) {
+					dayScheds = append(dayScheds, sc)
+				}
+			}
+			if len(dayScheds) == 0 {
+				return ErrDoctorNotScheduled
+			}
+			if appt.TimeSlot != "" {
+				slotT, err := time.Parse("15:04", appt.TimeSlot)
+				if err == nil {
+					ok := false
+					for _, sc := range dayScheds {
+						st, _ := time.Parse("15:04", sc.StartTime)
+						et, _ := time.Parse("15:04", sc.EndTime)
+						if !slotT.Before(st) && slotT.Before(et) {
+							ok = true
+							break
+						}
+					}
+					if !ok {
+						return ErrDoctorNotScheduled
+					}
+				}
+			}
+		}
 
 		// Slot uniqueness — a non-cancelled appointment already holding this
 		// doctor + day + time slot rejects the booking. Skipped when no slot
@@ -257,4 +323,24 @@ func (r *repository) CountSlotsOnDay(doctorID uuid.UUID, dayStart, dayEnd time.T
 		counts[row.Slot] = row.C
 	}
 	return counts, nil
+}
+
+// GetDoctorSchedulesAndLeaves returns the doctor's active schedules and approved leaves
+// covering the given calendar day.
+func (r *repository) GetDoctorSchedulesAndLeaves(doctorID uuid.UUID, day time.Time) ([]models.DoctorSchedule, []models.DoctorLeave, error) {
+	dayStart := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, day.Location())
+	dayEnd := dayStart.Add(24 * time.Hour)
+
+	var scheds []models.DoctorSchedule
+	if err := r.db.Where("doctor_id = ? AND is_active = ?", doctorID, true).Find(&scheds).Error; err != nil {
+		return nil, nil, err
+	}
+
+	var leaves []models.DoctorLeave
+	if err := r.db.Where("doctor_id = ? AND status = ? AND from_date < ? AND to_date >= ?",
+		doctorID, models.LeaveStatusApproved, dayEnd, dayStart).Find(&leaves).Error; err != nil {
+		return nil, nil, err
+	}
+
+	return scheds, leaves, nil
 }

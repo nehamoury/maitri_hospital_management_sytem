@@ -287,9 +287,9 @@ export function DepartmentSection({ departments }: { departments: Department[] |
   }
 
   return (
-    <Section bg="white" className="py-14 md:py-20 lg:py-24 overflow-x-clip">
+    <Section bg="white" className="py-8 sm:py-10 md:py-12 lg:py-14 overflow-x-clip">
       {/* Section Header with Editorial Title & Horizontal Controls */}
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between mb-10 lg:mb-12 gap-6">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between mb-8 lg:mb-10 gap-5">
         <motion.div
           variants={fadeUp}
           initial="hidden"
@@ -297,19 +297,18 @@ export function DepartmentSection({ departments }: { departments: Department[] |
           viewport={viewportOpts}
           className="max-w-2xl"
         >
-          <div className="flex items-center gap-2 mb-3">
+          <div className="flex items-center gap-2 mb-2 sm:mb-2.5">
             <span className="w-2 h-2 rounded-full bg-teal-600 animate-pulse" />
-            <span className="text-xs font-bold uppercase tracking-[0.25em] text-teal-700 dark:text-teal-400">
+            <span className="text-[11px] sm:text-xs font-bold uppercase tracking-[0.25em] text-teal-700 dark:text-teal-400">
               Centres of Excellence
             </span>
           </div>
 
           <h2
-            className="text-3xl sm:text-4xl lg:text-5xl font-semibold text-slate-800 dark:text-slate-100 tracking-tight leading-[1.15]"
+            className="text-2xl sm:text-3xl lg:text-4xl font-semibold text-slate-800 dark:text-slate-100 tracking-tight leading-tight"
             style={{ fontFamily: "'Outfit', 'Inter', sans-serif" }}
           >
             Specialty departments
-
           </h2>
         </motion.div>
 
@@ -406,7 +405,7 @@ export function DepartmentSection({ departments }: { departments: Department[] |
           tabIndex={0}
           role="region"
           aria-label="Department carousel"
-          className="flex gap-5 sm:gap-6 overflow-x-auto scroll-smooth snap-x snap-mandatory pb-8 pt-2 scrollbar-none select-none outline-none cursor-grab active:cursor-grabbing"
+          className="flex gap-4 sm:gap-6 overflow-x-auto scroll-smooth snap-x snap-mandatory pb-5 pt-1 scrollbar-none select-none outline-none cursor-grab active:cursor-grabbing"
           style={{
             scrollbarWidth: 'none',
             msOverflowStyle: 'none',
@@ -479,24 +478,24 @@ export function DepartmentSection({ departments }: { departments: Department[] |
                   </div>
 
                   {/* Card Body */}
-                  <div className="p-6 flex-1 flex flex-col justify-between">
+                  <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between">
                     <div>
                       {/* Department Title */}
                       <h3
-                        className="text-xl sm:text-2xl font-bold text-foreground leading-snug tracking-tight mb-2.5 group-hover:text-teal-700 dark:group-hover:text-teal-400 transition-colors duration-300 line-clamp-1"
+                        className="text-base sm:text-lg lg:text-xl font-bold text-foreground leading-snug tracking-tight mb-2 group-hover:text-teal-700 dark:group-hover:text-teal-400 transition-colors duration-300 line-clamp-1"
                         style={{ fontFamily: "'Outfit', 'Inter', sans-serif" }}
                       >
                         {dept.name.toUpperCase()}
                       </h3>
 
                       {/* Description with Uniform Height */}
-                      <p className="text-sm text-muted-foreground leading-relaxed line-clamp-3 mb-6 min-h-[4rem]">
+                      <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed line-clamp-3 mb-4 min-h-[3.25rem]">
                         {displayDesc}
                       </p>
                     </div>
 
                     {/* Card Footer: Specialists Count & CTA Button */}
-                    <div className="pt-4 border-t border-border/60 flex items-center justify-between mt-auto">
+                    <div className="pt-3 border-t border-border/60 flex items-center justify-between mt-auto">
                       {/* Specialists Indicator */}
                       <div className="flex items-center gap-2">
                         <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />

@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Building2, Pill, ClipboardList, Bed, ArrowRight } from 'lucide-react'
 import { api, errorMessage } from '../../../lib/api'
 import { Can } from '../../../lib/can'
-import { Card, CardHeader, Badge, EmptyState, Spinner, Button, Input, Select, Field } from '../../../components/ui'
+import { Card, CardHeader, Badge, Spinner, Button, Input, Select, Field, Table } from '../../../components/ui'
 
 interface IpdOrder {
   order_id: string
@@ -145,7 +147,7 @@ export default function PharmacyIPDOrdersPanel() {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Field label="Order">
               <Select value={selectedOrder} onChange={(e) => setSelectedOrder(e.target.value)} className="truncate">
-                <option value="">Select verified order</option>
+                <option value="">{orders.filter((o) => o.remaining_qty > 0).length === 0 ? 'No pending verified IPD orders' : 'Select verified order'}</option>
                 {orders.filter((o) => o.remaining_qty > 0).map((o) => (
                   <option key={o.order_id} value={o.order_id}>
                     {o.patient_name} · {o.medicine_name} · remaining {o.remaining_qty}
@@ -157,6 +159,16 @@ export default function PharmacyIPDOrdersPanel() {
             <Field label="Batch ID (optional)"><Input value={batchId} onChange={(e) => setBatchId(e.target.value)} placeholder="leave blank for FEFO" /></Field>
             <Field label="Notes"><Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional note" /></Field>
           </div>
+          
+          {orders.filter((o) => o.remaining_qty > 0).length === 0 && (
+            <div className="rounded-lg bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200/60 dark:border-amber-800/40 p-3 text-xs text-amber-800 dark:text-amber-300 flex flex-wrap items-center justify-between gap-2">
+              <span>ℹ️ Currently there are no inpatient medication orders pending issuance.</span>
+              <Link to="/admin/admissions" className="font-semibold text-emerald-700 dark:text-emerald-400 hover:underline inline-flex items-center gap-1">
+                View Hospital Admissions <ArrowRight className="w-3 h-3" />
+              </Link>
+            </div>
+          )}
+
           <div className="pt-1">
             <Can permission="ipd.medication.dispense"><Button onClick={issue} disabled={submitting || !selectedOrder || !qty}>{submitting ? 'Issuing...' : 'Issue Medicines'}</Button></Can>
           </div>
@@ -176,39 +188,66 @@ export default function PharmacyIPDOrdersPanel() {
           }
         />
         {orders.length === 0 ? (
-          <EmptyState message="No IPD orders match this filter." />
-        ) : (
-          <div className="overflow-x-auto p-2 sm:p-4">
-            <table className="w-full text-xs sm:text-sm min-w-[650px]">
-              <thead>
-                <tr className="border-b border-slate-100 dark:border-slate-800 text-left text-xs uppercase text-slate-500">
-                  <th className="py-2.5 px-3">Patient / Admission</th>
-                  <th className="py-2.5 px-3">Medicine</th>
-                  <th className="py-2.5 px-3">Dose / Route</th>
-                  <th className="py-2.5 px-3">Qty (Issued)</th>
-                  <th className="py-2.5 px-3">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {orders.map((o) => (
-                  <tr key={o.order_id} className="hover:bg-slate-50/50">
-                    <td className="py-2.5 px-3"><div className="font-medium text-slate-900 dark:text-slate-100">{o.patient_name}</div><div className="text-xs text-slate-500">{o.admission_no} · {o.ward_name} {o.bed_no}</div></td>
-                    <td className="py-2.5 px-3 font-medium text-slate-800 dark:text-slate-200">{o.medicine_name}<div className="text-xs text-slate-500 font-normal">{o.formulation}</div></td>
-                    <td className="py-2.5 px-3 text-slate-600 dark:text-slate-300">{o.dosage} · {o.route}<div className="text-xs text-slate-500">{o.frequency}</div></td>
-                    <td className="py-2.5 px-3 font-mono text-slate-700 dark:text-slate-300">{o.quantity} ({o.issued_qty})</td>
-                    <td className="py-2.5 px-3"><Badge color={o.status === 'ISSUED' ? 'green' : o.status === 'PARTIALLY_ISSUED' ? 'blue' : 'amber'}>{o.status}</Badge></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="p-8 sm:p-10 text-center">
+            <div className="mx-auto w-12 h-12 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 flex items-center justify-center text-emerald-600 dark:text-emerald-400 mb-3">
+              <Bed className="w-6 h-6" />
+            </div>
+            <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">No IPD Medication Orders Found</h3>
+            <p className="mt-1 text-sm text-slate-500 max-w-md mx-auto">
+              IPD (Inpatient Department) orders are created when a patient is admitted to hospital beds/wards and the doctor prescribes their daily medicine schedule.
+            </p>
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
+              <Link to="/admin/admissions">
+                <Button variant="secondary" className="gap-1.5 text-xs">
+                  <Building2 className="w-3.5 h-3.5" />
+                  Check Hospital Admissions
+                </Button>
+              </Link>
+              <Link to="/admin/pharmacy?tab=dispensing">
+                <Button className="gap-1.5 text-xs">
+                  <Pill className="w-3.5 h-3.5" />
+                  Go to Prescription Dispensing (OPD)
+                </Button>
+              </Link>
+            </div>
           </div>
+        ) : (
+          <Table headers={['Patient / Admission', 'Medicine & Formulation', 'Dosage & Route', 'Qty (Issued)', 'Status']}>
+            {orders.map((o) => (
+              <tr key={o.order_id} className="hover:bg-slate-50/50">
+                <td className="py-2.5 px-3">
+                  <div className="font-medium text-slate-900 dark:text-slate-100">{o.patient_name}</div>
+                  <div className="text-xs text-slate-500">{o.admission_no} · {o.ward_name} {o.bed_no}</div>
+                </td>
+                <td className="py-2.5 px-3 font-medium text-slate-800 dark:text-slate-200">
+                  {o.medicine_name}
+                  <div className="text-xs text-slate-500 font-normal">{o.formulation}</div>
+                </td>
+                <td className="py-2.5 px-3 text-slate-600 dark:text-slate-300">
+                  {o.dosage} · {o.route}
+                  <div className="text-xs text-slate-500">{o.frequency}</div>
+                </td>
+                <td className="py-2.5 px-3 font-mono text-slate-700 dark:text-slate-300">
+                  {o.quantity} <span className="text-xs text-slate-400">({o.issued_qty} issued)</span>
+                </td>
+                <td className="py-2.5 px-3">
+                  <Badge color={o.status === 'ISSUED' ? 'green' : o.status === 'PARTIALLY_ISSUED' ? 'blue' : 'amber'}>
+                    {o.status}
+                  </Badge>
+                </td>
+              </tr>
+            ))}
+          </Table>
         )}
       </Card>
 
       <Card>
         <CardHeader title="Issue History" />
         {issues.length === 0 ? (
-          <EmptyState message="No IPD issues yet." />
+          <div className="p-8 text-center text-sm text-slate-500">
+            <ClipboardList className="w-8 h-8 mx-auto text-slate-400 mb-2 opacity-60" />
+            No IPD medicines issued yet. Once ward orders are dispensed, issue vouchers and batch allocations will appear here.
+          </div>
         ) : (
           <div className="p-4 sm:p-6 space-y-3">
             {issues.map((iss) => (

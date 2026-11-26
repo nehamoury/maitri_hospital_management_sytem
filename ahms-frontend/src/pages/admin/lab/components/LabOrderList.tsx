@@ -65,27 +65,11 @@ export function LabOrderList({
   const [page, setPage] = useState(1)
   const pageSize = 15
 
-  // Tab-based default status filtering
-  const activeTabStatus = useMemo(() => {
-    switch (tabFilter) {
-      case 'collection':
-        return 'ORDERED'
-      case 'assignment':
-        return 'SAMPLE_COLLECTED'
-      case 'results':
-        return '' // will filter locally or via status
-      case 'reports':
-        return '' // will filter locally to RESULT_AVAILABLE or DOCTOR_REVIEWED
-      default:
-        return status
-    }
-  }, [tabFilter, status])
-
   const load = useCallback(async () => {
     setLoading(true)
     try {
       const params: Record<string, string | number> = { page: 1, page_size: 100 }
-      if (activeTabStatus) params.status = activeTabStatus
+      if (tabFilter === 'requests' && status) params.status = status
       const res = await labApi.listOrders(params)
       if (res.data.success) {
         setOrders(res.data.data.data ?? [])
@@ -95,7 +79,7 @@ export function LabOrderList({
     } finally {
       setLoading(false)
     }
-  }, [activeTabStatus])
+  }, [tabFilter, status])
 
   useEffect(() => {
     load()
@@ -319,7 +303,7 @@ export function LabOrderList({
               <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
 
-            {canOrder && onOpenCreate && (
+            {tabFilter === 'requests' && canOrder && onOpenCreate && (
               <button
                 onClick={onOpenCreate}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#25388c] hover:bg-[#1b2b73] text-white text-xs font-bold shadow-xs cursor-pointer"
@@ -364,16 +348,18 @@ export function LabOrderList({
                       <p className="text-xs text-slate-400">
                         {tabFilter === 'collection'
                           ? 'No samples currently pending collection.'
+                          : tabFilter === 'assignment'
+                          ? 'No collected samples awaiting technician or analyzer assignment.'
                           : tabFilter === 'results'
                           ? 'No orders awaiting result entry.'
                           : tabFilter === 'reports'
                           ? 'No completed reports in this view.'
                           : 'No test requests found matching the search criteria.'}
                       </p>
-                      {onOpenCreate && canOrder && (
+                      {tabFilter === 'requests' && onOpenCreate && canOrder && (
                         <button
                           onClick={onOpenCreate}
-                          className="mt-3 px-4 py-2 text-xs font-bold rounded-xl bg-[#25388c] text-white"
+                          className="mt-3 px-4 py-2 text-xs font-bold rounded-xl bg-[#25388c] text-white cursor-pointer"
                         >
                           + Book New Lab Test
                         </button>

@@ -1,44 +1,47 @@
-import { useEffect, useRef } from 'react';
-import type { ReactNode } from 'react';
-import Lenis from 'lenis';
+import { useEffect } from 'react'
+import type { ReactNode } from 'react'
+import { useLocation } from 'react-router-dom'
+import Lenis from 'lenis'
+import { setLenis } from '@/lib/smoothScroll'
+
+// Admin and auth screens manage their own scroll containers, so they keep
+// native scrolling. Everything else (the public website + patient portal)
+// gets smooth inertia scrolling.
+const NATIVE_SCROLL_PATHS = [/^\/admin(\/|$)/, /^\/login(\/|$)/]
 
 export function ScrollProvider({ children }: { children: ReactNode }) {
-  const lenisRef = useRef<Lenis | null>(null);
+  const { pathname } = useLocation()
+  const smoothScrollEnabled = !NATIVE_SCROLL_PATHS.some((pattern) => pattern.test(pathname))
 
   useEffect(() => {
-    // Check for reduced motion preference
-    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!smoothScrollEnabled) return
 
-    if (prefersReducedMotion) {
-      return; // Fallback to native scrolling
-    }
+    // Respect users who ask for less motion — Lenis stays out of the way and
+    // the browser scrolls natively.
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
 
     const lenis = new Lenis({
-      duration: 1.2,
-      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)), // Smooth easing
+      // Lenis owns the animation loop (`autoRaf`) so nothing else needs to
+      // call `raf()` — a second loop makes the page scroll at double speed.
+      autoRaf: true,
+      duration: 1.1,
+      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
       orientation: 'vertical',
       gestureOrientation: 'vertical',
       smoothWheel: true,
       wheelMultiplier: 1,
-      touchMultiplier: 2,
-    });
-    
-    lenisRef.current = lenis;
-    (window as any).__lenis = lenis;
+      touchMultiplier: 1.5,
+      anchors: true,
+      stopInertiaOnNavigate: true,
+    })
 
-    function raf(time: number) {
-      lenis.raf(time);
-      requestAnimationFrame(raf);
-    }
-
-    requestAnimationFrame(raf);
+    setLenis(lenis)
 
     return () => {
-      lenis.destroy();
-      lenisRef.current = null;
-      delete (window as any).__lenis;
-    };
-  }, []);
+      lenis.destroy()
+      setLenis(null)
+    }
+  }, [smoothScrollEnabled])
 
-  return <>{children}</>;
+  return <>{children}</>
 }

@@ -323,14 +323,15 @@ func renderPrescriptionHTML(p *models.Prescription) string {
     color: #0f172a;
     background: #fff;
     margin: 0;
-    padding: 0;
+    padding: 24px 32px;
     font-size: 12px;
-    line-height: 1.4;
+    line-height: 1.45;
   }
   .doc-wrapper {
-    max-width: 820px;
-    margin: 0 auto;
-    padding: 10px;
+    width: 100%%;
+    max-width: 100%%;
+    margin: 0;
+    padding: 0;
   }
   /* Letterhead Header */
   .letterhead {
@@ -341,7 +342,7 @@ func renderPrescriptionHTML(p *models.Prescription) string {
     text-align: center;
   }
   .hosp-title {
-    font-size: 21px;
+    font-size: 22px;
     font-weight: 800;
     color: #065f46;
     letter-spacing: 0.5px;
@@ -368,15 +369,15 @@ func renderPrescriptionHTML(p *models.Prescription) string {
     color: #fff;
     font-size: 12px;
     font-weight: 700;
-    padding: 3px 14px;
-    border-radius: 4px;
+    padding: 4px 14px;
+    border-radius: 3px;
     letter-spacing: 0.5px;
     text-transform: uppercase;
   }
   .status-pill {
     display: inline-block;
-    padding: 3px 10px;
-    border-radius: 4px;
+    padding: 4px 12px;
+    border-radius: 3px;
     font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.5px;
@@ -385,12 +386,12 @@ func renderPrescriptionHTML(p *models.Prescription) string {
     border: 1px solid %s;
   }
 
-  /* Patient & Consultation Meta Box */
-  .meta-card {
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
-    border-radius: 8px;
-    padding: 12px 14px;
+  /* Patient & Consultation Meta Box (Full width, no card bubble) */
+  .meta-section {
+    width: 100%%;
+    border-top: 1px solid #cbd5e1;
+    border-bottom: 1.5px solid #0f766e;
+    padding: 8px 0;
     margin-bottom: 16px;
   }
   .meta-grid {
@@ -550,7 +551,7 @@ func renderPrescriptionHTML(p *models.Prescription) string {
     </div>
 
     <!-- Patient Meta Box -->
-    <div class="meta-card">
+    <div class="meta-section">
       <table class="meta-grid">
         <tr>
           <td class="meta-lbl">Patient Name</td>

@@ -76,7 +76,6 @@ export default function Patients() {
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
 
   // Filters state
   const [showFilter, setShowFilter] = useState(false)
@@ -130,9 +129,6 @@ export default function Patients() {
       if (pRes.status === 'fulfilled') {
         const list = pRes.value.data.data || []
         setPatients(list)
-        if (list.length > 0 && !selectedPatientForView) {
-          setSelectedPatientForView(list[0])
-        }
       } else {
         setError(errorMessage(pRes.reason, 'Failed to load patient directory'))
       }
@@ -331,22 +327,6 @@ export default function Patients() {
     return filteredPatients.slice(start, start + pageSize)
   }, [filteredPatients, page, pageSize])
 
-  // Checkbox toggle
-  const toggleSelectAll = () => {
-    if (selectedIds.size === paginatedPatients.length && paginatedPatients.length > 0) {
-      setSelectedIds(new Set())
-    } else {
-      setSelectedIds(new Set(paginatedPatients.map((p) => p.id)))
-    }
-  }
-
-  const toggleSelectRow = (id: string) => {
-    const next = new Set(selectedIds)
-    if (next.has(id)) next.delete(id)
-    else next.add(id)
-    setSelectedIds(next)
-  }
-
   // Export CSV
   const handleExportCSV = () => {
     if (!patients || patients.length === 0) {
@@ -524,10 +504,10 @@ export default function Patients() {
             {currentTab === 'records'
               ? 'Patient Clinical Records'
               : currentTab === 'journey'
-              ? 'Patient Ayurvedic Journey'
-              : currentTab === 'profile'
-              ? 'Patient Profile Overview'
-              : 'All Patients'}
+                ? 'Patient Ayurvedic Journey'
+                : currentTab === 'profile'
+                  ? 'Patient Profile Overview'
+                  : 'All Patients'}
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
             Maitri Ayurvedic Hospital Patient Management & Directory
@@ -605,8 +585,10 @@ export default function Patients() {
                   <Activity className="h-5 w-5" />
                 </div>
                 <div>
-                  <div className="text-xl font-semibold text-slate-800 dark:text-slate-100">Active OPD & IPD</div>
-                  <div className="text-xs text-slate-500">Live Treatment Records</div>
+                  <div className="text-xl font-semibold text-slate-800 dark:text-slate-100">
+                    {patients?.filter(p => getPatientStatus(p).label === 'Consulted').length || 0}
+                  </div>
+                  <div className="text-xs text-slate-500">Consulted Patients</div>
                 </div>
               </div>
             </div>
@@ -616,8 +598,10 @@ export default function Patients() {
                   <HeartPulse className="h-5 w-5" />
                 </div>
                 <div>
-                  <div className="text-xl font-semibold text-slate-800 dark:text-slate-100">Panchakarma Logs</div>
-                  <div className="text-xs text-slate-500">Dosha & Vitals Monitored</div>
+                  <div className="text-xl font-semibold text-slate-800 dark:text-slate-100">
+                    {patients?.filter(p => ['In Queue', 'In Consultation'].includes(getPatientStatus(p).label)).length || 0}
+                  </div>
+                  <div className="text-xs text-slate-500">Active In Queue / OPD</div>
                 </div>
               </div>
             </div>
@@ -633,7 +617,7 @@ export default function Patients() {
               <h2 className="text-base sm:text-lg font-semibold text-slate-800 dark:text-slate-100">Ayurvedic Clinical Healing Journey</h2>
               <p className="text-xs text-slate-500 mt-0.5">End-to-end holistic progress from Prakriti diagnosis to Rasayana rejuvenation.</p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {patients && patients.length > 0 && (
                 <select
                   value={selectedPatientForView?.id || ''}
@@ -650,37 +634,96 @@ export default function Patients() {
                   ))}
                 </select>
               )}
+              {selectedPatientForView && (
+                <Link
+                  to={`/admin/patients/${selectedPatientForView.id}`}
+                  className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-[#25388c] hover:bg-[#1d2d70] text-white inline-flex items-center gap-1.5"
+                >
+                  <Eye className="h-3.5 w-3.5" /> Open Full Chart
+                </Link>
+              )}
               <button
                 onClick={() => setTab(null)}
                 className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300"
               >
-                ← Back
+                ← All Patients
               </button>
             </div>
           </div>
 
-          {/* Interactive Steps */}
-          <div className="grid grid-cols-1 md:grid-cols-5 gap-3 pt-2">
-            {[
-              { step: '1', title: 'Prakriti Assessment', desc: 'Nadi & Astavidha Pariksha, Dosha analysis', color: 'border-emerald-500 text-emerald-600', icon: Sparkles },
-              { step: '2', title: 'Nidan Parivarjan', desc: 'Dietary elimination & lifestyle adaptation', color: 'border-blue-500 text-blue-600', icon: Clock },
-              { step: '3', title: 'Shodhana (Panchakarma)', desc: 'Purvakarma (Snehana) & Pradhana Karma', color: 'border-indigo-500 text-indigo-600', icon: HeartPulse },
-              { step: '4', title: 'Shamana Chikitsa', desc: 'Kashayam, Vati & Churna herbology', color: 'border-purple-500 text-purple-600', icon: Activity },
-              { step: '5', title: 'Rasayana & Discharge', desc: 'Immunity rejuvenators & wellness check', color: 'border-teal-500 text-teal-600', icon: CheckCircle2 },
-            ].map((st, i) => {
-              const Icon = st.icon
-              return (
-                <div key={i} className={`p-4 rounded-xl border-t-4 ${st.color} border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/50 shadow-2xs space-y-2`}>
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Stage {st.step}</span>
-                    <Icon className="h-4 w-4" />
+          {(() => {
+            const journeyPatient = selectedPatientForView || patients?.[0] || null
+            if (!journeyPatient) return null
+            const patEncounters = encounters.filter((e) => e.patient_id === journeyPatient.id && e.status !== 'CANCELLED')
+            const patStatus = getPatientStatus(journeyPatient)
+            const patTreatment = getTreatment(journeyPatient)
+            const patDoctor = patEncounters[0]?.doctor_name || journeyPatient.referred_by || 'Not assigned yet'
+            const isConsulted = patStatus.label === 'Consulted'
+            const hasTreatment = patTreatment !== 'General OPD'
+            const currentStage = isConsulted ? (hasTreatment ? 4 : 2) : 1
+
+            return (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800 text-xs">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#25388c] to-teal-500 text-white font-bold">
+                      {getInitials(journeyPatient.full_name)}
+                    </div>
+                    <div>
+                      <div className="font-semibold text-slate-900 dark:text-white text-sm">{journeyPatient.full_name}</div>
+                      <div className="text-slate-500 font-mono">
+                        {journeyPatient.uhid} • {patTreatment} • Visits: {patEncounters.length}
+                      </div>
+                    </div>
                   </div>
-                  <h4 className="text-sm font-bold text-slate-900 dark:text-white leading-tight">{st.title}</h4>
-                  <p className="text-xs text-slate-500 leading-relaxed">{st.desc}</p>
+                  <div className="flex items-center gap-3">
+                    <span className={`px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${patStatus.className}`}>
+                      {patStatus.label}
+                    </span>
+                    <span className="text-slate-500">Doctor:</span>
+                    <span className="font-semibold text-slate-800 dark:text-slate-200">
+                      {patDoctor}
+                    </span>
+                  </div>
                 </div>
-              )
-            })}
-          </div>
+
+                {/* Dynamic Journey Steps based on selected patient's progress */}
+                <div className="grid grid-cols-1 md:grid-cols-5 gap-3 pt-2">
+                  {[
+                    { step: 1, title: 'Prakriti Assessment', desc: 'Nadi & Astavidha Pariksha, Dosha analysis', color: 'border-emerald-500 text-emerald-600', icon: Sparkles },
+                    { step: 2, title: 'Nidan Parivarjan', desc: 'Dietary elimination & lifestyle adaptation', color: 'border-blue-500 text-blue-600', icon: Clock },
+                    { step: 3, title: 'Shodhana (Panchakarma)', desc: 'Purvakarma (Snehana) & Pradhana Karma', color: 'border-indigo-500 text-indigo-600', icon: HeartPulse },
+                    { step: 4, title: 'Shamana Chikitsa', desc: 'Kashayam, Vati & Churna herbology', color: 'border-purple-500 text-purple-600', icon: Activity },
+                    { step: 5, title: 'Rasayana & Discharge', desc: 'Immunity rejuvenators & wellness check', color: 'border-teal-500 text-teal-600', icon: CheckCircle2 },
+                  ].map((st) => {
+                    const Icon = st.icon
+                    const isDone = st.step < currentStage
+                    const isActive = st.step === currentStage
+                    return (
+                      <div
+                        key={st.step}
+                        className={`p-4 rounded-xl border-t-4 ${st.color} border border-slate-200 dark:border-slate-800 shadow-2xs space-y-2 transition-all ${isActive
+                          ? 'bg-emerald-50/70 dark:bg-emerald-950/20 ring-1 ring-emerald-400/50'
+                          : isDone
+                            ? 'bg-slate-50/90 dark:bg-slate-900/70'
+                            : 'bg-slate-50/40 dark:bg-slate-900/30 opacity-75'
+                          }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                            Stage {st.step} {isActive ? '• Current' : isDone ? '• Done' : ''}
+                          </span>
+                          <Icon className="h-4 w-4" />
+                        </div>
+                        <h4 className="text-sm font-bold text-slate-900 dark:text-white leading-tight">{st.title}</h4>
+                        <p className="text-xs text-slate-500 leading-relaxed">{st.desc}</p>
+                      </div>
+                    )
+                  })}
+                </div>
+              </>
+            )
+          })()}
         </div>
       )}
 
@@ -704,7 +747,13 @@ export default function Patients() {
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                onClick={() => setSelectedPatientForView(null)}
+                className="px-3.5 py-1.5 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 text-xs font-semibold cursor-pointer"
+              >
+                ← Back to List
+              </button>
               <button
                 onClick={() => handleOpenEdit(selectedPatientForView)}
                 className="px-3.5 py-1.5 rounded-xl bg-blue-50 text-blue-700 hover:bg-blue-100 dark:bg-blue-950 dark:text-blue-300 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
@@ -752,496 +801,514 @@ export default function Patients() {
         </div>
       )}
 
-      {/* ─── MAIN CLINIVA-STYLE PATIENTS TABLE CONTAINER (Matching Image 2 & 3) ──── */}
-      <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0B1120] shadow-xs overflow-hidden transition-all duration-200">
-        {/* Table Toolbar Header matching Image 2 */}
-        <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 sm:p-4 bg-slate-100/70 dark:bg-[#161F30] border-b border-slate-200/80 dark:border-slate-800">
-          {/* Left: 'Patients' pill badge + Search Bar */}
-          <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-[220px] sm:min-w-[280px] max-w-full sm:max-w-md">
-            <span className="rounded-xl bg-white dark:bg-slate-800 px-3.5 py-2 text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 border border-slate-200/90 dark:border-slate-700 shadow-2xs tracking-wide shrink-0">
-              Patients
-            </span>
-            <div className="relative flex-1">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 sm:h-4.5 sm:w-4.5 text-slate-400" />
-              <input
-                type="text"
-                placeholder="Search by name, UHID, mobile..."
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                className="w-full pl-9 sm:pl-10 pr-9 py-2 bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-700 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#25388c]/30 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 shadow-2xs"
-              />
-              {query && (
-                <button
-                  onClick={() => setQuery('')}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
-                  aria-label="Clear Search"
+      {/* ─── MAIN CLINIVA-STYLE PATIENTS TABLE CONTAINER (Hidden on Journey view or when a Profile is selected) ──── */}
+      {currentTab !== 'journey' && !(currentTab === 'profile' && selectedPatientForView) && (
+        <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0B1120] shadow-xs overflow-hidden transition-all duration-200">
+          {/* Table Toolbar Header matching Image 2 */}
+          <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 sm:p-4 bg-slate-100/70 dark:bg-[#161F30] border-b border-slate-200/80 dark:border-slate-800">
+            {/* Left: 'Patients' pill badge + Search Bar */}
+            <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-[220px] sm:min-w-[280px] max-w-full sm:max-w-md">
+              <span className="rounded-xl bg-white dark:bg-slate-800 px-3.5 py-2 text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 border border-slate-200/90 dark:border-slate-700 shadow-2xs tracking-wide shrink-0">
+                Patients
+              </span>
+              <div className="relative flex-1">
+                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 sm:h-4.5 sm:w-4.5 text-slate-400" />
+                <input
+                  type="text"
+                  placeholder="Search by name, UHID, mobile..."
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  className="w-full pl-9 sm:pl-10 pr-9 py-2 bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-700 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#25388c]/30 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 shadow-2xs"
+                />
+                {query && (
+                  <button
+                    onClick={() => setQuery('')}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                    aria-label="Clear Search"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Right Action Icons matching Image 2 & 3 */}
+            <div className="flex items-center gap-1.5 sm:gap-2.5">
+              {/* Filter Toggle Button */}
+              <button
+                onClick={() => setShowFilter(!showFilter)}
+                className={`p-2.5 rounded-xl transition-all cursor-pointer ${showFilter || genderFilter !== 'ALL' || bloodFilter !== 'ALL' || statusFilter !== 'ALL'
+                  ? 'bg-indigo-50 dark:bg-indigo-950/60 text-[#25388c] dark:text-teal-400 border border-indigo-200/80 dark:border-indigo-800'
+                  : 'text-slate-500 hover:text-slate-800 hover:bg-white dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800/80'
+                  }`}
+                title="Toggle Filters"
+              >
+                <Filter className="h-5 w-5" />
+              </button>
+
+              {/* Circular Green + Add Patient Button */}
+              <Can permission="patient.create">
+                <Link
+                  to="/admin/patients/new"
+                  className="p-2 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white shadow-xs transition-transform hover:scale-105 active:scale-95"
+                  title="Add New Patient"
                 >
-                  <X className="h-4 w-4" />
-                </button>
-              )}
+                  <Plus className="h-5 w-5 stroke-[2.5]" />
+                </Link>
+              </Can>
+
+              {/* Refresh Button */}
+              <button
+                onClick={fetchPatients}
+                className="p-2.5 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-white dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800/80 transition-all cursor-pointer"
+                title="Refresh Patient List"
+              >
+                <RotateCw className={`h-5 w-5 ${loading ? 'animate-spin text-teal-600' : ''}`} />
+              </button>
+
+              {/* Download CSV Button */}
+              <button
+                onClick={handleExportCSV}
+                className="p-2.5 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-white dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800/80 transition-all cursor-pointer"
+                title="Download Patients CSV"
+              >
+                <Download className="h-5 w-5" />
+              </button>
+
+              {/* Print Register Button */}
+              <button
+                onClick={() =>
+                  printPatientsList(
+                    filteredPatients.map((p) => ({
+                      ...p,
+                      treatment_summary: getTreatment(p),
+                      doctor_assigned: getAssignedDoctor(p),
+                      clinical_status: getPatientStatus(p).label,
+                    })),
+                    query
+                  )
+                }
+                className="p-2.5 rounded-xl text-teal-600 hover:text-teal-700 hover:bg-teal-50 dark:hover:bg-teal-950/50 transition-all cursor-pointer"
+                title="Print Full Patients Directory Register"
+              >
+                <Printer className="h-5 w-5" />
+              </button>
             </div>
           </div>
 
-          {/* Right Action Icons matching Image 2 & 3 */}
-          <div className="flex items-center gap-1.5 sm:gap-2.5">
-            {/* Filter Toggle Button */}
-            <button
-              onClick={() => setShowFilter(!showFilter)}
-              className={`p-2.5 rounded-xl transition-all cursor-pointer ${
-                showFilter || genderFilter !== 'ALL' || bloodFilter !== 'ALL' || statusFilter !== 'ALL'
-                  ? 'bg-indigo-50 dark:bg-indigo-950/60 text-[#25388c] dark:text-teal-400 border border-indigo-200/80 dark:border-indigo-800'
-                  : 'text-slate-500 hover:text-slate-800 hover:bg-white dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800/80'
-              }`}
-              title="Toggle Filters"
-            >
-              <Filter className="h-5 w-5" />
-            </button>
-
-            {/* Circular Green + Add Patient Button */}
-            <Can permission="patient.create">
-              <Link
-                to="/admin/patients/new"
-                className="p-2 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white shadow-xs transition-transform hover:scale-105 active:scale-95"
-                title="Add New Patient"
+          {/* Expandable Filter Panel */}
+          <AnimatePresence>
+            {showFilter && (
+              <motion.div
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: 'auto', opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                className="border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 p-5"
               >
-                <Plus className="h-5 w-5 stroke-[2.5]" />
-              </Link>
-            </Can>
-
-            {/* Refresh Button */}
-            <button
-              onClick={fetchPatients}
-              className="p-2.5 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-white dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800/80 transition-all cursor-pointer"
-              title="Refresh Patient List"
-            >
-              <RotateCw className={`h-5 w-5 ${loading ? 'animate-spin text-teal-600' : ''}`} />
-            </button>
-
-            {/* Download CSV Button */}
-            <button
-              onClick={handleExportCSV}
-              className="p-2.5 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-white dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800/80 transition-all cursor-pointer"
-              title="Download Patients CSV"
-            >
-              <Download className="h-5 w-5" />
-            </button>
-
-            {/* Print Register Button */}
-            <button
-              onClick={() => printPatientsList(filteredPatients, query)}
-              className="p-2.5 rounded-xl text-teal-600 hover:text-teal-700 hover:bg-teal-50 dark:hover:bg-teal-950/50 transition-all cursor-pointer"
-              title="Print Full Patients Directory Register"
-            >
-              <Printer className="h-5 w-5" />
-            </button>
-          </div>
-        </div>
-
-        {/* Expandable Filter Panel */}
-        <AnimatePresence>
-          {showFilter && (
-            <motion.div
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: 'auto', opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              className="border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 p-5"
-            >
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-                <div>
-                  <label className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5 block">
-                    Gender
-                  </label>
-                  <select
-                    value={genderFilter}
-                    onChange={(e) => {
-                      setGenderFilter(e.target.value)
-                      setPage(1)
-                    }}
-                    className="w-full text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#25388c]/20"
-                  >
-                    <option value="ALL">All Genders</option>
-                    <option value="MALE">Male</option>
-                    <option value="FEMALE">Female</option>
-                    <option value="OTHER">Other</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5 block">
-                    Blood Group
-                  </label>
-                  <select
-                    value={bloodFilter}
-                    onChange={(e) => {
-                      setBloodFilter(e.target.value)
-                      setPage(1)
-                    }}
-                    className="w-full text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#25388c]/20"
-                  >
-                    <option value="ALL">All Blood Groups</option>
-                    {BLOOD_GROUPS.map((bg) => (
-                      <option key={bg} value={bg}>{bg}</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5 block">
-                    Clinical Status
-                  </label>
-                  <select
-                    value={statusFilter}
-                    onChange={(e) => {
-                      setStatusFilter(e.target.value)
-                      setPage(1)
-                    }}
-                    className="w-full text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#25388c]/20"
-                  >
-                    <option value="ALL">All Statuses</option>
-                    <option value="ACTIVE">Active</option>
-                    <option value="INACTIVE">Inactive</option>
-                  </select>
-                </div>
-
-                <div className="flex items-end">
-                  <button
-                    onClick={() => {
-                      setGenderFilter('ALL')
-                      setBloodFilter('ALL')
-                      setStatusFilter('ALL')
-                      setQuery('')
-                      setPage(1)
-                    }}
-                    className="w-full text-sm font-semibold px-4 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
-                  >
-                    Reset Filters
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        {/* Mobile Swipe Hint */}
-        <div className="flex items-center justify-between px-4 py-2 bg-slate-50/90 dark:bg-slate-900/80 border-b border-slate-200/80 dark:border-slate-800 text-[11px] font-medium text-slate-500 sm:hidden">
-          <span>← स्वाइप करके पूरा टेबल देखें (Swipe horizontally) →</span>
-          <span className="font-semibold text-slate-700 dark:text-slate-300">{filteredPatients.length} Patients</span>
-        </div>
-
-        {/* Table Body with horizontal scroll matching Images 2 & 3 */}
-        <div className="overflow-x-auto touch-pan-x [&::-webkit-scrollbar]:h-2.5 [&::-webkit-scrollbar-thumb]:bg-slate-300 dark:[&::-webkit-scrollbar-thumb]:bg-slate-700 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-track]:bg-slate-100 dark:[&::-webkit-scrollbar-track]:bg-slate-900">
-          <table className="w-full text-left text-sm whitespace-nowrap">
-            <thead>
-              <tr className="border-b border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0B1120] text-slate-800 dark:text-slate-100 font-bold text-sm tracking-wide">
-                {/* Checkbox column */}
-                <th className="py-4 pl-4 pr-2 w-10">
-                  <input
-                    type="checkbox"
-                    checked={selectedIds.size === paginatedPatients.length && paginatedPatients.length > 0}
-                    onChange={toggleSelectAll}
-                    className="rounded border-slate-300 text-[#25388c] focus:ring-[#25388c] cursor-pointer h-4.5 w-4.5"
-                  />
-                </th>
-                <th className="py-4 px-3.5 min-w-[210px]">Name</th>
-                <th className="py-4 px-3.5 min-w-[150px]">Treatment</th>
-                <th className="py-4 px-3.5 min-w-[100px]">Gender</th>
-                <th className="py-4 px-3.5 min-w-[140px]">Mobile</th>
-                <th className="py-4 px-3.5 min-w-[130px]">Registration Date</th>
-                <th className="py-4 px-3.5 min-w-[150px]">Doctor Assigned</th>
-                <th className="py-4 px-3.5 min-w-[180px]">Address</th>
-                <th className="py-4 px-3.5 min-w-[100px]">Blood Group</th>
-                <th className="py-4 px-3.5 min-w-[125px]">Discharge Date</th>
-                <th className="py-4 px-3.5 min-w-[130px]">Status</th>
-                <th className="py-4 px-4 min-w-[150px] text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
-              {loading ? (
-                <tr>
-                  <td colSpan={12} className="py-20 text-center text-slate-500">
-                    <div className="flex flex-col items-center justify-center gap-3">
-                      <div className="h-9 w-9 animate-spin rounded-full border-2 border-[#25388c] border-t-transparent" />
-                      <span className="text-sm font-medium">Loading patients directory...</span>
-                    </div>
-                  </td>
-                </tr>
-              ) : error ? (
-                <tr>
-                  <td colSpan={12} className="py-14 text-center text-rose-500 text-sm">
-                    {error}
-                  </td>
-                </tr>
-              ) : paginatedPatients.length === 0 ? (
-                <tr>
-                  <td colSpan={12} className="py-20 text-center">
-                    <div className="flex flex-col items-center justify-center text-slate-400">
-                      <User className="h-12 w-12 stroke-1 mb-2 opacity-50" />
-                      <p className="text-base font-bold text-slate-700 dark:text-slate-300">No patient records found</p>
-                      <p className="text-sm text-slate-400 mt-1">Try adjusting your search criteria or register a new patient.</p>
-                      <button
-                        onClick={() => {
-                          setQuery('')
-                          setGenderFilter('ALL')
-                          setBloodFilter('ALL')
-                          setStatusFilter('ALL')
-                        }}
-                        className="mt-3 text-sm font-semibold text-[#25388c] dark:text-teal-400 hover:underline cursor-pointer"
-                      >
-                        Reset Search
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ) : (
-                paginatedPatients.map((p) => {
-                  const isSelected = selectedIds.has(p.id)
-                  const isFemale = p.gender?.toUpperCase() === 'FEMALE'
-                  const doctorAssigned = getAssignedDoctor(p)
-                  const treatment = getTreatment(p)
-                  const regDate = formatDate(p.created_at)
-                  const statusInfo = getPatientStatus(p)
-
-                  return (
-                    <tr
-                      key={p.id}
-                      onClick={() => navigate(`/admin/patients/${p.id}`)}
-                      className={`group transition-colors cursor-pointer ${
-                        isSelected
-                          ? 'bg-indigo-50/70 dark:bg-indigo-950/40'
-                          : 'hover:bg-slate-50/90 dark:hover:bg-slate-800/50'
-                      }`}
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+                  <div>
+                    <label className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5 block">
+                      Gender
+                    </label>
+                    <select
+                      value={genderFilter}
+                      onChange={(e) => {
+                        setGenderFilter(e.target.value)
+                        setPage(1)
+                      }}
+                      className="w-full text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#25388c]/20"
                     >
-                      {/* Checkbox column */}
-                      <td className="py-4 pl-4 pr-2" onClick={(e) => e.stopPropagation()}>
-                        <input
-                          type="checkbox"
-                          checked={isSelected}
-                          onChange={() => toggleSelectRow(p.id)}
-                          className="rounded border-slate-300 text-[#25388c] focus:ring-[#25388c] cursor-pointer h-4.5 w-4.5"
-                        />
-                      </td>
+                      <option value="ALL">All Genders</option>
+                      <option value="MALE">Male</option>
+                      <option value="FEMALE">Female</option>
+                      <option value="OTHER">Other</option>
+                    </select>
+                  </div>
 
-                      {/* Name Column with Avatar Thumbnail + bold name + UHID */}
-                      <td className="py-4 px-3.5">
-                        <div className="flex items-center gap-3.5">
-                          <Link
-                            to={`/admin/patients/${p.id}`}
-                            onClick={(e) => e.stopPropagation()}
-                            className="shrink-0 hover:opacity-85 transition-opacity"
-                            title="View Patient Chart"
-                          >
-                            {p.photo_url ? (
-                              <img
-                                src={p.photo_url}
-                                alt={p.full_name}
-                                className="h-10 w-10 rounded-full object-cover border border-slate-200 dark:border-slate-700 shadow-2xs"
-                              />
-                            ) : (
-                              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#25388c]/10 to-teal-500/20 text-[#25388c] dark:text-teal-400 text-xs font-bold border border-indigo-100 dark:border-slate-700 shadow-2xs">
-                                {getInitials(p.full_name)}
-                              </div>
-                            )}
-                          </Link>
-                          <div className="flex flex-col min-w-0">
+                  <div>
+                    <label className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5 block">
+                      Blood Group
+                    </label>
+                    <select
+                      value={bloodFilter}
+                      onChange={(e) => {
+                        setBloodFilter(e.target.value)
+                        setPage(1)
+                      }}
+                      className="w-full text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#25388c]/20"
+                    >
+                      <option value="ALL">All Blood Groups</option>
+                      {BLOOD_GROUPS.map((bg) => (
+                        <option key={bg} value={bg}>{bg}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5 block">
+                      Clinical Status
+                    </label>
+                    <select
+                      value={statusFilter}
+                      onChange={(e) => {
+                        setStatusFilter(e.target.value)
+                        setPage(1)
+                      }}
+                      className="w-full text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#25388c]/20"
+                    >
+                      <option value="ALL">All Statuses</option>
+                      <option value="ACTIVE">Active</option>
+                      <option value="INACTIVE">Inactive</option>
+                    </select>
+                  </div>
+
+                  <div className="flex items-end">
+                    <button
+                      onClick={() => {
+                        setGenderFilter('ALL')
+                        setBloodFilter('ALL')
+                        setStatusFilter('ALL')
+                        setQuery('')
+                        setPage(1)
+                      }}
+                      className="w-full text-sm font-semibold px-4 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
+                    >
+                      Reset Filters
+                    </button>
+                  </div>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* Mobile Swipe Hint */}
+          <div className="flex items-center justify-between px-4 py-2 bg-slate-50/90 dark:bg-slate-900/80 border-b border-slate-200/80 dark:border-slate-800 text-[11px] font-medium text-slate-500 sm:hidden">
+            <span>← स्वाइप करके पूरा टेबल देखें (Swipe horizontally) →</span>
+            <span className="font-semibold text-slate-700 dark:text-slate-300">{filteredPatients.length} Patients</span>
+          </div>
+
+          {/* Table Body — fits the container width on desktop, no horizontal scrollbar */}
+          <div className="w-full overflow-x-auto touch-pan-x">
+            <table className="w-full text-left text-sm align-middle">
+              <thead>
+                <tr className="border-b border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0B1120] text-slate-800 dark:text-slate-100 font-bold text-xs tracking-wide">
+                  <th className="py-3.5 pl-4 pr-2 w-10 text-center whitespace-nowrap">No.</th>
+                  <th className="py-3.5 px-2.5 whitespace-nowrap">Patient ID</th>
+                  <th className="py-3.5 px-2.5 whitespace-nowrap">Name</th>
+                  <th className="py-3.5 px-2.5 whitespace-nowrap">Treatment</th>
+                  <th className="py-3.5 px-2.5 whitespace-nowrap">Gender</th>
+                  <th className="py-3.5 px-2.5 whitespace-nowrap">Mobile</th>
+                  <th className="py-3.5 px-2.5 whitespace-nowrap">Reg. Date</th>
+                  <th className="py-3.5 px-2.5 whitespace-nowrap">Doctor Assigned</th>
+                  <th className="py-3.5 px-2.5 hidden min-[1800px]:table-cell whitespace-nowrap">Address</th>
+                  <th className="py-3.5 px-2.5 whitespace-nowrap">Blood Group</th>
+                  <th className="py-3.5 px-2.5 whitespace-nowrap">Status</th>
+                  <th className="py-3.5 pl-2.5 pr-4 text-right whitespace-nowrap">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
+                {loading ? (
+                  <tr>
+                    <td colSpan={12} className="py-20 text-center text-slate-500">
+                      <div className="flex flex-col items-center justify-center gap-3">
+                        <div className="h-9 w-9 animate-spin rounded-full border-2 border-[#25388c] border-t-transparent" />
+                        <span className="text-sm font-medium">Loading patients directory...</span>
+                      </div>
+                    </td>
+                  </tr>
+                ) : error ? (
+                  <tr>
+                    <td colSpan={12} className="py-14 text-center text-rose-500 text-sm">
+                      {error}
+                    </td>
+                  </tr>
+                ) : paginatedPatients.length === 0 ? (
+                  <tr>
+                    <td colSpan={12} className="py-20 text-center">
+                      <div className="flex flex-col items-center justify-center text-slate-400">
+                        <User className="h-12 w-12 stroke-1 mb-2 opacity-50" />
+                        <p className="text-base font-bold text-slate-700 dark:text-slate-300">No patient records found</p>
+                        <p className="text-sm text-slate-400 mt-1">Try adjusting your search criteria or register a new patient.</p>
+                        <button
+                          onClick={() => {
+                            setQuery('')
+                            setGenderFilter('ALL')
+                            setBloodFilter('ALL')
+                            setStatusFilter('ALL')
+                          }}
+                          className="mt-3 text-sm font-semibold text-[#25388c] dark:text-teal-400 hover:underline cursor-pointer"
+                        >
+                          Reset Search
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ) : (
+                  paginatedPatients.map((p, idx) => {
+                    const rowNumber = (page - 1) * pageSize + idx + 1
+                    const isFemale = p.gender?.toUpperCase() === 'FEMALE'
+                    const doctorAssigned = getAssignedDoctor(p)
+                    const treatment = getTreatment(p)
+                    const regDate = formatDate(p.created_at)
+                    const statusInfo = getPatientStatus(p)
+
+                    return (
+                      <tr
+                        key={p.id}
+                        onClick={() => {
+                          if (currentTab === 'profile') {
+                            setSelectedPatientForView(p)
+                          } else {
+                            navigate(`/admin/patients/${p.id}`)
+                          }
+                        }}
+                        className="group transition-colors cursor-pointer hover:bg-slate-50/90 dark:hover:bg-slate-800/50"
+                      >
+                        {/* Line-wise Serial Number */}
+                        <td className="py-3.5 pl-4 pr-2 text-center font-mono text-xs font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                          {rowNumber}
+                        </td>
+
+                        {/* Dedicated Patient ID (UHID) Column without # */}
+                        <td className="py-3.5 px-2.5 font-mono text-xs font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                          {p.uhid ? p.uhid.replace(/^#/, '') : '—'}
+                        </td>
+
+                        {/* Name Column with Avatar Thumbnail + full-length name */}
+                        <td className="py-3.5 px-2.5 whitespace-nowrap">
+                          <div className="flex items-center gap-3">
                             <Link
                               to={`/admin/patients/${p.id}`}
                               onClick={(e) => e.stopPropagation()}
-                              className="font-bold text-slate-900 dark:text-white text-[15px] truncate hover:text-[#25388c] dark:hover:text-teal-400 hover:underline"
+                              className="shrink-0 hover:opacity-85 transition-opacity"
                               title="View Patient Chart"
                             >
-                              {p.full_name}
+                              {p.photo_url ? (
+                                <img
+                                  src={
+                                    p.photo_url.startsWith('/uploads/patients/')
+                                      ? `/api/v1/patients/${p.id}/photo`
+                                      : p.photo_url
+                                  }
+                                  alt={p.full_name}
+                                  onError={(e) => {
+                                    // Hide broken image and show initials fallback if file is missing on disk
+                                    const img = e.currentTarget
+                                    img.style.display = 'none'
+                                    const fallback = img.nextElementSibling as HTMLElement | null
+                                    if (fallback) fallback.style.display = 'flex'
+                                  }}
+                                  className="h-10 w-10 rounded-full object-cover border border-slate-200 dark:border-slate-700 shadow-2xs"
+                                />
+                              ) : null}
+                              <div
+                                style={{ display: p.photo_url ? 'none' : 'flex' }}
+                                className="h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#25388c]/10 to-teal-500/20 text-[#25388c] dark:text-teal-400 text-xs font-bold border border-indigo-100 dark:border-slate-700 shadow-2xs"
+                              >
+                                {getInitials(p.full_name)}
+                              </div>
                             </Link>
-                            <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
-                              <span className="text-xs text-slate-500 dark:text-slate-400 font-mono font-medium tracking-tight">
-                                {p.uhid}
-                              </span>
-                              {p.registration_type === 'REFERRAL' ? (
-                                <span 
-                                  className="text-[10px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200/60 font-semibold" 
-                                  title={p.referred_by ? `Referred by: ${p.referred_by}` : 'Referral Patient'}
-                                >
-                                  Referral
-                                </span>
-                              ) : (
-                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 font-medium">
-                                  Walk-in
-                                </span>
-                              )}
+                            <div className="flex flex-col min-w-0">
+                              <Link
+                                to={`/admin/patients/${p.id}`}
+                                onClick={(e) => {
+                                  if (currentTab === 'profile') {
+                                    e.preventDefault()
+                                    e.stopPropagation()
+                                    setSelectedPatientForView(p)
+                                  } else {
+                                    e.stopPropagation()
+                                  }
+                                }}
+                                className="font-bold text-slate-900 dark:text-white text-[15px] hover:text-[#25388c] dark:hover:text-teal-400 hover:underline"
+                                title={currentTab === 'profile' ? 'View Patient Profile Overview' : 'View Patient Chart'}
+                              >
+                                {p.full_name}
+                              </Link>
+                              <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                                {p.registration_type === 'REFERRAL' ? (
+                                  <span
+                                    className="text-[10px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200/60 font-semibold"
+                                    title={p.referred_by ? `Referred by: ${p.referred_by}` : 'Referral Patient'}
+                                  >
+                                    Referral
+                                  </span>
+                                ) : (
+                                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 font-medium">
+                                    Walk-in
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           </div>
-                        </div>
-                      </td>
+                        </td>
 
-                      {/* Treatment */}
-                      <td className="py-4 px-3.5 text-slate-800 dark:text-slate-200 font-medium">
-                        {treatment}
-                      </td>
+                        {/* Treatment */}
+                        <td className="py-3.5 px-2.5 text-slate-800 dark:text-slate-200 font-medium whitespace-nowrap">
+                          {treatment}
+                        </td>
 
-                      {/* Gender Pill Badge */}
-                      <td className="py-4 px-3.5">
-                        {isFemale ? (
-                          <span className="inline-flex items-center px-3 py-1 rounded-md text-xs font-semibold bg-purple-50 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300 border border-purple-200/70 dark:border-purple-800/50">
-                            female
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center px-3 py-1 rounded-md text-xs font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-800/50">
-                            male
-                          </span>
-                        )}
-                      </td>
+                        {/* Gender Pill Badge */}
+                        <td className="py-4 px-3 whitespace-nowrap">
+                          {isFemale ? (
+                            <span className="inline-flex items-center px-3 py-1 rounded-md text-xs font-semibold bg-purple-50 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300 border border-purple-200/70 dark:border-purple-800/50">
+                              female
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center px-3 py-1 rounded-md text-xs font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-800/50">
+                              male
+                            </span>
+                          )}
+                        </td>
 
-                      {/* Mobile with Phone Icon */}
-                      <td className="py-4 px-3.5">
-                        <Link
-                          to={`/admin/patients/${p.id}`}
-                          onClick={(e) => e.stopPropagation()}
-                          className="flex items-center gap-2 text-slate-800 dark:text-slate-200 hover:text-[#25388c] dark:hover:text-teal-400 transition-colors group/tel"
-                          title="View Patient Chart"
-                        >
-                          <Phone className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                          <span className="font-semibold tracking-tight text-sm group-hover/tel:underline">{p.mobile}</span>
-                        </Link>
-                      </td>
-
-                      {/* Registration Date */}
-                      <td className="py-4 px-3.5 text-slate-700 dark:text-slate-300 font-mono text-xs font-medium">
-                        {regDate}
-                      </td>
-
-                      {/* Doctor Assigned */}
-                      <td className="py-4 px-3.5 font-semibold text-slate-800 dark:text-slate-200">
-                        {doctorAssigned === '—' ? (
-                          <span className="text-slate-400 dark:text-slate-500 font-normal">Unassigned (—)</span>
-                        ) : (
-                          doctorAssigned
-                        )}
-                      </td>
-
-                      {/* Address with Location Pin Icon */}
-                      <td className="py-4 px-3.5">
-                        <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300 max-w-[210px] truncate" title={p.address || p.city || 'Hospital Campus'}>
-                          <MapPin className="h-4 w-4 text-sky-500 shrink-0" />
-                          <span className="truncate text-sm">
-                            {p.address ? p.address : p.city ? `${p.city}, ${p.state || 'India'}` : 'Hospital Campus'}
-                          </span>
-                        </div>
-                      </td>
-
-                      {/* Blood Group */}
-                      <td className="py-4 px-3.5 font-extrabold text-slate-900 dark:text-white text-sm">
-                        {p.blood_group || '—'}
-                      </td>
-
-                      {/* Discharge Date */}
-                      <td className="py-4 px-3.5 text-slate-400 dark:text-slate-500 font-mono text-xs">
-                        —
-                      </td>
-
-                      {/* Status */}
-                      <td className="py-4 px-3.5">
-                        <span className={`inline-flex items-center px-3 py-1 rounded-md text-xs font-semibold border ${statusInfo.className}`}>
-                          {statusInfo.label}
-                        </span>
-                      </td>
-
-                      {/* Actions: View Profile, Edit In-Place, Print Slip, Delete */}
-                      <td className="py-4 px-4 text-right" onClick={(e) => e.stopPropagation()}>
-                        <div className="flex items-center justify-end gap-1.5">
-                          {/* View Profile */}
+                        {/* Mobile with Phone Icon */}
+                        <td className="py-4 px-3 whitespace-nowrap">
                           <Link
                             to={`/admin/patients/${p.id}`}
-                            className="p-2 rounded-lg text-blue-600 hover:text-blue-800 hover:bg-blue-50 dark:text-blue-400 dark:hover:text-blue-200 dark:hover:bg-blue-950/60 transition-colors"
+                            onClick={(e) => e.stopPropagation()}
+                            className="flex items-center gap-2 text-slate-800 dark:text-slate-200 hover:text-[#25388c] dark:hover:text-teal-400 transition-colors group/tel"
                             title="View Patient Chart"
                           >
-                            <Eye className="h-4.5 w-4.5" />
+                            <Phone className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                            <span className="font-semibold tracking-tight text-sm group-hover/tel:underline">{p.mobile}</span>
                           </Link>
+                        </td>
 
-                          {/* Edit In-Place ("bas edit ka usi page me jis patines ka page edit karna") */}
-                          <Can permission="patient.update">
-                            <button
-                              onClick={() => handleOpenEdit(p)}
-                              className="p-2 rounded-lg text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:text-indigo-200 dark:hover:bg-indigo-950/60 transition-colors cursor-pointer"
-                              title="Edit Patient In-Place"
+                        {/* Registration Date */}
+                        <td className="py-4 px-3 text-slate-700 dark:text-slate-300 font-mono text-xs font-medium whitespace-nowrap">
+                          {regDate}
+                        </td>
+
+                        {/* Doctor Assigned */}
+                        <td className="py-3.5 px-2.5 font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                          {doctorAssigned === '—' ? (
+                            <span className="text-slate-400 dark:text-slate-500 font-normal">Unassigned (—)</span>
+                          ) : (
+                            doctorAssigned
+                          )}
+                        </td>
+
+                        {/* Address with Location Pin Icon (only on very wide screens) */}
+                        <td className="py-4 px-3 hidden min-[1800px]:table-cell">
+                          <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300 max-w-[190px] truncate" title={p.address || p.city || 'Hospital Campus'}>
+                            <MapPin className="h-4 w-4 text-sky-500 shrink-0" />
+                            <span className="truncate text-sm">
+                              {p.address ? p.address : p.city ? `${p.city}, ${p.state || 'India'}` : 'Hospital Campus'}
+                            </span>
+                          </div>
+                        </td>
+
+                        {/* Blood Group */}
+                        <td className="py-3.5 px-2.5 font-extrabold text-slate-900 dark:text-white text-sm whitespace-nowrap">
+                          {p.blood_group || '—'}
+                        </td>
+
+                        {/* Status */}
+                        <td className="py-3.5 px-2.5 whitespace-nowrap">
+                          <span className={`inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-semibold border ${statusInfo.className}`}>
+                            {statusInfo.label}
+                          </span>
+                        </td>
+
+                        {/* Actions: View Profile, Edit In-Place, Print Slip, Delete */}
+                        <td className="py-3.5 pl-2.5 pr-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                          <div className="inline-flex items-center justify-end gap-1">
+                            {/* View Profile */}
+                            <Link
+                              to={`/admin/patients/${p.id}`}
+                              className="p-1.5 rounded-lg text-blue-600 hover:text-blue-800 hover:bg-blue-50 dark:text-blue-400 dark:hover:text-blue-200 dark:hover:bg-blue-950/60 transition-colors"
+                              title="View Patient Chart"
                             >
-                              <Edit2 className="h-4.5 w-4.5" />
-                            </button>
-                          </Can>
+                              <Eye className="h-4 w-4" />
+                            </Link>
 
-                          {/* Print Registration Slip */}
-                          <button
-                            onClick={() => printPatientSlip(p)}
-                            className="p-2 rounded-lg text-teal-600 hover:text-teal-800 hover:bg-teal-50 dark:text-teal-400 dark:hover:text-teal-200 dark:hover:bg-teal-950/60 transition-colors cursor-pointer"
-                            title="Print OPD Registration Slip"
-                          >
-                            <Printer className="h-4.5 w-4.5" />
-                          </button>
+                            {/* Edit In-Place ("bas edit ka usi page me jis patines ka page edit karna") */}
+                            <Can permission="patient.update">
+                              <button
+                                onClick={() => handleOpenEdit(p)}
+                                className="p-1.5 rounded-lg text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:text-indigo-200 dark:hover:bg-indigo-950/60 transition-colors cursor-pointer"
+                                title="Edit Patient In-Place"
+                              >
+                                <Edit2 className="h-4 w-4" />
+                              </button>
+                            </Can>
 
-                          {/* Delete Patient */}
-                          <Can permission="patient.delete">
+                            {/* Print Registration Slip */}
                             <button
-                              onClick={() => setDeletingPatient(p)}
-                              className="p-2 rounded-lg text-rose-500 hover:text-rose-700 hover:bg-rose-50 dark:text-rose-400 dark:hover:text-rose-200 dark:hover:bg-rose-950/60 transition-colors cursor-pointer"
-                              title="Deactivate Patient"
+                              onClick={() => printPatientSlip(p)}
+                              className="p-1.5 rounded-lg text-teal-600 hover:text-teal-800 hover:bg-teal-50 dark:text-teal-400 dark:hover:text-teal-200 dark:hover:bg-teal-950/60 transition-colors cursor-pointer"
+                              title="Print OPD Registration Slip"
                             >
-                              <Trash2 className="h-4.5 w-4.5" />
+                              <Printer className="h-4 w-4" />
                             </button>
-                          </Can>
-                        </div>
-                      </td>
-                    </tr>
-                  )
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
 
-        {/* ─── Bottom Pagination Bar matching Image 2 & 3 ───────────────────────── */}
-        <div className="flex flex-wrap items-center justify-between gap-4 p-4.5 border-t border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0B1120] text-sm text-slate-600 dark:text-slate-300">
-          <div className="flex items-center gap-2.5">
-            <span className="font-medium">Items per page:</span>
-            <select
-              value={pageSize}
-              onChange={(e) => {
-                setPageSize(Number(e.target.value))
-                setPage(1)
-              }}
-              className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-sm font-semibold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#25388c]"
-            >
-              <option value={5}>5</option>
-              <option value={10}>10</option>
-              <option value={20}>20</option>
-              <option value={50}>50</option>
-            </select>
+                            {/* Delete Patient */}
+                            <Can permission="patient.delete">
+                              <button
+                                onClick={() => setDeletingPatient(p)}
+                                className="p-1.5 rounded-lg text-rose-500 hover:text-rose-700 hover:bg-rose-50 dark:text-rose-400 dark:hover:text-rose-200 dark:hover:bg-rose-950/60 transition-colors cursor-pointer"
+                                title="Deactivate Patient"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            </Can>
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })
+                )}
+              </tbody>
+            </table>
           </div>
 
-          <div className="flex items-center gap-4">
-            <span className="font-semibold text-slate-700 dark:text-slate-200">
-              {totalCount === 0
-                ? '0 of 0'
-                : `${(page - 1) * pageSize + 1} - ${Math.min(page * pageSize, totalCount)} of ${totalCount}`}
-            </span>
-            <div className="flex items-center gap-1.5">
-              <button
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={page <= 1}
-                className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
-                aria-label="Previous Page"
+          {/* ─── Bottom Pagination Bar matching Image 2 & 3 ───────────────────────── */}
+          <div className="flex flex-wrap items-center justify-between gap-4 p-4.5 border-t border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0B1120] text-sm text-slate-600 dark:text-slate-300">
+            <div className="flex items-center gap-2.5">
+              <span className="font-medium">Items per page:</span>
+              <select
+                value={pageSize}
+                onChange={(e) => {
+                  setPageSize(Number(e.target.value))
+                  setPage(1)
+                }}
+                className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-sm font-semibold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#25388c]"
               >
-                <ChevronLeft className="h-4.5 w-4.5" />
-              </button>
-              <button
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                disabled={page >= totalPages}
-                className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
-                aria-label="Next Page"
-              >
-                <ChevronRight className="h-4.5 w-4.5" />
-              </button>
+                <option value={5}>5</option>
+                <option value={10}>10</option>
+                <option value={20}>20</option>
+                <option value={50}>50</option>
+              </select>
+            </div>
+
+            <div className="flex items-center gap-4">
+              <span className="font-semibold text-slate-700 dark:text-slate-200">
+                {totalCount === 0
+                  ? '0 of 0'
+                  : `${(page - 1) * pageSize + 1} - ${Math.min(page * pageSize, totalCount)} of ${totalCount}`}
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  disabled={page <= 1}
+                  className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+                  aria-label="Previous Page"
+                >
+                  <ChevronLeft className="h-4.5 w-4.5" />
+                </button>
+                <button
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={page >= totalPages}
+                  className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+                  aria-label="Next Page"
+                >
+                  <ChevronRight className="h-4.5 w-4.5" />
+                </button>
+              </div>
             </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* ─── IN-PLACE EDIT PATIENT MODAL ("bas edit ka usi page me jis patient ka page edit karna") ─── */}
       <AnimatePresence>

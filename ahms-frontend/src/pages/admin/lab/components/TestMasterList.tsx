@@ -15,8 +15,41 @@ import {
   Building2,
   CalendarPlus,
   Download,
-  AlertCircle
+  AlertCircle,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react'
+
+type TurnaroundUnit = 'MINUTES' | 'HOURS' | 'DAYS'
+
+const MAX_TURNAROUND_MINUTES = 365 * 24 * 60
+
+const toTurnaroundMinutes = (value: number, unit: TurnaroundUnit): number => {
+  if (!Number.isFinite(value) || value <= 0) return 0
+  const mult = unit === 'DAYS' ? 1440 : unit === 'HOURS' ? 60 : 1
+  return Math.round(value * mult)
+}
+
+const fromTurnaroundMinutes = (
+  minutes?: number,
+  fallbackHours?: number
+): { value: number; unit: TurnaroundUnit } => {
+  const total = minutes && minutes > 0 ? minutes : (fallbackHours && fallbackHours > 0 ? fallbackHours * 60 : 1440)
+  if (total >= 1440 && total % 1440 === 0) {
+    return { value: total / 1440, unit: 'DAYS' }
+  }
+  if (total >= 60 && total % 60 === 0) {
+    return { value: total / 60, unit: 'HOURS' }
+  }
+  return { value: total, unit: 'MINUTES' }
+}
+
+const formatTurnaroundDuration = (minutes?: number, fallbackHours?: number): string => {
+  const { value, unit } = fromTurnaroundMinutes(minutes, fallbackHours)
+  if (unit === 'DAYS') return `${value} ${value === 1 ? 'day' : 'days'}`
+  if (unit === 'HOURS') return `${value} ${value === 1 ? 'hr' : 'hrs'}`
+  return `${value} min`
+}
 
 interface TestFormState {
   category_id: string
@@ -28,7 +61,8 @@ interface TestFormState {
   reference_range_male: string
   reference_range_female: string
   reference_range_child: string
-  turnaround_hours: number
+  turnaround_value: number
+  turnaround_unit: TurnaroundUnit
   cost: number
 }
 
@@ -42,7 +76,8 @@ const emptyTestForm: TestFormState = {
   reference_range_male: '',
   reference_range_female: '',
   reference_range_child: '',
-  turnaround_hours: 24,
+  turnaround_value: 24,
+  turnaround_unit: 'HOURS',
   cost: 0,
 }
 
@@ -63,6 +98,10 @@ export function TestMasterList({ onBookTest }: Props) {
 
   // Selection
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+
+  // Pagination (10 items per page as requested: "1 se 10 ke beach me")
+  const [currentPage, setCurrentPage] = useState(1)
+  const [pageSize, setPageSize] = useState(10)
 
   // Modals
   const [showTestModal, setShowTestModal] = useState(false)
@@ -139,13 +178,31 @@ export function TestMasterList({ onBookTest }: Props) {
     })
   }, [tests, searchQuery, selectedCategory, selectedSampleType, statusFilter, categoriesMap])
 
-  // Toggle selection
-  const toggleSelectAll = () => {
-    if (selectedIds.size === filteredTests.length && filteredTests.length > 0) {
-      setSelectedIds(new Set())
+  // Reset pagination to page 1 whenever filters change
+  useEffect(() => {
+    setCurrentPage(1)
+  }, [searchQuery, selectedCategory, selectedSampleType, statusFilter, pageSize])
+
+  // Pagination slice
+  const totalPages = Math.max(1, Math.ceil(filteredTests.length / pageSize))
+  const startIndex = (currentPage - 1) * pageSize
+  const endIndex = Math.min(startIndex + pageSize, filteredTests.length)
+  const paginatedTests = useMemo(() => {
+    return filteredTests.slice(startIndex, startIndex + pageSize)
+  }, [filteredTests, startIndex, pageSize])
+
+  // Page selection helper
+  const isPageSelected =
+    paginatedTests.length > 0 && paginatedTests.every((t) => selectedIds.has(t.id))
+
+  const toggleSelectPage = () => {
+    const next = new Set(selectedIds)
+    if (isPageSelected) {
+      paginatedTests.forEach((t) => next.delete(t.id))
     } else {
-      setSelectedIds(new Set(filteredTests.map((t) => t.id)))
+      paginatedTests.forEach((t) => next.add(t.id))
     }
+    setSelectedIds(next)
   }
 
   const toggleSelectRow = (id: string) => {
@@ -163,13 +220,34 @@ export function TestMasterList({ onBookTest }: Props) {
       return
     }
 
+    const turnaroundMinutes = toTurnaroundMinutes(testForm.turnaround_value, testForm.turnaround_unit)
+    if (turnaroundMinutes <= 0 || turnaroundMinutes > MAX_TURNAROUND_MINUTES) {
+      toast.error('Turnaround duration must be positive and at most 365 days')
+      return
+    }
+
+    const payload = {
+      category_id: testForm.category_id,
+      name: testForm.name,
+      code: testForm.code,
+      sample_type: testForm.sample_type,
+      method: testForm.method,
+      unit: testForm.unit,
+      reference_range_male: testForm.reference_range_male,
+      reference_range_female: testForm.reference_range_female,
+      reference_range_child: testForm.reference_range_child,
+      turnaround_minutes: turnaroundMinutes,
+      turnaround_hours: Math.max(1, Math.ceil(turnaroundMinutes / 60)),
+      cost: testForm.cost,
+    }
+
     setSaving(true)
     try {
       if (editingTest) {
-        await labApi.updateTest(editingTest.id, testForm)
+        await labApi.updateTest(editingTest.id, payload)
         toast.success(`Test "${testForm.name}" updated successfully`)
       } else {
-        await labApi.createTest(testForm)
+        await labApi.createTest(payload)
         toast.success(`Test "${testForm.name}" created in catalog`)
       }
       setShowTestModal(false)
@@ -221,14 +299,14 @@ export function TestMasterList({ onBookTest }: Props) {
       toast.error('No tests to export')
       return
     }
-    const headers = ['Code', 'Test Name', 'Category', 'Sample Type', 'Price (INR)', 'Turnaround (Hours)', 'Status']
+    const headers = ['Code', 'Test Name', 'Category', 'Sample Type', 'Price (INR)', 'Turnaround Duration', 'Status']
     const rows = filteredTests.map((t) => [
       `"${t.code}"`,
       `"${t.name}"`,
       `"${categoriesMap.get(t.category_id)?.name || ''}"`,
       `"${t.sample_type || ''}"`,
       t.cost || 0,
-      t.turnaround_hours || 24,
+      `"${formatTurnaroundDuration(t.turnaround_minutes, t.turnaround_hours)}"`,
       t.is_active ? 'Active' : 'Inactive',
     ])
     const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n')
@@ -245,6 +323,7 @@ export function TestMasterList({ onBookTest }: Props) {
   // Open Edit Test Modal
   const openEdit = (test: LabTest) => {
     setEditingTest(test)
+    const parsed = fromTurnaroundMinutes(test.turnaround_minutes, test.turnaround_hours)
     setTestForm({
       category_id: test.category_id,
       name: test.name,
@@ -255,7 +334,8 @@ export function TestMasterList({ onBookTest }: Props) {
       reference_range_male: test.reference_range_male || '',
       reference_range_female: test.reference_range_female || '',
       reference_range_child: test.reference_range_child || '',
-      turnaround_hours: test.turnaround_hours || 24,
+      turnaround_value: parsed.value,
+      turnaround_unit: parsed.unit,
       cost: test.cost || 0,
     })
     setShowTestModal(true)
@@ -378,8 +458,8 @@ export function TestMasterList({ onBookTest }: Props) {
             <thead className="bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200/80 dark:border-slate-800 text-slate-600 dark:text-slate-400 text-xs font-semibold uppercase tracking-wider">
               <tr>
                 <th className="py-3.5 px-4 w-10 text-center">
-                  <button onClick={toggleSelectAll} className="cursor-pointer text-slate-400 hover:text-slate-700">
-                    {selectedIds.size === filteredTests.length && filteredTests.length > 0 ? (
+                  <button onClick={toggleSelectPage} className="cursor-pointer text-slate-400 hover:text-slate-700">
+                    {isPageSelected ? (
                       <CheckSquare className="h-4 w-4 text-[#25388c]" />
                     ) : (
                       <Square className="h-4 w-4" />
@@ -418,7 +498,7 @@ export function TestMasterList({ onBookTest }: Props) {
                   </td>
                 </tr>
               ) : (
-                filteredTests.map((test) => {
+                paginatedTests.map((test) => {
                   const cat = categoriesMap.get(test.category_id)
                   const isSelected = selectedIds.has(test.id)
 
@@ -493,7 +573,7 @@ export function TestMasterList({ onBookTest }: Props) {
 
                       {/* Duration */}
                       <td className="py-3 px-4 whitespace-nowrap text-xs text-slate-600 dark:text-slate-400">
-                        {test.turnaround_hours ? `${test.turnaround_hours} Hours` : '24 Hours'}
+                        {formatTurnaroundDuration(test.turnaround_minutes, test.turnaround_hours)}
                       </td>
 
                       {/* Status (Matching Cliniva: Active [green] / Inactive [orange]) */}
@@ -558,6 +638,84 @@ export function TestMasterList({ onBookTest }: Props) {
             </tbody>
           </table>
         </div>
+
+        {/* ─── Pagination Bar ─── */}
+        {filteredTests.length > 0 && (
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 px-6 py-3.5 border-t border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/40 text-xs text-slate-600 dark:text-slate-400">
+            <div className="flex items-center gap-3">
+              <span>
+                Showing <span className="font-bold text-slate-900 dark:text-white">{startIndex + 1}</span> to{' '}
+                <span className="font-bold text-slate-900 dark:text-white">{endIndex}</span> of{' '}
+                <span className="font-bold text-slate-900 dark:text-white">{filteredTests.length}</span> tests
+              </span>
+              <div className="hidden sm:flex items-center gap-1.5 pl-3 border-l border-slate-200 dark:border-slate-700">
+                <span className="text-slate-400">Per page:</span>
+                <select
+                  value={pageSize}
+                  onChange={(e) => setPageSize(Number(e.target.value))}
+                  className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1 font-semibold text-slate-700 dark:text-slate-200 focus:outline-hidden cursor-pointer"
+                >
+                  <option value={10}>10</option>
+                  <option value={20}>20</option>
+                  <option value={50}>50</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                disabled={currentPage === 1}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+                <span>Previous</span>
+              </button>
+
+              <div className="flex items-center gap-1">
+                {Array.from({ length: totalPages }, (_, i) => i + 1)
+                  .filter((page) => {
+                    return page === 1 || page === totalPages || Math.abs(page - currentPage) <= 1
+                  })
+                  .reduce<(number | string)[]>((acc, page, idx, arr) => {
+                    if (idx > 0 && typeof arr[idx - 1] === 'number' && (page as number) - (arr[idx - 1] as number) > 1) {
+                      acc.push('...')
+                    }
+                    acc.push(page)
+                    return acc
+                  }, [])
+                  .map((item, idx) =>
+                    typeof item === 'string' ? (
+                      <span key={`dots-${idx}`} className="px-1.5 text-slate-400 font-bold">
+                        ...
+                      </span>
+                    ) : (
+                      <button
+                        key={item}
+                        onClick={() => setCurrentPage(item)}
+                        className={`min-w-8 h-8 px-2 rounded-lg font-bold transition-all text-xs cursor-pointer ${
+                          currentPage === item
+                            ? 'bg-[#25388c] text-white shadow-xs'
+                            : 'border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700'
+                        }`}
+                      >
+                        {item}
+                      </button>
+                    )
+                  )}
+              </div>
+
+              <button
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                disabled={currentPage === totalPages}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              >
+                <span>Next</span>
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* ─── MODAL: VIEW TEST DETAILS ─────────────────────────────────────────── */}
@@ -593,7 +751,9 @@ export function TestMasterList({ onBookTest }: Props) {
               </div>
               <div className="bg-slate-50 dark:bg-slate-900 p-3 rounded-xl border border-slate-200/80 dark:border-slate-800">
                 <span className="text-slate-400 uppercase font-semibold">Turnaround Time</span>
-                <p className="font-bold text-slate-900 dark:text-white mt-0.5">{viewingTest.turnaround_hours || 24} Hours</p>
+                <p className="font-bold text-slate-900 dark:text-white mt-0.5">
+                  {formatTurnaroundDuration(viewingTest.turnaround_minutes, viewingTest.turnaround_hours)}
+                </p>
               </div>
             </div>
 
@@ -744,15 +904,28 @@ export function TestMasterList({ onBookTest }: Props) {
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1">
-                    Turnaround Duration (Hours)
+                    Turnaround Duration
                   </label>
-                  <input
-                    type="number"
-                    value={testForm.turnaround_hours}
-                    onChange={(e) => setTestForm({ ...testForm, turnaround_hours: +e.target.value })}
-                    min="1"
-                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#111C44] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-[#25388c]"
-                  />
+                  <div className="flex gap-2">
+                    <input
+                      type="number"
+                      value={testForm.turnaround_value}
+                      onChange={(e) => setTestForm({ ...testForm, turnaround_value: +e.target.value })}
+                      min="1"
+                      step="1"
+                      required
+                      className="w-1/2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#111C44] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-[#25388c]"
+                    />
+                    <select
+                      value={testForm.turnaround_unit}
+                      onChange={(e) => setTestForm({ ...testForm, turnaround_unit: e.target.value as TurnaroundUnit })}
+                      className="w-1/2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#111C44] px-3 py-2.5 text-sm text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-[#25388c]"
+                    >
+                      <option value="MINUTES">Minutes</option>
+                      <option value="HOURS">Hours</option>
+                      <option value="DAYS">Days</option>
+                    </select>
+                  </div>
                 </div>
 
                 <div className="sm:col-span-2">

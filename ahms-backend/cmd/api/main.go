@@ -30,6 +30,7 @@ import (
 	"github.com/ahms/backend/internal/dashboard"
 	"github.com/ahms/backend/internal/database"
 	"github.com/ahms/backend/internal/departments"
+	"github.com/ahms/backend/internal/doctorleaves"
 	"github.com/ahms/backend/internal/diet"
 	"github.com/ahms/backend/internal/doctors"
 	"github.com/ahms/backend/internal/encounters"
@@ -281,6 +282,11 @@ func main() {
 				pagesettings.PageLaboratory, pagesettings.PageReports),
 				doctorHandler, authMiddleware, permissionMiddleware)
 
+			dlRepo := doctorleaves.NewRepository(db)
+			dlService := doctorleaves.NewService(dlRepo, db)
+			dlHandler := doctorleaves.NewHandler(dlService)
+			doctorleaves.RegisterRoutes(sharedReadGroup(pagesettings.PageDoctors,
+				pagesettings.PageAppointments), dlHandler, authMiddleware, permissionMiddleware, dataScopeMiddleware)
 			patientRepo := patients.NewRepository(db)
 			patientService := patients.NewService(patientRepo)
 			patientHandler := patients.NewHandler(patientService)

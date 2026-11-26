@@ -21,8 +21,8 @@ const bgStyles: Record<string, string> = {
 
 export function Section({ children, className = '', id, bg = 'transparent' }: SectionProps) {
   return (
-    <section id={id} className={cn('rd-section py-8 sm:py-12 md:py-16 lg:py-20', bgStyles[bg], className)}>
-      <div className="rd-container mx-auto max-w-[96%] px-3.5 sm:px-6 lg:px-12">
+    <section id={id} className={cn('rd-section py-8 sm:py-10 md:py-12 lg:py-16', bgStyles[bg], className)}>
+      <div className="rd-container mx-auto max-w-7xl px-3.5 sm:px-6 lg:px-8">
         {children}
       </div>
     </section>
@@ -53,34 +53,34 @@ export function SectionTitle({ tag, title, subtitle, center = true, light = fals
       initial="hidden"
       whileInView="visible"
       viewport={viewportOpts}
-      className={`mb-8 sm:mb-12 md:mb-14 ${center ? 'text-center' : ''}`}
+      className={`mb-6 sm:mb-8 md:mb-10 ${center ? 'text-center' : ''}`}
     >
       {tag && (
-        <div className={`inline-flex items-center gap-2 mb-3 sm:mb-4`}>
-          <div className="w-6 sm:w-8 h-px" style={{ background: '#C8A14D' }} />
-          <span className="text-[11px] sm:text-xs font-semibold uppercase tracking-widest"
+        <div className={`inline-flex items-center gap-2 mb-2 sm:mb-3`}>
+          <div className="w-5 sm:w-6 h-px" style={{ background: '#C8A14D' }} />
+          <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-widest"
             style={{ color: '#C8A14D', letterSpacing: '0.2em' }}>
             {tag}
           </span>
-          <div className="w-6 sm:w-8 h-px" style={{ background: '#C8A14D' }} />
+          <div className="w-5 sm:w-6 h-px" style={{ background: '#C8A14D' }} />
         </div>
       )}
       <h2
-        className={`rd-h2 text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-bold mb-3 sm:mb-4 ${light ? 'text-white' : 'text-slate-900 dark:text-white'}`}
+        className={`rd-h2 text-xl sm:text-2xl md:text-3xl lg:text-[2.15rem] font-bold mb-2 sm:mb-3 tracking-tight ${light ? 'text-white' : 'text-slate-900 dark:text-white'}`}
         style={{
           fontFamily: "'Poppins', sans-serif",
-          lineHeight: '1.2',
+          lineHeight: '1.25',
         }}
       >
         {title}
       </h2>
       {subtitle && (
-        <p className={`text-sm sm:text-base md:text-lg max-w-2xl mx-auto leading-relaxed ${light ? 'text-white/75' : 'text-muted-foreground'}`}>
+        <p className={`text-xs sm:text-sm md:text-[15px] max-w-2xl mx-auto leading-relaxed ${light ? 'text-white/75' : 'text-slate-600 dark:text-slate-400'}`}>
           {subtitle}
         </p>
       )}
       {center && (
-        <div className="mt-4 sm:mt-5 section-divider" />
+        <div className="mt-3.5 sm:mt-4 section-divider" />
       )}
     </motion.div>
   )

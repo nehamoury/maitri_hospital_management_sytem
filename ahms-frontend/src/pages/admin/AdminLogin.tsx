@@ -42,32 +42,7 @@ export default function AdminLogin() {
     { role: 'Hospital Admin', email: 'hadmin.demo@ahms.local', pass: DEMO_PASSWORD },
     { role: 'Receptionist', email: 'demo.reception@ahms.local', pass: DEMO_PASSWORD },
     { role: 'Doctor', email: 'doctor.demo@ahms.local', pass: DEMO_PASSWORD },
-    { role: 'Panchakarma Doctor', email: 'pkdoctor.demo@ahms.local', pass: DEMO_PASSWORD },
-    { role: 'Pharmacist', email: 'pharmacist.demo@ahms.local', pass: DEMO_PASSWORD },
-    { role: 'Billing / Accounts', email: 'billing.demo@ahms.local', pass: DEMO_PASSWORD },
-    { role: 'Nurse', email: 'nurse.demo@ahms.local', pass: DEMO_PASSWORD },
-    { role: 'Ward Staff', email: 'wardstaff.demo@ahms.local', pass: DEMO_PASSWORD },
-    { role: 'Therapist', email: 'therapist.demo@ahms.local', pass: DEMO_PASSWORD },
-    { role: 'Lab Staff', email: 'lab.demo@ahms.local', pass: DEMO_PASSWORD },
-    { role: 'Diet / Kitchen', email: 'diet.demo@ahms.local', pass: DEMO_PASSWORD },
   ]
-
-  // Shown so operators know where each staff role will land after sign-in.
-  // Derived from the central map so it can never drift out of sync.
-  const landingRoles = [
-    'HOSPITAL_ADMIN',
-    'RECEPTIONIST',
-    'DOCTOR',
-    'PANCHAKARMA_DOCTOR',
-    'PHARMACIST',
-    'BILLING_ACCOUNTS',
-    'NURSE',
-    'WARD_STAFF',
-    'THERAPIST',
-    'LAB_STAFF',
-    'DIET_KITCHEN',
-  ]
-  const roleLandings = landingRoles.map((role) => landingForRole(role))
 
   const handleQuickLogin = (testEmail: string, testPass: string) => {
     setEmail(testEmail)
@@ -139,32 +114,6 @@ export default function AdminLogin() {
                 <div className="text-slate-400 text-[10px] truncate mt-0.5 font-mono">pwd: {acc.pass}</div>
               </button>
             ))}
-          </div>
-
-          <div className="rounded-xl border border-border bg-muted/30 p-3">
-            <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Role-wise landing pages</p>
-            <div className="mt-2 space-y-1.5">
-              {roleLandings.map((item) => (
-                <div key={item.path + item.label} className="flex items-center justify-between gap-3 text-[11px]">
-                  <span className="font-semibold text-foreground">{item.shortLabel}</span>
-                  <span className="text-muted-foreground">→ {item.label}</span>
-                </div>
-              ))}
-            </div>
-            <p className="mt-2.5 text-[10px] leading-relaxed text-muted-foreground">
-              Staff sign in with their own email and password. Patients continue from the button below.
-            </p>
-          </div>
-
-          <div className="rounded-xl border border-primary/20 bg-primary/5 p-3">
-            <p className="text-[10px] font-bold text-primary uppercase tracking-wider">Demo Patient</p>
-            <p className="mt-1 text-[11px] text-foreground">
-              UHID <span className="font-mono font-semibold">2026000094</span> · Mobile{' '}
-              <span className="font-mono font-semibold">9876500012</span>
-            </p>
-            <p className="mt-1 text-[10px] text-muted-foreground">
-              Patients sign in securely via the button below.
-            </p>
           </div>
         </div>
         )}

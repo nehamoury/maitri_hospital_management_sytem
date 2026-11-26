@@ -77,6 +77,7 @@ type InvestigationTest struct {
 	ReferenceRangeFemale string `gorm:"type:varchar(200)" json:"reference_range_female"`
 	ReferenceRangeChild  string `gorm:"type:varchar(200)" json:"reference_range_child"`
 	TurnaroundHours   int     `gorm:"not null;default:24" json:"turnaround_hours"`
+	TurnaroundMinutes int     `gorm:"not null;default:0" json:"turnaround_minutes"`
 	Cost              float64 `gorm:"type:decimal(10,2);default:0" json:"cost"`
 	IsActive          bool    `gorm:"default:true" json:"is_active"`
 }

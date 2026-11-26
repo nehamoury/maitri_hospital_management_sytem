@@ -108,6 +108,8 @@ export default function Pharmacy() {
   // the user on the same tab.
   const setTab = (next: PharmacyTab) => {
     const params = new URLSearchParams(searchParams)
+    params.delete('search')
+    params.delete('page')
     if (next === 'inventory') params.delete('tab')
     else params.set('tab', next)
     setSearchParams(params, { replace: true })
@@ -514,21 +516,42 @@ export default function Pharmacy() {
     setTimeout(() => win.print(), 350)
   }
 
-  const tabs: { key: typeof tab; label: string; perm?: string }[] = [
-    { key: 'inventory', label: 'Inventory' },
-    { key: 'alerts', label: 'Alerts', perm: 'pharmacy.view' },
-    { key: 'dispensing', label: 'Dispensing', perm: 'pharmacy.dispense' },
-    { key: 'billing', label: 'Billing', perm: 'billing.view' },
-    { key: 'purchasing', label: 'Purchasing', perm: 'pharmacy.view' },
-    { key: 'suppliers', label: 'Suppliers', perm: 'pharmacy.view' },
-    { key: 'ipd', label: 'IPD Medication Orders', perm: 'ipd.medication.view' },
-  ]
+  const PAGE_INFO: Record<PharmacyTab, { title: string; subtitle: string }> = {
+    inventory: {
+      title: 'Pharmacy Inventory & Stock',
+      subtitle: 'Medicine catalogue, batch tracking, stock valuation and FEFO management',
+    },
+    dispensing: {
+      title: 'Prescription Dispensing',
+      subtitle: 'Queue of doctor prescriptions for medicine issuance and stock deduction',
+    },
+    alerts: {
+      title: 'Stock & Expiry Alerts',
+      subtitle: 'Low stock thresholds, reorder levels, and near-expiry medicine batches',
+    },
+    billing: {
+      title: 'Pharmacy Billing',
+      subtitle: 'Medicine sales invoices, payment collection, and cash receipts (PHARM series)',
+    },
+    purchasing: {
+      title: 'Pharmacy Purchasing',
+      subtitle: 'Supplier purchase invoices, inwards tracking, and stock replenishment',
+    },
+    suppliers: {
+      title: 'Medicine Suppliers',
+      subtitle: 'Approved pharmaceutical suppliers and vendor contact directory',
+    },
+    ipd: {
+      title: 'IPD Medication Orders',
+      subtitle: 'Inpatient prescription administration and ward medication issuance',
+    },
+  }
 
   return (
     <div>
       <PageHeader
-        title="Pharmacy"
-        subtitle="Medicine master, batch-wise stock, dispensing and separate pharmacy billing"
+        title={PAGE_INFO[tab]?.title || 'Pharmacy'}
+        subtitle={PAGE_INFO[tab]?.subtitle || 'Medicine master, batch-wise stock, dispensing and separate pharmacy billing'}
         action={
           <div className="flex gap-2">
             {tab === 'inventory' && (
@@ -540,17 +563,6 @@ export default function Pharmacy() {
           </div>
         }
       />
-
-      <div className="mb-4 flex gap-1 border-b border-slate-200 overflow-x-auto pb-1 scrollbar-none whitespace-nowrap">
-        {tabs.filter((t) => !t.perm).map((t) => (
-          <TabButton key={t.key} active={tab === t.key} onClick={() => setTab(t.key)} label={t.label} />
-        ))}
-        {tabs.filter((t) => t.perm).map((t) => (
-          <Can key={t.key} permission={t.perm!}>
-            <TabButton active={tab === t.key} onClick={() => setTab(t.key)} label={t.label} />
-          </Can>
-        ))}
-      </div>
 
       {error && <div className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
       {notice && <div className="mb-4 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{notice}</div>}
@@ -862,17 +874,5 @@ function StatCard({
       <p className={`mt-1 text-base sm:text-lg font-bold truncate ${tones[tone]}`}>{value}</p>
       {hint && <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500 truncate">{hint}</p>}
     </div>
-  )
-}
-
-function TabButton({ active, onClick, label }: { active: boolean; onClick: () => void; label: string }) {  return (
-    <button
-      onClick={onClick}
-      className={`-mb-px shrink-0 whitespace-nowrap rounded-t-lg border-b-2 px-3 sm:px-4 py-2 text-xs sm:text-sm font-medium transition-colors ${
-        active ? 'border-emerald-600 text-emerald-700 font-semibold' : 'border-transparent text-slate-500 hover:text-slate-700'
-      }`}
-    >
-      {label}
-    </button>
   )
 }

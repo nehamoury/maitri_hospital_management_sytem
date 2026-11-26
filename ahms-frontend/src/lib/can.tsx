@@ -37,6 +37,46 @@ export function Can({
   return allowed ? <>{children}</> : <>{fallback}</>
 }
 
+export function RoleGate({
+  roles,
+  children,
+}: {
+  roles: string[]
+  children: ReactNode
+}) {
+  const { user } = useAuth()
+  const allowed = Boolean(user?.role_name && roles.includes(user.role_name))
+  if (!allowed) {
+    return (
+      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 text-center">
+        <div className="text-4xl font-bold text-teal-700">403</div>
+        <p className="text-sm text-slate-500">This workspace is only available to doctors.</p>
+      </div>
+    )
+  }
+  return <>{children}</>
+}
+
+export function RoleExcludeGate({
+  roles,
+  children,
+}: {
+  roles: string[]
+  children: ReactNode
+}) {
+  const { user } = useAuth()
+  const blocked = Boolean(user?.role_name && roles.includes(user.role_name))
+  if (blocked) {
+    return (
+      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 text-center">
+        <div className="text-4xl font-bold text-teal-700">403</div>
+        <p className="text-sm text-slate-500">Use the doctor workspace for your own records.</p>
+      </div>
+    )
+  }
+  return <>{children}</>
+}
+
 export function PermissionGate({
   permission,
   mode = 'all',

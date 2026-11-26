@@ -552,7 +552,7 @@ export default function Encounters() {
                         <Can permission="consultation.view">
                           <Link
                             to={`/admin/encounters/${e.id}/consultation`}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300 hover:bg-teal-100 dark:hover:bg-teal-900/60 font-medium transition-all border border-teal-200/50 shadow-2xs group"
+                            className="inline-flex items-center gap-1.5 whitespace-nowrap px-2.5 py-1.5 rounded-xl bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300 hover:bg-teal-100 dark:hover:bg-teal-900/60 font-medium transition-all border border-teal-200/50 shadow-2xs group"
                             title="Doctor Consultation"
                           >
                             <Stethoscope className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 group-hover:scale-110 transition-transform" />
@@ -561,7 +561,7 @@ export default function Encounters() {
                         </Can>
                         <Link
                           to={`/admin/encounters/${e.id}/prescriptions`}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 font-medium transition-all border border-indigo-200/50 shadow-2xs group"
+                          className="inline-flex items-center gap-1.5 whitespace-nowrap px-2.5 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 font-medium transition-all border border-indigo-200/50 shadow-2xs group"
                           title="Prescription (Rx) — view details"
                         >
                           <FileText className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 group-hover:scale-110 transition-transform" />
@@ -570,12 +570,12 @@ export default function Encounters() {
                         <Can permission="encounter.view">
                           <button
                             type="button"
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 font-medium transition-all border border-slate-200/60 shadow-2xs cursor-pointer group"
+                            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all border border-slate-200/60 dark:border-slate-700 shadow-2xs cursor-pointer group"
                             onClick={() => openDocPrint(`/encounters/${e.id}/opd-slip`).catch(() => {})}
                             title="Print OPD Intimation Slip"
+                            aria-label="Print OPD Intimation Slip"
                           >
                             <Printer className="w-3.5 h-3.5 text-slate-600 dark:text-slate-400 group-hover:scale-110 transition-transform" />
-                            <span className="hidden xl:inline">Print Slip</span>
                           </button>
                         </Can>
                         </>

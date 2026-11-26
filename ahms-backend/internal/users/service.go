@@ -52,15 +52,43 @@ func (s *service) Create(req CreateUserRequest, actingRole string) (*models.User
 	}
 
 	user := &models.User{
-		FullName:       req.FullName,
-		Email:          req.Email,
-		Mobile:         req.Mobile,
-		PasswordHash:   hash,
-		Designation:    req.Designation,
-		Qualification:  req.Qualification,
-		RegistrationNo: req.RegistrationNo,
-		IsActive:       true,
-		RoleID:         roleID,
+		FullName:               req.FullName,
+		FirstName:              req.FirstName,
+		LastName:               req.LastName,
+		Gender:                 req.Gender,
+		DateOfBirth:            req.DateOfBirth,
+		BloodGroup:             req.BloodGroup,
+		MaritalStatus:          req.MaritalStatus,
+		Nationality:            req.Nationality,
+		Email:                  req.Email,
+		Mobile:                 req.Mobile,
+		PasswordHash:           hash,
+		Username:               req.Username,
+		PhotoURL:               req.PhotoURL,
+		Bio:                    req.Bio,
+		EmergencyContactName:   req.EmergencyContactName,
+		EmergencyContactNumber: req.EmergencyContactNumber,
+		Address:                req.Address,
+		City:                   req.City,
+		State:                  req.State,
+		PostalCode:             req.PostalCode,
+		Country:                req.Country,
+		StaffID:                req.StaffID,
+		JoinDate:               req.JoinDate,
+		DepartmentID:           req.DepartmentID,
+		DepartmentName:         req.DepartmentName,
+		Designation:            req.Designation,
+		Specialization:         req.Specialization,
+		ExperienceYears:        req.ExperienceYears,
+		EmploymentType:         req.EmploymentType,
+		Shift:                  req.Shift,
+		Qualification:          req.Qualification,
+		University:             req.University,
+		PassingYear:            req.PassingYear,
+		Certifications:         req.Certifications,
+		RegistrationNo:         req.RegistrationNo,
+		IsActive:               true,
+		RoleID:                 roleID,
 	}
 	if err := s.repo.Create(user); err != nil {
 		return nil, err
@@ -105,11 +133,39 @@ func (s *service) Update(id uuid.UUID, req UpdateUserRequest, actingRole string)
 	}
 
 	user.FullName = req.FullName
+	user.FirstName = req.FirstName
+	user.LastName = req.LastName
+	user.Gender = req.Gender
+	user.DateOfBirth = req.DateOfBirth
+	user.BloodGroup = req.BloodGroup
+	user.MaritalStatus = req.MaritalStatus
+	user.Nationality = req.Nationality
 	user.Email = req.Email
 	user.Mobile = req.Mobile
 	user.RoleID = roleID
+	user.Username = req.Username
+	user.PhotoURL = req.PhotoURL
+	user.Bio = req.Bio
+	user.EmergencyContactName = req.EmergencyContactName
+	user.EmergencyContactNumber = req.EmergencyContactNumber
+	user.Address = req.Address
+	user.City = req.City
+	user.State = req.State
+	user.PostalCode = req.PostalCode
+	user.Country = req.Country
+	user.StaffID = req.StaffID
+	user.JoinDate = req.JoinDate
+	user.DepartmentID = req.DepartmentID
+	user.DepartmentName = req.DepartmentName
 	user.Designation = req.Designation
+	user.Specialization = req.Specialization
+	user.ExperienceYears = req.ExperienceYears
+	user.EmploymentType = req.EmploymentType
+	user.Shift = req.Shift
 	user.Qualification = req.Qualification
+	user.University = req.University
+	user.PassingYear = req.PassingYear
+	user.Certifications = req.Certifications
 	user.RegistrationNo = req.RegistrationNo
 	if req.IsActive != nil {
 		user.IsActive = *req.IsActive

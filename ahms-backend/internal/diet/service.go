@@ -319,49 +319,11 @@ func (s *service) GenerateDailyMeals(t time.Time) (int, error) {
 			continue
 		}
 
-		// Ensure date is within diet validity range
-		dateTrunc := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
-		if dateTrunc.Before(plan.StartDate) || dateTrunc.After(plan.EndDate) {
-			continue
-		}
-
-		// Resolve current active BedHistory allocation for Ward/Bed reference snapshot
-		activeAlloc := currentAllocation(&adm)
-		if activeAlloc == nil || activeAlloc.Bed.WardID == uuid.Nil {
-			// Patient is admitted but not currently allocated to a bed/ward, skip
-			continue
-		}
-
-		// Prepare only the meals that have a configured menu for this day.
-		// A day with no menu rows produces no meal orders at all, and an
-		// unconfigured optional SNACKS slot simply does not generate a meal.
-		dayNo := planDayNumber(plan.StartDate, dateTrunc)
-		menuRows, err := s.repo.GetDietPlanMenuForDay(plan.ID, dayNo)
+		orders, err := s.buildMealOrdersForPlanDate(plan, &adm, t)
 		if err != nil {
 			continue
 		}
-		menuByMeal := groupMenuByMeal(menuRows)
-		if len(menuByMeal) == 0 {
-			continue
-		}
-		for _, mt := range standardMealTypes {
-			rows := menuByMeal[mt]
-			if len(rows) == 0 {
-				continue
-			}
-			mealsList = append(mealsList, models.MealOrder{
-				DietPlanID:          plan.ID,
-				AdmissionID:         adm.ID,
-				PatientID:           adm.PatientID,
-				WardID:              activeAlloc.Bed.WardID,
-				BedID:               activeAlloc.BedID,
-				MealType:            mt,
-				ScheduledDate:       dateTrunc,
-				Status:              models.MealStatusPending,
-				SpecialInstructions: plan.SpecialInstructions,
-				MenuText:            buildMenuText(rows),
-			})
-		}
+		mealsList = append(mealsList, orders...)
 	}
 
 	if len(mealsList) > 0 {
@@ -373,6 +335,55 @@ func (s *service) GenerateDailyMeals(t time.Time) (int, error) {
 	}
 
 	return mealsGenerated, nil
+}
+
+// buildMealOrdersForPlanDate constructs meal orders for a single active plan and
+// admission on the given date, respecting validity dates, live bed allocation,
+// and configured day-wise menu rows.
+func (s *service) buildMealOrdersForPlanDate(plan *models.DietPlan, adm *models.Admission, t time.Time) ([]models.MealOrder, error) {
+	if plan == nil || !plan.IsActive || adm == nil {
+		return nil, nil
+	}
+	if adm.Status != models.AdmissionAdmitted && adm.Status != models.AdmissionTransferred {
+		return nil, nil
+	}
+	dateTrunc := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
+	if dateTrunc.Before(plan.StartDate) || dateTrunc.After(plan.EndDate) {
+		return nil, nil
+	}
+	activeAlloc := currentAllocation(adm)
+	if activeAlloc == nil || activeAlloc.Bed.WardID == uuid.Nil {
+		return nil, nil
+	}
+	dayNo := planDayNumber(plan.StartDate, dateTrunc)
+	menuRows, err := s.repo.GetDietPlanMenuForDay(plan.ID, dayNo)
+	if err != nil {
+		return nil, err
+	}
+	menuByMeal := groupMenuByMeal(menuRows)
+	if len(menuByMeal) == 0 {
+		return nil, nil
+	}
+	orders := make([]models.MealOrder, 0, len(standardMealTypes))
+	for _, mt := range standardMealTypes {
+		rows := menuByMeal[mt]
+		if len(rows) == 0 {
+			continue
+		}
+		orders = append(orders, models.MealOrder{
+			DietPlanID:          plan.ID,
+			AdmissionID:         adm.ID,
+			PatientID:           adm.PatientID,
+			WardID:              activeAlloc.Bed.WardID,
+			BedID:               activeAlloc.BedID,
+			MealType:            mt,
+			ScheduledDate:       dateTrunc,
+			Status:              models.MealStatusPending,
+			SpecialInstructions: plan.SpecialInstructions,
+			MenuText:            buildMenuText(rows),
+		})
+	}
+	return orders, nil
 }
 
 // ─── Kitchen dashboard sheet ──────────────────────────────────────────────────
@@ -1262,5 +1273,14 @@ func (s *service) SaveDietPlanMenu(planID uuid.UUID, req SaveDietPlanMenuRequest
 	if err := s.repo.ReplaceDietPlanMenus(plan.ID, rows); err != nil {
 		return nil, err
 	}
+
+	// Automatically generate today's kitchen meal orders if the plan is active
+	// today and the admission has a live bed allocation (idempotent).
+	if adm, admErr := s.repo.GetAdmissionByID(plan.AdmissionID); admErr == nil && adm != nil {
+		if orders, buildErr := s.buildMealOrdersForPlanDate(plan, adm, todayInKolkata()); buildErr == nil && len(orders) > 0 {
+			_, _ = s.repo.CreateMealOrders(orders)
+		}
+	}
+
 	return s.GetDietPlanMenu(plan.ID, scope)
 }

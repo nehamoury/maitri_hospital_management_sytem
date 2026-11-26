@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { api, errorMessage, openPrescriptionPrint, openDocPrint, downloadBillPdf } from '../../lib/api'
 import { Can } from '../../lib/can'
-import { Card, Badge, EmptyState, Spinner, Button, Input, Select, Textarea } from '../../components/ui'
-import { Printer, Download, FileSpreadsheet } from 'lucide-react'
+import { Card, Badge, EmptyState, Spinner, Button, Input, Select, Textarea, Table } from '../../components/ui'
+import { cn } from '../../lib/utils'
+import { Printer, Download, FileSpreadsheet, Receipt } from 'lucide-react'
 
 interface RxItem {
   id: string
@@ -611,37 +612,34 @@ export default function Dispensing() {
             ))}
           </div>
 
-          <div className="ml-auto flex flex-wrap items-center gap-2">
-            <Button
-              variant="secondary"
+          <div className="ml-auto flex items-center gap-1.5">
+            <button
+              type="button"
               onClick={exportDispensingExcel}
               disabled={!list || list.length === 0}
-              className="inline-flex items-center gap-1.5"
-              title="Export Dispensing Log to Excel (.xls)"
+              className="inline-flex items-center justify-center h-9 w-9 rounded-xl border border-slate-200/80 dark:border-slate-700 bg-white dark:bg-slate-800 text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 hover:border-emerald-300 dark:hover:border-emerald-700 shadow-2xs transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              title="Export to Excel (.xls)"
             >
-              <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
-              <span>Export Excel</span>
-            </Button>
-            <Button
-              variant="secondary"
+              <FileSpreadsheet className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
               onClick={exportDispensingCsv}
               disabled={!list || list.length === 0}
-              className="inline-flex items-center gap-1.5"
-              title="Export to CSV"
+              className="inline-flex items-center justify-center h-9 w-9 rounded-xl border border-slate-200/80 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 hover:text-sky-600 hover:border-sky-300 dark:hover:border-sky-700 shadow-2xs transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              title="Export to CSV / Download"
             >
-              <Download className="h-4 w-4 text-slate-600" />
-              <span>CSV</span>
-            </Button>
-            <Button
-              variant="secondary"
+              <Download className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
               onClick={printDispensingReport}
               disabled={!list || list.length === 0}
-              className="inline-flex items-center gap-1.5"
+              className="inline-flex items-center justify-center h-9 w-9 rounded-xl border border-slate-200/80 dark:border-slate-700 bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 hover:border-indigo-300 dark:hover:border-indigo-700 shadow-2xs transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               title="Print Dispensing Queue & Log"
             >
-              <Printer className="h-4 w-4 text-indigo-600" />
-              <span>Print Log</span>
-            </Button>
+              <Printer className="h-4 w-4" />
+            </button>
           </div>
         </div>
 
@@ -650,48 +648,79 @@ export default function Dispensing() {
         ) : list.length === 0 ? (
           <EmptyState message="No prescriptions match this filter" />
         ) : (
-          <div className="divide-y divide-slate-100">
-            {list.map((rx) => (
-              <div key={rx.id}>
-                <div
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => open(rx.id)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault()
-                      open(rx.id)
-                    }
-                  }}
-                  className="flex w-full cursor-pointer items-center justify-between gap-4 px-4 py-3 text-left hover:bg-slate-50"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="font-medium text-slate-800">{rx.patient_name}</span>
-                      <span className="font-mono text-xs text-slate-400">{rx.patient_uh_id}</span>
-                    </div>
-                    <div className="mt-0.5 text-xs text-slate-500">
-                      Dr. {rx.doctor_name} · {new Date(rx.created_at).toLocaleString()}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {statusBadge(rx.status)}
-                    <Can permission="prescription.print">
-                      <Button
-                        variant="secondary"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          openPrescriptionPrint(rx.id).catch(() => { })
-                        }}
+          <div className="overflow-x-auto">
+            <Table headers={['Date & Time', 'Patient Name', 'UHID', 'Prescribed By', 'Medicines', 'Status', 'Actions']}>
+              {list.map((rx) => (
+                <Fragment key={rx.id}>
+                  <tr className="hover:bg-slate-50/80 transition-colors">
+                    <td className="px-3 sm:px-4 py-3 text-xs text-slate-500 whitespace-nowrap">
+                      {new Date(rx.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })},{' '}
+                      {new Date(rx.created_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
+                    </td>
+                    <td className="px-3 sm:px-4 py-3 font-medium text-slate-800 whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => open(rx.id)}
+                        className="hover:underline cursor-pointer text-left"
+                        title="Click to view prescription details"
                       >
-                        Print
-                      </Button>
-                    </Can>
-                  </div>
-                </div>
+                        {rx.patient_name}
+                      </button>
+                    </td>
+                    <td className="px-3 sm:px-4 py-3 font-mono text-xs text-slate-500 whitespace-nowrap">
+                      {rx.patient_uh_id || '—'}
+                    </td>
+                    <td className="px-3 sm:px-4 py-3 text-xs text-slate-700 whitespace-nowrap">
+                      Dr. {rx.doctor_name}
+                    </td>
+                    <td className="px-3 sm:px-4 py-3 text-xs text-slate-600 max-w-xs truncate">
+                      {(rx.items || []).length > 0 ? (
+                        <span title={(rx.items || []).map((it) => `${it.medicine} (${it.quantity})`).join(', ')}>
+                          {(rx.items || []).map((it) => `${it.medicine} (${it.quantity})`).join(', ')}
+                        </span>
+                      ) : (
+                        <span className="text-slate-400">No medicines</span>
+                      )}
+                    </td>
+                    <td className="px-3 sm:px-4 py-3 whitespace-nowrap text-center">
+                      {statusBadge(rx.status)}
+                    </td>
+                    <td className="px-3 sm:px-4 py-3 whitespace-nowrap text-right">
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => open(rx.id)}
+                          className={cn(
+                            'inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium shadow-2xs transition-all cursor-pointer',
+                            openId === rx.id
+                              ? 'border border-slate-300 bg-slate-100 text-slate-700'
+                              : isDispensable(rx.status)
+                              ? 'bg-emerald-700 hover:bg-emerald-800 text-white'
+                              : 'border border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
+                          )}
+                        >
+                          {openId === rx.id ? 'Close' : isDispensable(rx.status) ? 'Dispense' : 'View'}
+                        </button>
+                        <Can permission="prescription.print">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              openPrescriptionPrint(rx.id).catch(() => { })
+                            }}
+                            className="inline-flex items-center justify-center h-7 w-7 rounded-lg border border-slate-200 bg-white hover:border-teal-300 hover:bg-teal-50 hover:text-teal-700 text-slate-600 shadow-2xs transition-all cursor-pointer"
+                            title="Print Prescription (Rx)"
+                          >
+                            <Printer className="h-3.5 w-3.5" />
+                          </button>
+                        </Can>
+                      </div>
+                    </td>
+                  </tr>
 
-                {openId === rx.id && (
-                  <div className="border-t border-slate-100 bg-slate-50/50 px-4 py-4">
+                  {openId === rx.id && (
+                    <tr key={`${rx.id}-detail`} className="border-t border-slate-200 bg-slate-50/70">
+                      <td colSpan={7} className="px-4 sm:px-6 py-4">
                     <LifecyclePanel
                       rx={rx}
                       loading={loading}
@@ -707,9 +736,39 @@ export default function Dispensing() {
                         Dispensing is blocked because this prescription was cancelled.
                       </p>
                     ) : rx.status === 'DISPENSED' ? (
-                      <p className="mt-3 text-sm text-slate-500">
-                        This prescription is fully dispensed — nothing remains to issue.
-                      </p>
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800">
+                        <div>
+                          <p className="text-xs font-semibold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
+                            <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                            This prescription is fully dispensed — all medicines issued.
+                          </p>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                            Stock deducted automatically via FEFO. You can re-print the prescription or access the pharmacy bill.
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => openPrescriptionPrint(rx.id).catch(() => { })}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 shadow-2xs transition-all cursor-pointer"
+                            title="Print Doctor's Prescription Slip"
+                          >
+                            <Printer className="h-3.5 w-3.5 text-slate-500" />
+                            <span>Print Prescription</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              window.location.href = `/admin/pharmacy?tab=billing&search=${encodeURIComponent(rx.patient_uh_id || rx.patient_name)}`
+                            }}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-600 bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 text-xs font-semibold shadow-2xs transition-all cursor-pointer"
+                            title="View / Print Pharmacy Invoice (PHARM series)"
+                          >
+                            <Receipt className="h-3.5 w-3.5" />
+                            <span>View / Print Bill</span>
+                          </button>
+                        </div>
+                      </div>
                     ) : !isDispensable(rx.status) ? (
                       <p className="mt-3 text-sm text-amber-700">
                         This prescription must be verified before any medicine can be dispensed.
@@ -812,10 +871,12 @@ export default function Dispensing() {
                         </div>
                       </div>
                     )}
-                  </div>
-                )}
-              </div>
-            ))}
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              ))}
+            </Table>
           </div>
         )}
       </Card>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useSearchParams, Link } from 'react-router-dom'
+import { useSearchParams, Link, useNavigate } from 'react-router-dom'
 import { api, errorMessage } from '../../lib/api'
 import { Can, useCan } from '../../lib/can'
 import { Card, CardHeader, Badge, Table, EmptyState, Spinner, PageHeader, Button, Input, Select, Field } from '../../components/ui'
@@ -28,6 +28,7 @@ interface Role {
 }
 
 export default function Users() {
+  const navigate = useNavigate()
   const { isSuperAdmin } = useCan()
   const [users, setUsers] = useState<User[] | null>(null)
   const [roles, setRoles] = useState<Role[]>([])
@@ -197,20 +198,7 @@ export default function Users() {
   }
 
   const startEdit = (u: User) => {
-    setEditingId(u.id)
-    setForm({
-      full_name: u.full_name,
-      email: u.email,
-      mobile: u.mobile,
-      password: '',
-      role_id: u.role_id,
-      designation: u.designation || '',
-      qualification: u.qualification || '',
-      registration_no: u.registration_no || '',
-      is_active: u.is_active,
-    })
-    setShowForm(true)
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+    navigate(`/admin/users/new?edit=${u.id}`)
   }
 
   const remove = async (id: string) => {

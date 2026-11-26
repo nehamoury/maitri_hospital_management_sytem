@@ -203,7 +203,7 @@ func (r *repository) FindPurchaseWithItems(id uuid.UUID) (*models.PurchaseInvoic
 }
 
 func (r *repository) ListPurchases(status, supplierID string) ([]models.PurchaseInvoice, error) {
-	q := r.db.Preload("Supplier").Order("invoice_date desc, created_at desc")
+	q := r.db.Preload("Supplier").Preload("Items.Medicine").Order("invoice_date desc, created_at desc")
 	if status != "" {
 		q = q.Where("status = ?", status)
 	}

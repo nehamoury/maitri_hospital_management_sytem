@@ -81,6 +81,11 @@ const (
 	PermDoctorDelete = "doctor.delete"
 	PermDoctorManage = "doctor.manage" // legacy alias
 
+	// PermDoctorScheduleSelf lets a doctor manage only their own weekly
+	// schedule. Ownership is enforced by the handler using the authenticated
+	// user's DataScope; it must never be treated as a global doctor.update.
+	PermDoctorScheduleSelf = "doctor.schedule.self"
+
 	// Department.
 	PermDepartmentView   = "department.view"
 	PermDepartmentCreate = "department.create"

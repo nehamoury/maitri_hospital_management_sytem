@@ -244,6 +244,12 @@ func (h *Handler) Download(c *gin.Context) {
 // @Success      200 {object} utils.APIResponse
 // @Router       /patients/{id}/documents/{documentId} [delete]
 func (h *Handler) Delete(c *gin.Context) {
+	if roleRaw, exists := c.Get("role_name"); exists {
+		if role, _ := roleRaw.(string); role == models.RoleNurse || role == models.RoleReceptionist {
+			utils.Fail(c, http.StatusForbidden, "nurses and receptionists are not authorized to delete patient documents")
+			return
+		}
+	}
 	patientID, err := uuid.Parse(c.Param("id"))
 	if err != nil {
 		utils.Fail(c, http.StatusBadRequest, "invalid patient id")

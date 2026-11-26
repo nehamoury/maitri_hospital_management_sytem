@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { api, errorMessage, downloadBillPdf, openDocPrint } from '../../lib/api'
 import { Can } from '../../lib/can'
 import { Card, CardHeader, Badge, Table, EmptyState, Spinner, Button, Input, Select, Field } from '../../components/ui'
@@ -49,9 +50,9 @@ const statusColor = (s: string) =>
   s === 'PAID' ? 'green' : s === 'PARTIAL' ? 'amber' : s === 'REFUNDED' ? 'slate' : 'red'
 
 const PERIODS = [
+  { key: 'all', label: 'All time' },
   { key: 'today', label: 'Today' },
   { key: 'week', label: 'Last 7 days' },
-  { key: 'all', label: 'All time' },
 ] as const
 
 type Period = (typeof PERIODS)[number]['key']
@@ -66,12 +67,15 @@ const startOfToday = () => {
 // bills raised by the pharmacy counter (PHARM-YYYY-NNNNNN), so hospital
 // invoices never mix with medicine billing.
 export default function PharmacyBilling() {
+  const [searchParams] = useSearchParams()
+  const initialSearch = searchParams.get('search') || ''
+
   const [bills, setBills] = useState<PharmacyBill[] | null>(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useState(initialSearch)
   const [status, setStatus] = useState('')
-  const [period, setPeriod] = useState<Period>('today')
+  const [period, setPeriod] = useState<Period>('all')
   const [openId, setOpenId] = useState<string | null>(null)
   const [detail, setDetail] = useState<PharmacyBill | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
@@ -80,6 +84,15 @@ export default function PharmacyBilling() {
   const [payAmt, setPayAmt] = useState('')
   const [payMethod, setPayMethod] = useState('CASH')
   const [payRef, setPayRef] = useState('')
+
+  // Sync search state if URL search query changes
+  useEffect(() => {
+    const q = searchParams.get('search')
+    if (q !== null && q !== search) {
+      setSearch(q)
+      setPeriod('all')
+    }
+  }, [searchParams])
 
   const load = () => {
     const params: Record<string, string> = { type: 'PHARMACY' }
@@ -99,11 +112,11 @@ export default function PharmacyBilling() {
 
   const visible = useMemo(() => {
     if (!bills) return []
-    if (period === 'all') return bills
+    if (period === 'all' || search.trim()) return bills
     const from = period === 'today' ? startOfToday() : new Date(Date.now() - 6 * 86400000)
     if (period === 'week') from.setHours(0, 0, 0, 0)
     return bills.filter((b) => new Date(b.created_at).getTime() >= from.getTime())
-  }, [bills, period])
+  }, [bills, period, search])
 
   const totals = useMemo(
     () =>
@@ -167,7 +180,7 @@ export default function PharmacyBilling() {
     }
   }
 
-  const printBill = (id: string) => openDocPrint(`/bills/${id}/print`).catch(() => {})
+  const printBill = (id: string) => openDocPrint(`/bills/${id}/print`).catch(() => { })
 
   const exportExcel = () => {
     if (!visible || visible.length === 0) return
@@ -345,9 +358,8 @@ export default function PharmacyBilling() {
               <button
                 key={f.key || 'all'}
                 onClick={() => setStatus(f.key)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
-                  status === f.key ? 'bg-emerald-100 text-emerald-800' : 'text-slate-500 hover:bg-slate-100'
-                }`}
+                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${status === f.key ? 'bg-emerald-100 text-emerald-800' : 'text-slate-500 hover:bg-slate-100'
+                  }`}
               >
                 {f.label}
               </button>
@@ -393,213 +405,227 @@ export default function PharmacyBilling() {
         ) : visible.length === 0 ? (
           <EmptyState message="No pharmacy bills in this period" />
         ) : (
-          <div className="divide-y divide-slate-100">
-            {visible.map((b) => (
-              <div key={b.id}>
-                <div
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => openDetails(b.id)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault()
-                      openDetails(b.id)
-                    }
-                  }}
-                  className="flex w-full cursor-pointer flex-wrap items-center justify-between gap-3 px-4 py-3 text-left hover:bg-slate-50"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs font-semibold text-emerald-700">{b.bill_no}</span>
-                      <span className="font-medium text-slate-800">{b.patient_name}</span>
-                      <span className="font-mono text-xs text-slate-400">{b.patient_uhid}</span>
-                    </div>
-                    <div className="mt-0.5 text-xs text-slate-500">
-                      {new Date(b.created_at).toLocaleString()} · billed by {b.billed_by || '—'}
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-4 text-sm">
-                    <div className="text-right">
-                      <div className="font-semibold text-slate-800">{inr(b.net_amount)}</div>
-                      {b.due_amount > 0 && (
-                        <div className="text-xs text-red-600">Due {inr(b.due_amount)}</div>
-                      )}
-                    </div>
-                    <Badge color={statusColor(b.payment_status)}>{b.payment_status}</Badge>
-                    <Can permission="bill.print">
+          <div className="overflow-x-auto">
+            <Table headers={['Bill No', 'Date & Time', 'Patient Name', 'UHID', 'Billed By', 'Total', 'Paid', 'Due', 'Status', 'Actions']}>
+              {visible.map((b) => (
+                <Fragment key={b.id}>
+                  <tr className="hover:bg-slate-50/80 transition-colors">
+                    <td className="px-3 sm:px-4 py-3 font-mono text-xs font-semibold text-emerald-700 whitespace-nowrap">
                       <button
                         type="button"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          printBill(b.id)
-                        }}
-                        className="group inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 shadow-2xs transition-all hover:border-emerald-400 hover:bg-emerald-50/80 hover:text-emerald-700 active:scale-95 cursor-pointer"
-                        title="Print Pharmacy Bill"
+                        onClick={() => openDetails(b.id)}
+                        className="hover:underline cursor-pointer text-left"
+                        title="Click to view bill items"
                       >
-                        <Printer className="h-3.5 w-3.5 text-slate-500 transition-transform group-hover:scale-110 group-hover:text-emerald-600" />
-                        <span>Print</span>
+                        {b.bill_no}
                       </button>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          downloadBillPdf(b.id, b.bill_no).catch(() => {})
-                        }}
-                        className="group inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 shadow-2xs transition-all hover:border-sky-400 hover:bg-sky-50/80 hover:text-sky-700 active:scale-95 cursor-pointer"
-                        title="Download PDF"
-                      >
-                        <Download className="h-3.5 w-3.5 text-slate-500 transition-transform group-hover:-translate-y-0.5 group-hover:text-sky-600" />
-                        <span>PDF</span>
-                      </button>
-                    </Can>
-                  </div>
-                </div>
+                    </td>
+                    <td className="px-3 sm:px-4 py-3 text-xs text-slate-500 whitespace-nowrap">
+                      {new Date(b.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })},{' '}
+                      {new Date(b.created_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
+                    </td>
+                    <td className="px-3 sm:px-4 py-3 font-medium text-slate-800 whitespace-nowrap">
+                      {b.patient_name}
+                    </td>
+                    <td className="px-3 sm:px-4 py-3 font-mono text-xs text-slate-500 whitespace-nowrap">
+                      {b.patient_uhid || '—'}
+                    </td>
+                    <td className="px-3 sm:px-4 py-3 text-xs text-slate-600 whitespace-nowrap">
+                      {b.billed_by || '—'}
+                    </td>
+                    <td className="px-3 sm:px-4 py-3 font-medium text-slate-800 whitespace-nowrap text-right">
+                      {inr(b.net_amount)}
+                    </td>
+                    <td className="px-3 sm:px-4 py-3 font-medium text-emerald-700 whitespace-nowrap text-right">
+                      {inr(b.paid_amount)}
+                    </td>
+                    <td className={`px-3 sm:px-4 py-3 font-medium whitespace-nowrap text-right ${b.due_amount > 0 ? 'text-red-600' : 'text-slate-400'}`}>
+                      {b.due_amount > 0 ? inr(b.due_amount) : '₹0.00'}
+                    </td>
+                    <td className="px-3 sm:px-4 py-3 whitespace-nowrap text-center">
+                      <Badge color={statusColor(b.payment_status)}>{b.payment_status}</Badge>
+                    </td>
+                    <td className="px-3 sm:px-4 py-3 whitespace-nowrap text-right">
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openDetails(b.id)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 shadow-2xs transition-all cursor-pointer"
+                        >
+                          {openId === b.id ? 'Close' : 'Items'}
+                        </button>
+                        <Can permission="bill.print">
+                          <button
+                            type="button"
+                            onClick={() => printBill(b.id)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700 shadow-2xs transition-all cursor-pointer"
+                            title="Print Pharmacy Bill"
+                          >
+                            <Printer className="h-3.5 w-3.5 text-emerald-600" />
+                            <span>Print</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => downloadBillPdf(b.id, b.bill_no).catch(() => { })}
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:border-sky-300 hover:bg-sky-50 hover:text-sky-700 shadow-2xs transition-all cursor-pointer"
+                            title="Download PDF"
+                          >
+                            <Download className="h-3.5 w-3.5 text-sky-600" />
+                            <span>PDF</span>
+                          </button>
+                        </Can>
+                      </div>
+                    </td>
+                  </tr>
 
-                {openId === b.id && (
-                  <div className="border-t border-slate-100 bg-slate-50/50 p-4">
-                    {detailLoading || !detail ? (
-                      <Spinner label="Loading bill..." />
-                    ) : (
-                      <div className="space-y-4">
-                        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 pb-3">
-                          <div>
-                            <h4 className="text-sm font-bold text-slate-800">Bill Breakdown & Items</h4>
-                            <p className="text-xs text-slate-500">Itemized list of dispensed medicines and payment record</p>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <Can permission="bill.print">
-                              <button
-                                type="button"
-                                onClick={() => printBill(detail.id)}
-                                className="group inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/90 px-3.5 py-1.5 text-xs font-semibold text-emerald-800 shadow-2xs transition-all hover:border-emerald-300 hover:bg-emerald-100 hover:shadow-xs active:scale-95 cursor-pointer"
-                                title="Print Pharmacy Invoice / Receipt"
-                              >
-                                <Printer className="h-4 w-4 text-emerald-600 transition-transform group-hover:scale-110" />
-                                <span>Print / Receipt</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => downloadBillPdf(detail.id, detail.bill_no).catch(() => {})}
-                                className="group inline-flex items-center gap-2 rounded-xl border border-sky-200 bg-sky-50/90 px-3.5 py-1.5 text-xs font-semibold text-sky-800 shadow-2xs transition-all hover:border-sky-300 hover:bg-sky-100 hover:shadow-xs active:scale-95 cursor-pointer"
-                                title="Download PDF Bill"
-                              >
-                                <Download className="h-4 w-4 text-sky-600 transition-transform group-hover:-translate-y-0.5" />
-                                <span>Download PDF</span>
-                              </button>
-                            </Can>
-                          </div>
-                        </div>
-
-                        <Table headers={['Medicine', 'Qty', 'Rate', 'Amount']}>
-                          {(detail.items ?? []).map((it) => (
-                            <tr key={it.id}>
-                              <td className="px-4 py-2 text-slate-800">{it.description}</td>
-                              <td className="px-4 py-2 text-slate-600">{it.quantity}</td>
-                              <td className="px-4 py-2 text-slate-600">{inr(it.rate)}</td>
-                              <td className="px-4 py-2 font-medium text-slate-800">{inr(it.amount)}</td>
-                            </tr>
-                          ))}
-                        </Table>
-
-                        <div className="grid gap-4 sm:grid-cols-2">
-                          <div className="rounded-lg border border-slate-200 bg-white p-4 text-sm">
-                            <div className="flex justify-between py-1 text-slate-600">
-                              <span>Subtotal</span>
-                              <span>{inr(detail.total_amount)}</span>
-                            </div>
-                            <div className="flex justify-between py-1 text-slate-600">
-                              <span>Discount</span>
-                              <span>-{inr(detail.discount)}</span>
-                            </div>
-                            <div className="flex justify-between border-t border-slate-200 py-1 font-semibold text-slate-800">
-                              <span>Net</span>
-                              <span>{inr(detail.net_amount)}</span>
-                            </div>
-                            <div className="flex justify-between py-1 text-emerald-700">
-                              <span>Paid</span>
-                              <span>{inr(detail.paid_amount)}</span>
-                            </div>
-                            <div className="flex justify-between py-1 text-red-600">
-                              <span>Due</span>
-                              <span>{inr(detail.due_amount)}</span>
-                            </div>
-                          </div>
-
-                          <div className="rounded-lg border border-slate-200 bg-white p-4">
-                            {detail.due_amount > 0 ? (
-                              <Can permission="billing.payment">
-                                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                                  Collect payment
-                                </p>
-                                <div className="grid gap-2 sm:grid-cols-2">
-                                  <Field label="Amount (₹)">
-                                    <Input
-                                      type="number"
-                                      min={0}
-                                      value={payAmt}
-                                      onChange={(e) => setPayAmt(e.target.value)}
-                                      placeholder={String(detail.due_amount)}
-                                    />
-                                  </Field>
-                                  <Field label="Method">
-                                    <Select value={payMethod} onChange={(e) => setPayMethod(e.target.value)}>
-                                      {PAYMENT_METHODS.map((m) => (
-                                        <option key={m} value={m}>
-                                          {m}
-                                        </option>
-                                      ))}
-                                    </Select>
-                                  </Field>
-                                  <div className="sm:col-span-2">
-                                    <Field label="Reference (optional)">
-                                      <Input value={payRef} onChange={(e) => setPayRef(e.target.value)} placeholder="UPI ref / card last 4" />
-                                    </Field>
-                                  </div>
-                                  <div className="flex gap-2 sm:col-span-2">
-                                    <Button onClick={() => collectPayment(detail.id)} disabled={loading}>
-                                      {loading ? 'Saving...' : 'Record payment'}
-                                    </Button>
-                                    <Button variant="secondary" onClick={() => setPayAmt(String(detail.due_amount))}>
-                                      Pay full due
-                                    </Button>
-                                  </div>
-                                </div>
-                              </Can>
-                            ) : (
-                              <div className="flex h-full flex-col items-center justify-center py-4 text-center">
-                                <Badge color="green">PAID</Badge>
-                                <p className="mt-2 text-xs text-slate-500">No balance due on this bill.</p>
+                  {openId === b.id && (
+                    <tr key={`${b.id}-detail`} className="border-t border-slate-200 bg-slate-50/70">
+                      <td colSpan={10} className="p-4 sm:p-6">
+                        {detailLoading || !detail ? (
+                          <Spinner label="Loading bill..." />
+                        ) : (
+                          <div className="space-y-4">
+                            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 pb-3">
+                              <div>
+                                <h4 className="text-sm font-semibold text-slate-800">Bill Breakdown & Items</h4>
+                                <p className="text-xs text-slate-500">Itemized list of dispensed medicines and payment record</p>
                               </div>
-                            )}
-                          </div>
-                        </div>
+                              <div className="flex items-center gap-2">
+                                <Can permission="bill.print">
+                                  <button
+                                    type="button"
+                                    onClick={() => printBill(detail.id)}
+                                    className="group inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/90 px-3.5 py-1.5 text-xs font-semibold text-emerald-800 shadow-2xs transition-all hover:border-emerald-300 hover:bg-emerald-100 hover:shadow-xs active:scale-95 cursor-pointer"
+                                    title="Print Pharmacy Invoice / Receipt"
+                                  >
+                                    <Printer className="h-4 w-4 text-emerald-600 transition-transform group-hover:scale-110" />
+                                    <span>Print / Receipt</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => downloadBillPdf(detail.id, detail.bill_no).catch(() => { })}
+                                    className="group inline-flex items-center gap-2 rounded-xl border border-sky-200 bg-sky-50/90 px-3.5 py-1.5 text-xs font-semibold text-sky-800 shadow-2xs transition-all hover:border-sky-300 hover:bg-sky-100 hover:shadow-xs active:scale-95 cursor-pointer"
+                                    title="Download PDF Bill"
+                                  >
+                                    <Download className="h-4 w-4 text-sky-600 transition-transform group-hover:-translate-y-0.5" />
+                                    <span>Download PDF</span>
+                                  </button>
+                                </Can>
+                              </div>
+                            </div>
 
-                        {(detail.payments ?? []).length > 0 && (
-                          <div>
-                            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                              Payment history
-                            </p>
-                            <Table headers={['Date', 'Method', 'Reference', 'Amount']}>
-                              {(detail.payments ?? []).map((p) => (
-                                <tr key={p.id}>
-                                  <td className="px-4 py-2 text-slate-600">{new Date(p.created_at).toLocaleString()}</td>
-                                  <td className="px-4 py-2 text-slate-600">{p.method}</td>
-                                  <td className="px-4 py-2 text-slate-500">{p.reference || '—'}</td>
-                                  <td className={`px-4 py-2 font-medium ${p.amount < 0 ? 'text-red-600' : 'text-slate-800'}`}>
-                                    {inr(p.amount)}
-                                  </td>
+                            <Table headers={['Medicine', 'Qty', 'Rate', 'Amount']}>
+                              {(detail.items ?? []).map((it) => (
+                                <tr key={it.id}>
+                                  <td className="px-4 py-2 text-slate-800">{it.description}</td>
+                                  <td className="px-4 py-2 text-slate-600">{it.quantity}</td>
+                                  <td className="px-4 py-2 text-slate-600">{inr(it.rate)}</td>
+                                  <td className="px-4 py-2 font-medium text-slate-800">{inr(it.amount)}</td>
                                 </tr>
                               ))}
                             </Table>
+
+                            <div className="grid gap-4 sm:grid-cols-2">
+                              <div className="rounded-lg border border-slate-200 bg-white p-4 text-sm">
+                                <div className="flex justify-between py-1 text-slate-600">
+                                  <span>Subtotal</span>
+                                  <span>{inr(detail.total_amount)}</span>
+                                </div>
+                                <div className="flex justify-between py-1 text-slate-600">
+                                  <span>Discount</span>
+                                  <span>-{inr(detail.discount)}</span>
+                                </div>
+                                <div className="flex justify-between border-t border-slate-200 py-1 font-semibold text-slate-800">
+                                  <span>Net</span>
+                                  <span>{inr(detail.net_amount)}</span>
+                                </div>
+                                <div className="flex justify-between py-1 text-emerald-700">
+                                  <span>Paid</span>
+                                  <span>{inr(detail.paid_amount)}</span>
+                                </div>
+                                <div className="flex justify-between py-1 text-red-600">
+                                  <span>Due</span>
+                                  <span>{inr(detail.due_amount)}</span>
+                                </div>
+                              </div>
+
+                              <div className="rounded-lg border border-slate-200 bg-white p-4">
+                                {detail.due_amount > 0 ? (
+                                  <Can permission="billing.payment">
+                                    <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                      Collect payment
+                                    </p>
+                                    <div className="grid gap-2 sm:grid-cols-2">
+                                      <Field label="Amount (₹)">
+                                        <Input
+                                          type="number"
+                                          min={0}
+                                          value={payAmt}
+                                          onChange={(e) => setPayAmt(e.target.value)}
+                                          placeholder={String(detail.due_amount)}
+                                        />
+                                      </Field>
+                                      <Field label="Method">
+                                        <Select value={payMethod} onChange={(e) => setPayMethod(e.target.value)}>
+                                          {PAYMENT_METHODS.map((m) => (
+                                            <option key={m} value={m}>
+                                              {m}
+                                            </option>
+                                          ))}
+                                        </Select>
+                                      </Field>
+                                      <div className="sm:col-span-2">
+                                        <Field label="Reference (optional)">
+                                          <Input value={payRef} onChange={(e) => setPayRef(e.target.value)} placeholder="UPI ref / card last 4" />
+                                        </Field>
+                                      </div>
+                                      <div className="flex gap-2 sm:col-span-2">
+                                        <Button onClick={() => collectPayment(detail.id)} disabled={loading}>
+                                          {loading ? 'Saving...' : 'Record payment'}
+                                        </Button>
+                                        <Button variant="secondary" onClick={() => setPayAmt(String(detail.due_amount))}>
+                                          Pay full due
+                                        </Button>
+                                      </div>
+                                    </div>
+                                  </Can>
+                                ) : (
+                                  <div className="flex h-full items-center justify-center text-xs text-slate-400">
+                                    No outstanding balance on this invoice.
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+
+                            {(detail.payments ?? []).length > 0 && (
+                              <div className="rounded-lg border border-slate-200 bg-white p-4">
+                                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                  Payment Transactions ({detail.payments?.length})
+                                </p>
+                                <Table headers={['Time', 'Method', 'Reference', 'Amount']}>
+                                  {(detail.payments ?? []).map((p) => (
+                                    <tr key={p.id}>
+                                      <td className="px-4 py-2 text-slate-600">{new Date(p.created_at).toLocaleString()}</td>
+                                      <td className="px-4 py-2 text-slate-600">{p.method}</td>
+                                      <td className="px-4 py-2 text-slate-500">{p.reference || '—'}</td>
+                                      <td className={`px-4 py-2 font-medium ${p.amount < 0 ? 'text-red-600' : 'text-slate-800'}`}>
+                                        {inr(p.amount)}
+                                      </td>
+                                    </tr>
+                                  ))}
+                                </Table>
+                              </div>
+                            )}
                           </div>
                         )}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            ))}
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              ))}
+            </Table>
           </div>
+
         )}
       </Card>
     </div>

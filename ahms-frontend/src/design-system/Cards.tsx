@@ -535,29 +535,29 @@ export function FeatureCard({ icon, title, desc }: FeatureCardProps) {
     <motion.div
       variants={fadeUp}
       whileHover={{ 
-        y: -10, 
-        scale: 1.02,
-        boxShadow: '0 20px 40px rgba(15,118,110,0.12)',
+        y: -6, 
+        scale: 1.01,
+        boxShadow: '0 16px 32px rgba(15,118,110,0.10)',
         borderColor: 'rgba(20, 184, 166, 0.3)',
         transition: { type: 'spring', stiffness: 300, damping: 20 }
       }}
-      className="group relative rounded-3xl p-8 bg-card border border-primary/10 transition-colors duration-300 overflow-hidden shadow-soft cursor-default"
+      className="group relative rounded-2xl sm:rounded-3xl p-5 sm:p-6 lg:p-7 bg-card border border-primary/10 transition-colors duration-300 overflow-hidden shadow-soft cursor-default"
     >
       {/* Dynamic Background Glow on Hover */}
       <div className="absolute -right-16 -bottom-16 w-32 h-32 rounded-full bg-teal-500/5 group-hover:bg-teal-500/10 group-hover:scale-150 transition-all duration-700 ease-out" />
       
       {/* Icon Container with custom hover animation */}
-      <div className="mb-6 flex h-16 w-16 items-center justify-center rounded-2xl text-3xl bg-primary/5 text-primary border border-primary/10 group-hover:bg-gradient-to-tr group-hover:from-teal-500 group-hover:to-[#C8A14D] group-hover:text-white group-hover:border-transparent group-hover:shadow-lg group-hover:rotate-6 transition-all duration-500">
+      <div className="mb-4 sm:mb-5 flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center rounded-xl sm:rounded-2xl text-2xl sm:text-3xl bg-primary/5 text-primary border border-primary/10 group-hover:bg-gradient-to-tr group-hover:from-teal-500 group-hover:to-[#C8A14D] group-hover:text-white group-hover:border-transparent group-hover:shadow-lg group-hover:rotate-6 transition-all duration-500">
         {icon}
       </div>
       
       {/* Title */}
-      <h3 className="text-base sm:text-lg font-semibold mb-2 text-slate-800 dark:text-slate-100 group-hover:text-primary transition-colors duration-300">
+      <h3 className="text-sm sm:text-base font-semibold mb-1.5 text-slate-800 dark:text-slate-100 group-hover:text-primary transition-colors duration-300">
         {title}
       </h3>
       
       {/* Description */}
-      <p className="text-sm leading-relaxed text-muted-foreground group-hover:text-foreground/90 transition-colors duration-300">
+      <p className="text-xs sm:text-sm leading-relaxed text-muted-foreground group-hover:text-foreground/90 transition-colors duration-300">
         {desc}
       </p>
     </motion.div>

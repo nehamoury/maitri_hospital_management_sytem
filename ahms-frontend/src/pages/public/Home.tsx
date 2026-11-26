@@ -84,7 +84,7 @@ export default function Home() {
 
       <PanchakarmaSection />
 
-      <Section bg="white" className="pb-8 md:pb-12 lg:pb-14">
+      <Section bg="white" className="py-8 sm:py-10 md:py-12 lg:py-14">
         <SectionTitle
           tag="Our Philosophy"
           title="Why Choose Maitri Ayurveda?"
@@ -104,7 +104,7 @@ export default function Home() {
       <DoctorSection doctors={doctors} />
 
       {/* Treatments Section */}
-      <Section bg="dark" className="text-white">
+      <Section bg="dark" className="text-white py-8 sm:py-10 md:py-12 lg:py-14">
         <SectionTitle
           tag="Therapies"
           title="Treatments we are known for"
@@ -123,8 +123,8 @@ export default function Home() {
         </div>
       </Section>
 
-      <section className="rd-section py-12 md:py-16 lg:py-20 bg-slate-50/50 dark:bg-slate-950/40 border-b border-slate-100 dark:border-slate-800/40 overflow-x-clip">
-        <div className="rd-container mx-auto max-w-[96%] px-4 sm:px-6 lg:px-12">
+      <section className="rd-section py-8 sm:py-10 md:py-12 lg:py-14 bg-slate-50/50 dark:bg-slate-950/40 border-b border-slate-100 dark:border-slate-800/40 overflow-x-clip">
+        <div className="rd-container mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <SectionTitle
             tag="Patient Stories"
             title="Real Healing, Real Lives"
@@ -143,13 +143,13 @@ export default function Home() {
       </section>
 
       {/* Blog Section */}
-      <Section bg="white">
-        <div className="flex flex-wrap items-end justify-between gap-6 mb-12">
+      <Section bg="white" className="py-8 sm:py-10 md:py-12 lg:py-14">
+        <div className="flex flex-wrap items-end justify-between gap-6 mb-8 sm:mb-10">
           <div>
             <span className="text-xs font-semibold uppercase tracking-widest text-[#C8A14D]" style={{ letterSpacing: '0.2em' }}>
               Journal
             </span>
-            <h2 className="text-3xl md:text-4xl lg:text-5xl font-bold mt-2 text-foreground" style={{ fontFamily: "'Poppins', sans-serif" }}>
+            <h2 className="text-2xl sm:text-3xl lg:text-4xl font-bold mt-2 text-foreground" style={{ fontFamily: "'Poppins', sans-serif" }}>
               Health letters
             </h2>
           </div>
@@ -185,8 +185,8 @@ export default function Home() {
       </Section>
 
       {/* CTA Section */}
-      <Section className="pb-12">
-        <div className="gradient-hero text-primary-foreground relative overflow-hidden rounded-[2.5rem] px-8 py-16 md:px-16 shadow-[0_20px_50px_rgba(15,118,110,0.25)]">
+      <Section className="py-8 sm:py-10 md:py-12">
+        <div className="gradient-hero text-primary-foreground relative overflow-hidden rounded-[2rem] px-6 py-10 md:px-12 md:py-14 shadow-[0_20px_50px_rgba(15,118,110,0.25)]">
           <img
             src={herbsImg}
             alt=""
@@ -197,14 +197,14 @@ export default function Home() {
             className="absolute inset-0 h-full w-full object-cover opacity-15"
           />
           <div className="relative max-w-2xl text-left">
-            <h2 className="text-3xl font-bold md:text-5xl" style={{ fontFamily: "'Poppins', sans-serif" }}>
+            <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold" style={{ fontFamily: "'Poppins', sans-serif" }}>
               Start with a 30-minute consultation.
             </h2>
-            <p className="mt-5 opacity-90 text-base md:text-lg leading-relaxed">
+            <p className="mt-3 opacity-90 text-sm sm:text-base leading-relaxed">
               Share your history, get a dosha assessment and leave with a written plan — in person
               or over video.
             </p>
-            <div className="mt-9 flex flex-wrap gap-4">
+            <div className="mt-7 flex flex-wrap gap-4">
               {onlineBookingEnabled && (
                 <LinkButton to="/appointment" variant="gold" size="lg" className="rounded-full">
                   Book now

@@ -308,6 +308,7 @@ export interface LabTest {
   reference_range_female: string
   reference_range_child: string
   turnaround_hours: number
+  turnaround_minutes?: number
   cost: number
   is_active: boolean
 }

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { api, errorMessage, openPrescriptionPrint } from '../../lib/api'
 import { Can } from '../../lib/can'
 import { Card, EmptyState, Spinner, PageHeader, Button, Input, Badge, Table } from '../../components/ui'
-import { ChevronDown, ChevronRight, FileText, Printer, RefreshCw, Search, Pill } from 'lucide-react'
+import { Eye, EyeOff, FileText, Printer, RefreshCw, Search, Pill } from 'lucide-react'
 
 interface RxItem {
   id: string
@@ -220,27 +220,31 @@ export default function PrescriptionsList() {
                       </div>
                     </td>
                     <td className="px-4 py-3">{statusBadge(rx.status)}</td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center justify-end gap-1.5 text-xs">
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <div className="inline-flex items-center justify-start gap-1.5">
                         <button
                           type="button"
                           onClick={() => setOpenId(expanded ? null : rx.id)}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 font-medium transition-all border border-slate-200/60 dark:border-slate-700 shadow-2xs"
+                          className={`inline-flex h-8 w-8 items-center justify-center rounded-lg transition-all border cursor-pointer ${
+                            expanded
+                              ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800'
+                              : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-indigo-600 border-slate-200 dark:border-slate-700'
+                          }`}
                           title={expanded ? 'Hide prescription details' : 'View prescription details'}
+                          aria-label={expanded ? 'Hide prescription details' : 'View prescription details'}
                         >
-                          {expanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-                          <span className="hidden xl:inline">{expanded ? 'Hide' : 'View'}</span>
+                          {expanded ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                         </button>
                         <Can permission="prescription.print">
                           <button
                             type="button"
                             onClick={() => print(rx)}
                             disabled={printingId === rx.id}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 font-medium transition-all border border-emerald-200/50 shadow-2xs disabled:opacity-60"
-                            title="Print prescription"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-all border border-emerald-200/80 dark:border-emerald-800 cursor-pointer disabled:opacity-60"
+                            title={printingId === rx.id ? 'Opening print...' : 'Print prescription'}
+                            aria-label="Print prescription"
                           >
-                            <Printer className="w-3.5 h-3.5" />
-                            <span className="hidden xl:inline">{printingId === rx.id ? 'Opening...' : 'Print'}</span>
+                            <Printer className={`w-4 h-4 ${printingId === rx.id ? 'animate-pulse' : ''}`} />
                           </button>
                         </Can>
                       </div>

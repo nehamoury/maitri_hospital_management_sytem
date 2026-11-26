@@ -154,10 +154,9 @@ export default function Doctors() {
             <Table
               headers={[
                 'Doctor Profile',
-                'Contact Number',
+                'Contact',
                 'Designation / Reg No',
-                'Department',
-                'Specialization',
+                'Department & Specialization',
                 'Qualification',
                 'Status',
                 'Actions',
@@ -169,8 +168,8 @@ export default function Doctors() {
                   onClick={() => navigate(`/admin/doctors/${d.id}`)}
                   className="hover:bg-muted/40 transition-colors cursor-pointer group"
                 >
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-3">
+                  <td className="pl-4 pr-2.5 py-3 whitespace-nowrap">
+                    <div className="flex items-center gap-2.5">
                       <Link
                         to={`/admin/doctors/${d.id}`}
                         onClick={(e) => e.stopPropagation()}
@@ -181,13 +180,13 @@ export default function Doctors() {
                           <img
                             src={d.image_url}
                             alt={d.full_name}
-                            className="h-10 w-10 rounded-full object-cover border border-border shrink-0 shadow-2xs"
+                            className="h-9 w-9 rounded-full object-cover border border-border shrink-0 shadow-2xs"
                             onError={(e) => {
                               e.currentTarget.style.display = 'none'
                             }}
                           />
                         ) : (
-                          <div className="h-10 w-10 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-sm border border-primary/20 shrink-0 shadow-2xs">
+                          <div className="h-9 w-9 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-xs border border-primary/20 shrink-0 shadow-2xs">
                             {d.full_name
                               .split(' ')
                               .filter(Boolean)
@@ -201,7 +200,7 @@ export default function Doctors() {
                         <Link
                           to={`/admin/doctors/${d.id}`}
                           onClick={(e) => e.stopPropagation()}
-                          className="font-bold text-foreground hover:text-primary hover:underline transition-colors block text-sm"
+                          className="font-semibold text-foreground hover:text-primary hover:underline transition-colors block text-sm"
                         >
                           {d.full_name}
                         </Link>
@@ -209,12 +208,12 @@ export default function Doctors() {
                       </div>
                     </div>
                   </td>
-                  <td className="px-4 py-3 whitespace-nowrap">
+                  <td className="px-2.5 py-3 whitespace-nowrap">
                     {d.mobile ? (
                       <a
                         href={`tel:${d.mobile}`}
                         onClick={(e) => e.stopPropagation()}
-                        className="inline-flex items-center gap-1.5 text-xs font-bold text-foreground hover:text-primary transition-colors font-mono py-1 px-2.5 rounded-lg bg-slate-100/80 hover:bg-slate-200/80 dark:bg-slate-800/60 dark:hover:bg-slate-700/60 border border-slate-200/60 dark:border-slate-700/50"
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground hover:text-primary transition-colors font-mono py-1 px-2 rounded-lg bg-slate-100/80 hover:bg-slate-200/80 dark:bg-slate-800/60 dark:hover:bg-slate-700/60 border border-slate-200/60 dark:border-slate-700/50"
                         title="Call doctor"
                       >
                         <Phone className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
@@ -224,42 +223,63 @@ export default function Doctors() {
                       <span className="text-xs text-muted-foreground font-mono">—</span>
                     )}
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-2.5 py-3 whitespace-nowrap">
                     <div className="font-semibold text-foreground text-xs">{d.designation || 'Specialist'}</div>
                     {d.registration_no ? (
-                      <span className="inline-block mt-0.5 px-1.5 py-0.5 text-[10px] font-mono font-medium bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 rounded border border-emerald-200/50">
+                      <span className="inline-block mt-1 px-1.5 py-0.5 text-[10px] font-mono font-medium bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 rounded border border-emerald-200/60">
                         {d.registration_no}
                       </span>
                     ) : (
-                      <span className="text-[10px] text-muted-foreground">—</span>
+                      <span className="text-xs text-muted-foreground">—</span>
                     )}
                   </td>
-                  <td className="px-4 py-3 text-muted-foreground text-xs font-semibold">
-                    {d.department_name?.toUpperCase()}
+                  <td className="px-2.5 py-3 max-w-[195px]">
+                    {d.department_name && (
+                      <span
+                        className="inline-block max-w-full truncate px-2 py-0.5 rounded-md bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300 border border-teal-200/60 dark:border-teal-800/60 text-[10px] font-semibold tracking-wide"
+                        title={d.department_name.toUpperCase()}
+                      >
+                        {d.department_name.toUpperCase()}
+                      </span>
+                    )}
+                    {d.specialization && (
+                      <p
+                        className="mt-0.5 text-xs text-muted-foreground truncate"
+                        title={d.specialization}
+                      >
+                        {d.specialization}
+                      </p>
+                    )}
                   </td>
-                  <td className="px-4 py-3 text-muted-foreground text-xs">{d.specialization}</td>
-                  <td className="px-4 py-3 text-foreground text-xs font-semibold">{d.qualification || '—'}</td>
-                  <td className="px-4 py-3">
+                  <td className="px-2.5 py-3 max-w-[140px]">
+                    <span
+                      className="block text-xs font-medium text-foreground truncate"
+                      title={d.qualification || undefined}
+                    >
+                      {d.qualification || '—'}
+                    </span>
+                  </td>
+                  <td className="px-2.5 py-3 whitespace-nowrap">
                     <Badge color={d.is_active ? 'green' : 'red'}>{d.is_active ? 'ACTIVE' : 'INACTIVE'}</Badge>
                   </td>
-                  <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
-                    <div className="flex items-center gap-1.5 justify-end">
+                  <td className="pl-2.5 pr-4 py-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                    <div className="inline-flex items-center gap-1 justify-end">
                       <Link
                         to={`/admin/doctors/${d.id}`}
                         title="View Doctor Details"
                         aria-label="View Details"
-                        className="w-8 h-8 rounded-lg bg-blue-100/90 hover:bg-blue-200 text-blue-600 dark:bg-blue-950/60 dark:hover:bg-blue-900/60 dark:text-blue-400 flex items-center justify-center transition-colors cursor-pointer border border-blue-200/70 dark:border-blue-800/50 shadow-xs active:scale-95"
+                        className="w-7 h-7 rounded-lg bg-blue-100/90 hover:bg-blue-200 text-blue-600 dark:bg-blue-950/60 dark:hover:bg-blue-900/60 dark:text-blue-400 flex items-center justify-center transition-colors cursor-pointer border border-blue-200/70 dark:border-blue-800/50 shadow-xs active:scale-95"
                       >
-                        <Eye className="h-4 w-4" />
+                        <Eye className="h-3.5 w-3.5" />
                       </Link>
                       <Can permission="doctor.update">
                         <Link
                           to={`/admin/doctors/${d.id}/edit`}
                           title="Edit Doctor"
                           aria-label="Edit"
-                          className="w-8 h-8 rounded-lg bg-emerald-100/90 hover:bg-emerald-200 text-emerald-600 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 dark:text-emerald-400 flex items-center justify-center transition-colors cursor-pointer border border-emerald-200/70 dark:border-emerald-800/50 shadow-xs active:scale-95"
+                          className="w-7 h-7 rounded-lg bg-emerald-100/90 hover:bg-emerald-200 text-emerald-600 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 dark:text-emerald-400 flex items-center justify-center transition-colors cursor-pointer border border-emerald-200/70 dark:border-emerald-800/50 shadow-xs active:scale-95"
                         >
-                          <Pencil className="h-4 w-4" />
+                          <Pencil className="h-3.5 w-3.5" />
                         </Link>
                       </Can>
                       <Can permission="doctor.delete">

@@ -34,6 +34,7 @@ type CreateTestRequest struct {
 	ReferenceRangeFemale string  `json:"reference_range_female"`
 	ReferenceRangeChild  string  `json:"reference_range_child"`
 	TurnaroundHours      int     `json:"turnaround_hours"`
+	TurnaroundMinutes    int     `json:"turnaround_minutes"`
 	Cost                 float64 `json:"cost"`
 }
 
@@ -46,6 +47,7 @@ type UpdateTestRequest struct {
 	ReferenceRangeFemale string  `json:"reference_range_female"`
 	ReferenceRangeChild  string  `json:"reference_range_child"`
 	TurnaroundHours      int     `json:"turnaround_hours"`
+	TurnaroundMinutes    int     `json:"turnaround_minutes"`
 	Cost                 float64 `json:"cost"`
 	IsActive             *bool   `json:"is_active"`
 }
@@ -129,6 +131,7 @@ type TestResponse struct {
 	ReferenceRangeFemale string    `json:"reference_range_female"`
 	ReferenceRangeChild  string    `json:"reference_range_child"`
 	TurnaroundHours      int       `json:"turnaround_hours"`
+	TurnaroundMinutes    int       `json:"turnaround_minutes"`
 	Cost                 float64   `json:"cost"`
 	IsActive             bool      `json:"is_active"`
 }

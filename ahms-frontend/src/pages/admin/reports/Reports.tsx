@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { useAuth } from '@/lib/auth'
+import PharmacistDashboard from '../../dashboards/PharmacistDashboard'
 import type { ReportFilters as Filters } from '@/lib/api'
 import { reportsApi, api } from '@/lib/api'
 import { ReportFilters } from './components/ReportFilters'
@@ -195,6 +196,10 @@ export default function Reports() {
       document.removeEventListener('visibilitychange', refreshIfVisible)
     }
   }, [])
+
+  if (activeTab === 'pharmacy-sales') {
+    return <PharmacistDashboard />
+  }
 
   const currentTabInfo = tabs.find((t) => t.id === activeTab) || tabs[0] || TABS[0]
 

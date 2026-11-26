@@ -178,7 +178,7 @@ func renderBillHTML(b *models.Bill) string {
 <style>
   @page {
     size: A4 portrait;
-    margin: 12mm 15mm;
+    margin: 10mm 12mm;
   }
   * { box-sizing: border-box; }
   body {
@@ -186,14 +186,15 @@ func renderBillHTML(b *models.Bill) string {
     color: #0f172a;
     background: #fff;
     margin: 0;
-    padding: 0;
+    padding: 24px 32px;
     font-size: 12px;
-    line-height: 1.4;
+    line-height: 1.45;
   }
   .doc-wrapper {
-    max-width: 820px;
-    margin: 0 auto;
-    padding: 10px;
+    width: 100%%;
+    max-width: 100%%;
+    margin: 0;
+    padding: 0;
   }
   /* Letterhead Header */
   .letterhead {
@@ -204,7 +205,7 @@ func renderBillHTML(b *models.Bill) string {
     text-align: center;
   }
   .hosp-title {
-    font-size: 21px;
+    font-size: 22px;
     font-weight: 800;
     color: #065f46;
     letter-spacing: 0.5px;
@@ -231,15 +232,15 @@ func renderBillHTML(b *models.Bill) string {
     color: #fff;
     font-size: 12px;
     font-weight: 700;
-    padding: 3px 14px;
-    border-radius: 4px;
+    padding: 4px 14px;
+    border-radius: 3px;
     letter-spacing: 0.5px;
     text-transform: uppercase;
   }
   .status-pill {
     display: inline-block;
-    padding: 3px 12px;
-    border-radius: 4px;
+    padding: 4px 12px;
+    border-radius: 3px;
     font-size: 11px;
     font-weight: 800;
     letter-spacing: 0.5px;
@@ -249,12 +250,12 @@ func renderBillHTML(b *models.Bill) string {
     text-transform: uppercase;
   }
 
-  /* 2-Card Meta Layout */
-  .meta-card {
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
-    border-radius: 8px;
-    padding: 12px 14px;
+  /* Full-width clean Meta Layout (No card bubble) */
+  .meta-section {
+    width: 100%%;
+    border-top: 1px solid #cbd5e1;
+    border-bottom: 1.5px solid #0f766e;
+    padding: 8px 0;
     margin-bottom: 16px;
   }
   .meta-grid {
@@ -262,16 +263,17 @@ func renderBillHTML(b *models.Bill) string {
     border-collapse: collapse;
   }
   .meta-grid td {
-    padding: 4px 6px;
+    padding: 4px 8px;
     font-size: 12px;
     vertical-align: top;
   }
   .meta-lbl {
-    width: 105px;
+    width: 130px;
     color: #64748b;
     font-weight: 600;
     font-size: 11px;
     text-transform: uppercase;
+    letter-spacing: 0.3px;
   }
   .meta-val {
     color: #0f172a;
@@ -279,12 +281,13 @@ func renderBillHTML(b *models.Bill) string {
   }
   .mono-tag {
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    background: #e2e8f0;
+    background: #f1f5f9;
     padding: 2px 7px;
-    border-radius: 4px;
+    border-radius: 3px;
     font-weight: 700;
     color: #0f766e;
     font-size: 11.5px;
+    border: 1px solid #e2e8f0;
   }
 
   /* Table styling */
@@ -293,75 +296,67 @@ func renderBillHTML(b *models.Bill) string {
     border-collapse: collapse;
     margin-top: 6px;
     border: 1px solid #cbd5e1;
-    border-radius: 6px;
-    overflow: hidden;
   }
   table.items-table th {
     background: #0f766e;
     color: #ffffff;
     font-size: 11px;
     font-weight: 700;
-    padding: 7px 10px;
+    padding: 8px 10px;
     text-align: left;
     text-transform: uppercase;
     letter-spacing: 0.3px;
-    border-right: 1px solid rgba(255,255,255,0.15);
+    border-right: 1px solid rgba(255,255,255,0.2);
   }
-  table.items-table td {
-    padding: 7px 10px;
+  table.items-table tbody td {
+    padding: 8px 10px;
     border-bottom: 1px solid #e2e8f0;
     border-right: 1px solid #e2e8f0;
     font-size: 11.5px;
     vertical-align: middle;
   }
-  table.items-table tr:last-child td {
-    border-bottom: none;
+  table.items-table tfoot td {
+    padding: 6px 10px;
+    border-bottom: 1px solid #f1f5f9;
+    border-right: 1px solid #e2e8f0;
+    font-size: 11.5px;
   }
-
-  /* Totals & Financial Box */
-  .fin-wrapper {
-    display: flex;
-    justify-content: flex-end;
-    margin-top: 14px;
-  }
-  .tot-box {
-    width: 320px;
-    background: #ffffff;
-    border: 1px solid #cbd5e1;
-    border-radius: 6px;
-    padding: 8px 12px;
-  }
-  .tot-table {
-    width: 100%%;
-    border-collapse: collapse;
-    font-size: 12px;
-  }
-  .tot-table td {
-    padding: 4px 0;
-    color: #475569;
-  }
-  .tot-table td.n {
+  table.items-table tfoot td.tot-lbl {
     text-align: right;
     font-weight: 600;
+    color: #475569;
+  }
+  table.items-table tfoot td.tot-val {
+    text-align: right;
+    font-weight: 700;
     color: #0f172a;
   }
-  .grand-row td {
-    border-top: 1.5px solid #cbd5e1;
-    border-bottom: 1.5px solid #cbd5e1;
-    padding: 6px 0;
+  table.items-table tfoot tr.first-tot td {
+    border-top: 1.5px solid #0f766e;
+  }
+  table.items-table tfoot tr.grand-row td {
+    border-top: 1.5px solid #0f766e;
+    border-bottom: 1.5px solid #0f766e;
+    padding: 7px 10px;
+    background: #f0fdf4;
+  }
+  table.items-table tfoot tr.grand-row td.tot-lbl {
+    font-size: 12.5px;
+    font-weight: 800;
+    color: #065f46;
+  }
+  table.items-table tfoot tr.grand-row td.tot-val {
     font-size: 13.5px;
     font-weight: 800;
-    color: #0f172a !important;
+    color: #065f46;
   }
 
   /* Payments breakdown table */
   table.pay-table {
     width: 100%%;
     border-collapse: collapse;
-    margin-top: 14px;
-    border: 1px solid #e2e8f0;
-    border-radius: 6px;
-    overflow: hidden;
+    margin-top: 6px;
+    border: 1px solid #cbd5e1;
   }
   table.pay-table th {
     background: #f1f5f9;
@@ -371,10 +366,13 @@ func renderBillHTML(b *models.Bill) string {
     padding: 6px 10px;
     text-align: left;
     text-transform: uppercase;
+    border-bottom: 1px solid #cbd5e1;
+    border-right: 1px solid #e2e8f0;
   }
   table.pay-table td {
     padding: 6px 10px;
     border-bottom: 1px solid #f1f5f9;
+    border-right: 1px solid #e2e8f0;
     font-size: 11.5px;
   }
 
@@ -414,8 +412,16 @@ func renderBillHTML(b *models.Bill) string {
   }
 
   @media print {
-    body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    .doc-wrapper { padding: 0; max-width: 100%%; }
+    body {
+      padding: 0;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .doc-wrapper {
+      width: 100%%;
+      max-width: 100%%;
+      padding: 0;
+    }
   }
 </style>
 </head>
@@ -432,7 +438,7 @@ func renderBillHTML(b *models.Bill) string {
     </div>
 
     <!-- Meta Information Box -->
-    <div class="meta-card">
+    <div class="meta-section">
       <table class="meta-grid">
         <tr>
           <td class="meta-lbl">Invoice / Bill No</td>
@@ -461,7 +467,7 @@ func renderBillHTML(b *models.Bill) string {
       </table>
     </div>
 
-    <!-- Line Items Table -->
+    <!-- Line Items Table with Integrated Totals -->
     <table class="items-table">
       <thead>
         <tr>
@@ -476,39 +482,33 @@ func renderBillHTML(b *models.Bill) string {
       <tbody>
         %s
       </tbody>
+      <tfoot>
+        <tr class="first-tot">
+          <td colspan="5" class="tot-lbl">Subtotal (मूल राशि)</td>
+          <td class="tot-val">%s</td>
+        </tr>
+        <tr>
+          <td colspan="5" class="tot-lbl">Tax / GST (कर)</td>
+          <td class="tot-val">%s</td>
+        </tr>
+        <tr>
+          <td colspan="5" class="tot-lbl">Discount / Concession (छूट)</td>
+          <td class="tot-val" style="color:#b91c1c;">- %s</td>
+        </tr>
+        <tr class="grand-row">
+          <td colspan="5" class="tot-lbl">Net Payable (कुल देय)</td>
+          <td class="tot-val">%s</td>
+        </tr>
+        <tr>
+          <td colspan="5" class="tot-lbl">Amount Paid (प्राप्त राशि)</td>
+          <td class="tot-val" style="color:#047857;">%s</td>
+        </tr>
+        <tr>
+          <td colspan="5" class="tot-lbl">Balance Due (शेष राशि)</td>
+          <td class="tot-val" style="color:#b91c1c;">%s</td>
+        </tr>
+      </tfoot>
     </table>
-
-    <!-- Financial Calculation Summary -->
-    <div class="fin-wrapper">
-      <div class="tot-box">
-        <table class="tot-table">
-          <tr>
-            <td>Subtotal (मूल राशि)</td>
-            <td class="n">%s</td>
-          </tr>
-          <tr>
-            <td>Tax / GST (कर)</td>
-            <td class="n">%s</td>
-          </tr>
-          <tr>
-            <td>Discount / Concession (छूट)</td>
-            <td class="n" style="color:#b91c1c;">- %s</td>
-          </tr>
-          <tr class="grand-row">
-            <td>Net Payable (कुल देय)</td>
-            <td class="n">%s</td>
-          </tr>
-          <tr>
-            <td>Amount Paid (प्राप्त राशि)</td>
-            <td class="n" style="color:#047857;">%s</td>
-          </tr>
-          <tr>
-            <td>Balance Due (शेष राशि)</td>
-            <td class="n" style="color:#b91c1c;">%s</td>
-          </tr>
-        </table>
-      </div>
-    </div>
 
     <!-- Payments Table if available -->
     %s

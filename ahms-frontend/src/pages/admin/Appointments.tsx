@@ -898,59 +898,85 @@ export default function Appointments() {
       {/* ─── MAIN PRECLINIC APPOINTMENTS TABLE VIEW ─────────────────────────── */}
       {activeTab === 'all' && (
         <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#0F172A] shadow-xs overflow-hidden">
-          {/* Top Filter Bar (Exact Match to PreClinic reference image) */}
-          <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 bg-slate-50/50 dark:bg-slate-900/40">
-            {/* Search Input */}
-            <div className="flex flex-1 items-center gap-3">
-              <div className="relative flex-1 max-w-md">
-                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search patient, UHID, doctor, department, mobile..."
-                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111C44] pl-9 pr-8 py-2 text-sm text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-[#25388c] transition-all"
-                />
-                {searchQuery && (
-                  <button
-                    onClick={() => setSearchQuery('')}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                )}
+          {/* Top Filter Bar */}
+          <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex flex-col gap-3 bg-slate-50/50 dark:bg-slate-900/40">
+            {/* Row 1: Search + Date + Primary Actions */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex flex-1 flex-wrap sm:flex-nowrap items-center gap-2.5 min-w-0">
+                <div className="relative flex-1 min-w-[220px] max-w-md">
+                  <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search patient, UHID, doctor, department, mobile..."
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111C44] pl-9 pr-8 py-2 text-sm text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-[#25388c] transition-all"
+                  />
+                  {searchQuery && (
+                    <button
+                      onClick={() => setSearchQuery('')}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                      title="Clear search"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                {/* Date Filter Input */}
+                <div className="inline-flex items-center gap-1.5 shrink-0">
+                  <input
+                    type="date"
+                    value={dateFilter}
+                    onChange={(e) => {
+                      setDateFilter(e.target.value)
+                      setQuickDateFilter('ALL')
+                    }}
+                    className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111C44] px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-300 outline-none focus:ring-2 focus:ring-[#25388c] transition-all cursor-pointer"
+                  />
+                  {dateFilter && (
+                    <button
+                      onClick={() => setDateFilter('')}
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                      title="Clear date"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
               </div>
 
-              {/* Date Filter Input */}
-              <div className="relative">
-                <input
-                  type="date"
-                  value={dateFilter}
-                  onChange={(e) => {
-                    setDateFilter(e.target.value)
-                    setQuickDateFilter('ALL')
-                  }}
-                  className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111C44] px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-300 outline-none focus:ring-2 focus:ring-[#25388c] transition-all cursor-pointer"
-                />
-                {dateFilter && (
-                  <button
-                    onClick={() => setDateFilter('')}
-                    className="ml-1 text-slate-400 hover:text-slate-600 text-xs"
-                    title="Clear date"
+              <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
+                {/* Reload Button */}
+                <button
+                  onClick={loadData}
+                  disabled={loading}
+                  className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111C44] hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 cursor-pointer"
+                  title="Refresh Table"
+                >
+                  <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+                </button>
+
+                {/* New Appointment CTA Button */}
+                <Can permission="appointment.create">
+                  <Link
+                    to={searchParams.get('patient_id') ? `/admin/appointments/new?patient_id=${searchParams.get('patient_id')}` : '/admin/appointments/new'}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#25388c] hover:bg-[#1c2c72] text-white text-xs font-bold shadow-xs cursor-pointer whitespace-nowrap"
                   >
-                    <X className="h-3.5 w-3.5 inline" />
-                  </button>
-                )}
+                    <CalendarPlus className="h-4 w-4" />
+                    <span>New Appointment</span>
+                  </Link>
+                </Can>
               </div>
             </div>
 
-            {/* Filter Dropdowns & View Actions */}
-            <div className="flex flex-wrap items-center gap-2.5">
-              {/* Department Filter (Key to User Query!) */}
+            {/* Row 2: Filter Dropdowns */}
+            <div className="flex flex-wrap items-center gap-2">
+              {/* Department Filter */}
               <select
                 value={departmentFilter}
                 onChange={(e) => setDepartmentFilter(e.target.value)}
-                className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111C44] px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-[#25388c]"
+                className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111C44] px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-[#25388c]"
               >
                 <option value="ALL">ALL HOSPITAL DEPARTMENTS</option>
                 {departments.map((dept) => (
@@ -964,7 +990,7 @@ export default function Appointments() {
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111C44] px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-[#25388c]"
+                className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111C44] px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-[#25388c]"
               >
                 <option value="ALL">All Status</option>
                 <option value="SCHEDULED">Scheduled</option>
@@ -979,7 +1005,7 @@ export default function Appointments() {
                   setQuickDateFilter(e.target.value as any)
                   setDateFilter('')
                 }}
-                className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111C44] px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-[#25388c]"
+                className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111C44] px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-[#25388c]"
               >
                 <option value="ALL">All Dates</option>
                 <option value="TODAY">Today Only</option>
@@ -991,7 +1017,7 @@ export default function Appointments() {
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as any)}
-                className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111C44] px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-[#25388c]"
+                className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111C44] px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-[#25388c]"
               >
                 <option value="recent">Sort: Recent</option>
                 <option value="date_asc">Date (Oldest)</option>
@@ -1009,32 +1035,11 @@ export default function Appointments() {
                     setDateFilter('')
                     setQuickDateFilter('ALL')
                   }}
-                  className="rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-semibold text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white flex items-center gap-1.5"
+                  className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111C44] px-3 py-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white flex items-center gap-1.5 cursor-pointer"
                 >
                   <RotateCcw className="h-3.5 w-3.5" /> Clear
                 </button>
               )}
-
-              {/* Reload Button */}
-              <button
-                onClick={loadData}
-                disabled={loading}
-                className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
-                title="Refresh Table"
-              >
-                <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-              </button>
-
-              {/* New Appointment CTA Button */}
-              <Can permission="appointment.create">
-                <Link
-                  to={searchParams.get('patient_id') ? `/admin/appointments/new?patient_id=${searchParams.get('patient_id')}` : '/admin/appointments/new'}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#25388c] hover:bg-[#1c2c72] text-white text-xs font-bold shadow-xs cursor-pointer"
-                >
-                  <CalendarPlus className="h-4 w-4" />
-                  <span>New Appointment</span>
-                </Link>
-              </Can>
             </div>
           </div>
 

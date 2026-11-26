@@ -76,6 +76,8 @@ func Migrate(db *gorm.DB) error {
 		&models.PageSetting{},
 		&models.Department{},
 		&models.Doctor{},
+		&models.DoctorSchedule{},
+		&models.DoctorLeave{},
 		&models.Patient{},
 		&models.PatientDocument{},
 		&models.UHIDCounter{},
@@ -185,6 +187,14 @@ func Migrate(db *gorm.DB) error {
 		Where("status = ?", models.MealStatusPrepared).
 		Update("status", models.MealStatusReady).Error; err != nil {
 		return fmt.Errorf("database: failed to migrate legacy meal statuses: %w", err)
+	}
+
+	// Lab: backfill normalized turnaround_minutes from legacy turnaround_hours.
+	// Safe and idempotent: only updates rows where turnaround_minutes is 0.
+	if err := db.Model(&models.InvestigationTest{}).
+		Where("turnaround_minutes = ? AND turnaround_hours > ?", 0, 0).
+		Update("turnaround_minutes", gorm.Expr("turnaround_hours * 60")).Error; err != nil {
+		return fmt.Errorf("database: failed to backfill lab turnaround minutes: %w", err)
 	}
 
 	if err := backfillOpeningBatches(db); err != nil {
@@ -541,6 +551,7 @@ func SeedPermissions(db *gorm.DB) error {
 		{Name: models.PermBillingView, Description: "View invoices and payments."},
 		{Name: models.PermDepartmentManage, Description: "Manage departments."},
 		{Name: models.PermDoctorManage, Description: "Manage doctors."},
+		{Name: models.PermDoctorScheduleSelf, Description: "View and manage own doctor schedule."},
 		{Name: models.PermUserManage, Description: "Manage staff users."},
 		{Name: models.PermRoleView, Description: "View roles and permissions."},
 		{Name: models.PermRoleManage, Description: "Manage roles and permissions."},
@@ -773,6 +784,7 @@ func SeedPermissions(db *gorm.DB) error {
 		models.RoleDoctor: append([]string{
 			models.PermPatientView, models.PermPatientUpdate,
 			models.PermAppointmentView,
+			models.PermDoctorScheduleSelf,
 			models.PermEncounterCreate, models.PermEncounterUpdate, models.PermEncounterClose,
 			models.PermConsultationCreate, models.PermConsultationUpdate, models.PermConsultationPrint,
 			models.PermPrescriptionCreate, models.PermPrescriptionView, models.PermPrescriptionUpdate, models.PermPrescriptionPrint,
@@ -792,6 +804,7 @@ func SeedPermissions(db *gorm.DB) error {
 		models.RolePanchakarmaDoctor: append([]string{
 			models.PermPatientView, models.PermPatientUpdate,
 			models.PermAppointmentView,
+			models.PermDoctorScheduleSelf,
 			models.PermEncounterCreate, models.PermEncounterUpdate, models.PermEncounterClose,
 			models.PermConsultationCreate, models.PermConsultationUpdate, models.PermConsultationPrint,
 			models.PermPrescriptionCreate, models.PermPrescriptionView, models.PermPrescriptionUpdate, models.PermPrescriptionPrint,
@@ -824,6 +837,7 @@ func SeedPermissions(db *gorm.DB) error {
 			models.PermPrescriptionView, models.PermPrescriptionPrint,
 			models.PermPrescriptionVerify, models.PermPrescriptionCancel,
 			models.PermPharmacyView, models.PermPharmacyDispense, models.PermPharmacyStock,
+			models.PermPharmacyPurchase,
 			models.PermInventoryManage,
 			models.PermDoctorView,
 			models.PermBillingView, models.PermBillPrint, models.PermDashboardView,

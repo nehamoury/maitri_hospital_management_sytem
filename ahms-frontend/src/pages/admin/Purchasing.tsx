@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { api, errorMessage } from '../../lib/api'
 import { Can } from '../../lib/can'
-import { Card, CardHeader, Badge, Table, EmptyState, Spinner, Button, Input, Select, Field } from '../../components/ui'
+import { Card, CardHeader, Badge, Table, Spinner, Button, Input, Select, Field } from '../../components/ui'
 import type { Supplier } from './Suppliers'
 
 interface Medicine {
@@ -82,8 +82,8 @@ export default function Purchasing() {
 
   useEffect(() => {
     load()
-    api.get<{ data: Supplier[] }>('/suppliers').then((r) => setSuppliers(r.data.data)).catch(() => {})
-    api.get<{ data: Medicine[] }>('/medicines').then((r) => setMedicines(r.data.data)).catch(() => {})
+    api.get<{ data: Supplier[] }>('/suppliers').then((r) => setSuppliers(r.data.data)).catch(() => { })
+    api.get<{ data: Medicine[] }>('/medicines').then((r) => setMedicines(r.data.data)).catch(() => { })
   }, [])
 
   const addItem = () => setItems((prev) => [...prev, { key: lineKey++, medicine_id: '', batch_number: '', expiry_date: '', purchase_qty: '', pack_size: '', purchase_rate_per_unit: '', discount: '', tax: '' }])
@@ -205,15 +205,17 @@ export default function Purchasing() {
     <div>
       {error && <div className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
 
-      <div className="mb-4 flex justify-end">
-        <Can permission="pharmacy.purchase">
-          <Button onClick={() => (showForm ? (setShowForm(false), resetForm()) : setShowForm(true))}>{showForm ? 'Close' : '+ New Purchase'}</Button>
-        </Can>
-      </div>
-
       {showForm && (
         <Card className="mb-6">
-          <CardHeader title="New Purchase Invoice" subtitle="Save as draft, then finalize to add stock" />
+          <CardHeader
+            title="New Purchase Invoice"
+            subtitle="Save as draft, then finalize to add stock"
+            action={
+              <Button variant="secondary" onClick={() => { setShowForm(false); resetForm(); }}>
+                Close Form
+              </Button>
+            }
+          />
           <form onSubmit={saveDraft} className="p-5">
             <div className="grid gap-4 sm:grid-cols-4">
               <Field label="Supplier *">
@@ -324,11 +326,30 @@ export default function Purchasing() {
       )}
 
       <Card>
-        <CardHeader title="Purchase Invoices" />
+        <CardHeader
+          title="Purchase Invoices"
+          subtitle="Record and track supplier medicine purchase invoices"
+          action={
+            <Can permission="pharmacy.purchase">
+              <Button onClick={() => (showForm ? (setShowForm(false), resetForm()) : setShowForm(true))}>
+                {showForm ? 'Close' : '+ New Purchase'}
+              </Button>
+            </Can>
+          }
+        />
         {!list ? (
           <Spinner label="Loading purchases..." />
         ) : list.length === 0 ? (
-          <EmptyState message="No purchases recorded yet" />
+          <div className="flex flex-col items-center justify-center py-16 text-center">
+            <p className="text-sm text-slate-500">No purchases recorded yet</p>
+            <Can permission="pharmacy.purchase">
+              {!showForm && (
+                <Button className="mt-3" onClick={() => setShowForm(true)}>
+                  + Create First Purchase Invoice
+                </Button>
+              )}
+            </Can>
+          </div>
         ) : (
           <div className="overflow-x-auto">
             <Table headers={['Invoice', 'Supplier', 'Date', 'Total', 'Paid', 'Outstanding', 'Status', '']}>
@@ -372,24 +393,32 @@ export default function Purchasing() {
                             </tr>
                           </thead>
                           <tbody>
-                            {p.items.map((it) => (
-                              <tr key={it.id} className="border-t border-slate-200">
-                                <td className="py-1">{it.medicine_name}</td>
-                                <td className="py-1 font-mono">{it.batch_number}</td>
-                                <td className="py-1">{it.expiry_date || '—'}</td>
-                                <td className="py-1">{it.purchase_qty} {it.purchase_unit}</td>
-                                <td className="py-1">{it.base_units}</td>
-                                <td className="py-1">{it.received_base_units}</td>
-                                <td className="py-1">{rupee(it.line_total)}</td>
-                                {p.status === 'FINALIZED' && (
-                                  <Can permission="pharmacy.purchase">
-                                    <td className="py-1">
-                                      <button onClick={() => openReturn(p.id, it)} className="text-sm text-red-700 hover:underline">Return</button>
-                                    </td>
-                                  </Can>
-                                )}
+                            {(p.items || []).length === 0 ? (
+                              <tr>
+                                <td colSpan={p.status === 'FINALIZED' ? 8 : 7} className="py-2 text-center text-slate-400">
+                                  No items recorded in this invoice.
+                                </td>
                               </tr>
-                            ))}
+                            ) : (
+                              (p.items || []).map((it) => (
+                                <tr key={it.id} className="border-t border-slate-200">
+                                  <td className="py-1">{it.medicine_name}</td>
+                                  <td className="py-1 font-mono">{it.batch_number}</td>
+                                  <td className="py-1">{it.expiry_date || '—'}</td>
+                                  <td className="py-1">{it.purchase_qty} {it.purchase_unit}</td>
+                                  <td className="py-1">{it.base_units}</td>
+                                  <td className="py-1">{it.received_base_units}</td>
+                                  <td className="py-1">{rupee(it.line_total)}</td>
+                                  {p.status === 'FINALIZED' && (
+                                    <Can permission="pharmacy.purchase">
+                                      <td className="py-1">
+                                        <button onClick={() => openReturn(p.id, it)} className="text-sm text-red-700 hover:underline">Return</button>
+                                      </td>
+                                    </Can>
+                                  )}
+                                </tr>
+                              ))
+                            )}
                           </tbody>
                         </table>
                       </td>

@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   Calendar, UserPlus, Users, Bed, Activity,
   Stethoscope, Building2, HeartPulse, Pill, Receipt,
-  Package, ArrowUpRight, Printer, Phone, BriefcaseMedical
+  Package, ArrowUpRight, Printer, Phone, BriefcaseMedical,
+  FileText, BarChart3
 } from 'lucide-react'
 import { api, errorMessage, reportsApi } from '../../lib/api'
 import { printPatientSlip } from '../../lib/patientPrint'
@@ -18,7 +19,9 @@ export default function HospitalAdminDashboard() {
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState('')
+  const [searchParams] = useSearchParams()
   const [footfallView, setFootfallView] = useState<'today' | '7days' | 'all'>('today')
+  const dashboardView: 'hospital' | 'overall' = searchParams.get('view') === 'overall' ? 'overall' : 'hospital'
 
   const [data, setData] = useState<any>(null)
   const [medicines, setMedicines] = useState<any[]>([])
@@ -29,6 +32,9 @@ export default function HospitalAdminDashboard() {
   const [appointments, setAppointments] = useState<any[]>([])
   const [reportSummary, setReportSummary] = useState<any>(null)
   const [deptDistribution, setDeptDistribution] = useState<any[]>([])
+  const [users, setUsers] = useState<any[]>([])
+  const [departments, setDepartments] = useState<any[]>([])
+  const [auditLogs, setAuditLogs] = useState<any[]>([])
 
   const loadAllData = async () => {
     try {
@@ -41,7 +47,7 @@ export default function HospitalAdminDashboard() {
       const fromStr = thirtyDaysAgo.toISOString().split('T')[0]
       const toStr = new Date().toISOString().split('T')[0]
 
-      const [dashRes, medsRes, billsRes, encRes, admRes, occRes, apptRes, summaryRes, deptDistRes] = await Promise.allSettled([
+      const [dashRes, medsRes, billsRes, encRes, admRes, occRes, apptRes, summaryRes, deptDistRes, usersRes, deptsRes, auditRes] = await Promise.allSettled([
         api.get('/dashboard'),
         api.get('/medicines'),
         api.get('/bills'),
@@ -51,6 +57,9 @@ export default function HospitalAdminDashboard() {
         api.get('/appointments'),
         reportsApi.getSummary({ from: fromStr, to: toStr }),
         reportsApi.getDepartmentDistribution({ from: fromStr, to: toStr }),
+        api.get('/users'),
+        api.get('/departments'),
+        api.get('/audit-logs'),
       ])
 
       if (dashRes.status === 'fulfilled') setData(dashRes.value.data.data)
@@ -64,6 +73,9 @@ export default function HospitalAdminDashboard() {
       if (deptDistRes.status === 'fulfilled' && deptDistRes.value.data?.rows) {
         setDeptDistribution(deptDistRes.value.data.rows)
       }
+      if (usersRes.status === 'fulfilled') setUsers(extractArray(usersRes.value.data))
+      if (deptsRes.status === 'fulfilled') setDepartments(extractArray(deptsRes.value.data))
+      if (auditRes.status === 'fulfilled') setAuditLogs(extractArray(auditRes.value.data))
     } catch (err) {
       setError(errorMessage(err, 'Failed to fetch hospital operational metrics'))
     } finally {
@@ -170,6 +182,26 @@ export default function HospitalAdminDashboard() {
     return valid.slice(0, 6)
   }, [deptDistribution])
 
+  const activeUsers = users.filter((u) => u.is_active).length
+  const inactiveUsers = Math.max(0, users.length - activeUsers)
+  const activeDepts = departments.filter((d) => d.is_active !== false).length
+
+  const auditActionDonut = useMemo(() => {
+    const authCount = auditLogs.filter((l) => String(l.action || '').startsWith('auth')).length
+    const createCount = auditLogs.filter((l) => String(l.action || '').includes('create')).length
+    const updateCount = auditLogs.filter((l) => {
+      const act = String(l.action || '')
+      return act.includes('update') || act.includes('status') || act.includes('payment')
+    }).length
+    const otherCount = Math.max(0, auditLogs.length - authCount - createCount - updateCount)
+    return [
+      { name: 'Auth', value: authCount, color: '#6366F1' },
+      { name: 'Creates', value: createCount, color: '#10B981' },
+      { name: 'Updates', value: updateCount, color: '#25388C' },
+      { name: 'Other', value: otherCount, color: '#94A3B8' },
+    ]
+  }, [auditLogs])
+
   if (loading && !data) {
     return <DashboardLoading label="Loading Hospital Operations..." />
   }
@@ -179,8 +211,12 @@ export default function HospitalAdminDashboard() {
       <DashboardErrorBanner error={error} />
 
       <DashboardHeader
-        title="Hospital Operations Dashboard"
-        subtitle="Patients, OPD/IPD capacity, department performance, and revenue overview"
+        title={dashboardView === 'hospital' ? 'Hospital Operations Dashboard' : 'Overall Hospital & System Data'}
+        subtitle={
+          dashboardView === 'hospital'
+            ? 'Patients, OPD/IPD capacity, department performance, and revenue overview'
+            : 'Complete hospital-wide overview: departments, staff, revenue, audit trail, and live metrics'
+        }
         badge="Hospital Admin"
         onRefresh={loadAllData}
         refreshing={refreshing}
@@ -188,8 +224,139 @@ export default function HospitalAdminDashboard() {
           { label: 'New Appointment', to: '/admin/appointments/new', icon: Calendar, perm: 'appointment.create', variant: 'primary' },
           { label: 'Register Patient', to: '/admin/patients/new', icon: UserPlus, perm: 'patient.create' },
           { label: 'Staff Directory', to: '/admin/users', icon: Users, perm: 'user.view' },
+          { label: 'Audit Logs', to: '/admin/audit', icon: FileText, perm: 'audit.view' },
         ]}
       />
+
+      {dashboardView === 'overall' ? (
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            <StatCard
+              title="Active Departments"
+              value={activeDepts || data?.department_count || 0}
+              subtitle={`${departments.length} total departments configured`}
+              icon={Building2}
+              accent="blue"
+              badge="Hospital Units"
+              to="/admin/departments"
+            />
+            <StatCard
+              title="Staff Users"
+              value={users.length}
+              subtitle={`${activeUsers} active · ${inactiveUsers} inactive`}
+              icon={Users}
+              accent="emerald"
+              badge={`${activeUsers} Active`}
+              to="/admin/users"
+            />
+            <StatCard
+              title="30-Day Revenue"
+              value={formatINR(reportSummary?.total_revenue ?? 0)}
+              subtitle={`${bills.length} total bills recorded`}
+              icon={BarChart3}
+              accent="amber"
+              badge="Billing & Reports"
+              to="/admin/reports"
+            />
+            <StatCard
+              title="System Audit Events"
+              value={auditLogs.length}
+              subtitle="Recent tracked security & data actions"
+              icon={Activity}
+              accent="purple"
+              badge="Live Trail"
+              to="/admin/audit"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            <CompactMetricCard label="Today Patients" value={data?.todays_patients_count ?? 0} icon={Users} iconWrapClass="bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300" to="/admin/patients" />
+            <CompactMetricCard label="Today Appts" value={todaysAppointmentsCount} icon={Calendar} iconWrapClass="bg-blue-50 text-[#25388c] dark:bg-blue-950/40 dark:text-blue-300" to="/admin/appointments" />
+            <CompactMetricCard label="Active Doctors" value={data?.active_doctors_count ?? 0} icon={Stethoscope} iconWrapClass="bg-teal-50 text-teal-700 dark:bg-teal-950/40 dark:text-teal-300" to="/admin/doctors" />
+            <CompactMetricCard label="Active IPD" value={reportSummary?.current_ipd ?? admissions.filter((a) => a.status === 'ADMITTED').length} icon={Bed} iconWrapClass="bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300" to="/admin/admissions" />
+            <CompactMetricCard label="Bed Occupancy" value={`${bedOccupied}/${bedTotal}`} icon={Building2} iconWrapClass="bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300" to="/admin/wards" />
+            <CompactMetricCard label="Pending Bills" value={pendingBills.length} icon={Receipt} iconWrapClass="bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300" to="/admin/billing" />
+          </div>
+
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+            <DashboardDonutCard
+              title="Audit Activity Breakdown"
+              subtitle="Recent security & CRUD events"
+              centerValue={auditLogs.length}
+              centerLabel="Events"
+              items={auditActionDonut}
+              badge={
+                <Link to="/admin/audit" className="text-xs font-semibold text-[#25388c] dark:text-teal-400 hover:underline">
+                  View Trail →
+                </Link>
+              }
+            />
+
+            <div className="lg:col-span-2">
+              <ActivityFeed
+                title="Recent System Activity & Audit Logs"
+                subtitle="Latest recorded actions across all hospital modules"
+                viewAllTo="/admin/audit"
+                viewAllLabel="Open Audit Logs →"
+                emptyTitle="No recent audit events"
+                items={auditLogs.slice(0, 6).map((log) => ({
+                  id: log.id,
+                  badgeText: String(log.entity_type || 'SYS').slice(0, 3).toUpperCase(),
+                  title: `${log.user_name || 'System'} — ${log.action}`,
+                  subtitle: `${log.entity_type || 'system'}${log.ip_address ? ` · ${log.ip_address}` : ''} · ${new Date(log.created_at).toLocaleString()}`,
+                  status: String(log.action || '').startsWith('auth') ? 'PROCESSING' : 'COMPLETED',
+                }))}
+              />
+            </div>
+          </div>
+
+          {/* Hospital Reports & Analytics Overview */}
+          <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
+              <div>
+                <h3 className="text-base font-semibold text-slate-900 dark:text-white">Reports &amp; Hospital Analytics</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Direct access to hospital-wide clinical, pharmacy, revenue, and operational reports
+                </p>
+              </div>
+              <Link
+                to="/admin/reports/summary"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[#25388c] dark:text-teal-400 hover:underline"
+              >
+                Open Full Reports <ArrowUpRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+              {[
+                { label: 'Summary Overview', sub: `${reportSummary?.opd_visits ?? encounters.length} OPD visits`, to: '/admin/reports/summary' },
+                { label: 'Department Distribution', sub: `${activeDepts || departments.length} departments`, to: '/admin/reports/department-distribution' },
+                { label: 'Revenue Trends', sub: formatINR(reportSummary?.total_revenue ?? totalCollected), to: '/admin/reports/revenue' },
+                { label: 'Pharmacy Dispensing', sub: `${medicines.length} medicines stocked`, to: '/admin/reports/pharmacy-dispensing' },
+                { label: 'Practitioner Performance', sub: `${data?.active_doctors_count ?? 0} active doctors`, to: '/admin/reports/practitioners' },
+                { label: 'Patient Demographics', sub: `${data?.todays_patients_count ?? 0} today registered`, to: '/admin/reports/demographics' },
+                { label: 'Panchakarma Cycles', sub: 'Therapy & session stats', to: '/admin/reports/panchakarma' },
+                { label: 'Stock Valuation', sub: `${lowStockMeds.length} low-stock alerts`, to: '/admin/reports/stock-valuation' },
+              ].map((rep) => (
+                <Link
+                  key={rep.to}
+                  to={rep.to}
+                  className="group rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 hover:bg-white dark:hover:bg-slate-800 hover:border-teal-400/70 p-3.5 transition-all"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold text-slate-800 dark:text-slate-100 group-hover:text-[#25388c] dark:group-hover:text-teal-300 transition-colors">
+                      {rep.label}
+                    </span>
+                    <ArrowUpRight className="h-3.5 w-3.5 text-slate-400 group-hover:text-teal-600 shrink-0" />
+                  </div>
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{rep.sub}</p>
+                </Link>
+              ))}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
         <StatCard
@@ -522,6 +689,8 @@ export default function HospitalAdminDashboard() {
           }))}
         />
       </div>
+      </>
+      )}
     </div>
   )
 }

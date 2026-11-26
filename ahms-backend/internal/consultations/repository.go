@@ -6,6 +6,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/ahms/backend/internal/models"
 	"github.com/google/uuid"
@@ -134,11 +135,35 @@ func (r *repository) FindEncounterByID(id uuid.UUID, scope *models.DataScope) (*
 }
 
 func (r *repository) CompleteEncounter(encounterID uuid.UUID, scope *models.DataScope) error {
-	query := r.db.Model(&models.Encounter{}).Where("id = ?", encounterID)
-	if scope != nil && scope.DoctorID != nil {
-		query = query.Where("doctor_id = ?", *scope.DoctorID)
-	}
-	return query.Update("status", models.EncounterCompleted).Error
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		var enc models.Encounter
+		findQuery := tx.Select("id", "patient_id", "doctor_id", "visit_date").Where("id = ?", encounterID)
+		if scope != nil && scope.DoctorID != nil {
+			findQuery = findQuery.Where("doctor_id = ?", *scope.DoctorID)
+		}
+		if err := findQuery.First(&enc).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrNotFound
+			}
+			return err
+		}
+
+		if err := tx.Model(&models.Encounter{}).
+			Where("id = ?", enc.ID).
+			Update("status", models.EncounterCompleted).Error; err != nil {
+			return err
+		}
+
+		// Sync any matching scheduled appointment on the same visit date so it
+		// appears as COMPLETED rather than Past / Missed.
+		dayStart := time.Date(enc.VisitDate.Year(), enc.VisitDate.Month(), enc.VisitDate.Day(),
+			0, 0, 0, 0, enc.VisitDate.Location())
+		dayEnd := dayStart.Add(24 * time.Hour)
+		return tx.Model(&models.Appointment{}).
+			Where("patient_id = ? AND doctor_id = ? AND appointment_date >= ? AND appointment_date < ? AND status = ?",
+				enc.PatientID, enc.DoctorID, dayStart, dayEnd, models.AppointmentScheduled).
+			Update("status", models.AppointmentCompleted).Error
+	})
 }
 
 // syncPatientMedicalVitals automatically updates the patient's master record with

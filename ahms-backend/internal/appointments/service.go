@@ -1,6 +1,7 @@
 package appointments
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/ahms/backend/internal/models"
@@ -113,8 +114,7 @@ func (s *service) UpdateStatus(id uuid.UUID, status string, scope *models.DataSc
 }
 
 // Slots returns the standard OPD grid with live availability for the
-// given doctor and day. A slot is unavailable when a non-cancelled
-// appointment already claims it.
+// given doctor and day, enforcing working schedule, approved leaves, and existing bookings.
 func (s *service) Slots(doctorID uuid.UUID, day time.Time) ([]SlotAvailability, error) {
 	dayStart := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, day.Location())
 	dayEnd := dayStart.Add(24 * time.Hour)
@@ -124,11 +124,75 @@ func (s *service) Slots(doctorID uuid.UUID, day time.Time) ([]SlotAvailability, 
 		return nil, err
 	}
 
+	scheds, leaves, err := s.repo.GetDoctorSchedulesAndLeaves(doctorID, day)
+	if err != nil {
+		return nil, err
+	}
+
+	weekday := int(day.Weekday())
+	var dayScheds []models.DoctorSchedule
+	for _, sc := range scheds {
+		if sc.Weekday == weekday && sc.IsActive {
+			dayScheds = append(dayScheds, sc)
+		}
+	}
+	doctorHasConfiguredSchedule := len(scheds) > 0
+
 	slots := make([]SlotAvailability, 0, len(StandardSlotSchedule))
 	for _, slot := range StandardSlotSchedule {
+		available := booked[slot] == 0
+
+		// 1. If doctor has configured working schedules, enforce that slot is within a working session
+		if available && doctorHasConfiguredSchedule {
+			if len(dayScheds) == 0 {
+				available = false // Day off
+			} else {
+				slotT, err := time.Parse("15:04", slot)
+				if err == nil {
+					inSession := false
+					for _, sc := range dayScheds {
+						st, _ := time.Parse("15:04", sc.StartTime)
+						et, _ := time.Parse("15:04", sc.EndTime)
+						if !slotT.Before(st) && slotT.Before(et) {
+							inSession = true
+							break
+						}
+					}
+					if !inSession {
+						available = false
+					}
+				}
+			}
+		}
+
+		// 2. Block slots during approved leaves
+		if available && len(leaves) > 0 {
+			for _, lv := range leaves {
+				switch lv.LeaveType {
+				case "FULL_DAY", "EMERGENCY", "ADVANCE":
+					available = false
+				case "FIRST_HALF":
+					slotHour := 0
+					fmt.Sscanf(slot, "%d", &slotHour)
+					if slotHour < 12 {
+						available = false
+					}
+				case "SECOND_HALF":
+					slotHour := 0
+					fmt.Sscanf(slot, "%d", &slotHour)
+					if slotHour >= 12 {
+						available = false
+					}
+				}
+				if !available {
+					break
+				}
+			}
+		}
+
 		slots = append(slots, SlotAvailability{
 			Slot:      slot,
-			Available: booked[slot] == 0,
+			Available: available,
 		})
 	}
 	return slots, nil

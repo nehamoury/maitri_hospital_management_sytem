@@ -199,6 +199,7 @@ func toPurchaseResponse(inv *models.PurchaseInvoice) PurchaseResponse {
 		PaymentStatus: inv.PaymentStatus,
 		Status:        inv.Status,
 		Notes:         inv.Notes,
+		Items:         make([]PurchaseItemResponse, 0),
 	}
 	if inv.PurchaseDate != nil {
 		resp.PurchaseDate = inv.PurchaseDate.Format("2006-01-02")

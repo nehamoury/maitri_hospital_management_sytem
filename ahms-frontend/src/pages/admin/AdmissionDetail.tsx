@@ -24,10 +24,12 @@ import {
   Clock,
   Calendar,
   FileSpreadsheet,
+  FileText,
 } from 'lucide-react'
 import { PrescribeDietModal } from './diet/components/PrescribeDietModal'
 import { DietChart } from './diet/components/DietChart'
 import { printAdmissionSlip, printDischargeSlip } from '../../lib/patientPrint'
+import { PatientDocumentsTab } from '../../components/PatientDocumentsTab'
 
 interface BedInfo {
   id: string
@@ -164,11 +166,10 @@ export default function AdmissionDetail() {
   const [beds, setBeds] = useState<BedInfo[]>([])
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
-  const [activeTab, setActiveTab] = useState<'chart' | 'orders' | 'diet' | 'bed' | 'discharge'>('chart')
+  const [activeTab, setActiveTab] = useState<'chart' | 'orders' | 'diet' | 'bed' | 'documents' | 'discharge'>('chart')
 
   const [showNoteForm, setShowNoteForm] = useState(false)
   const [showOrderForm, setShowOrderForm] = useState(false)
-  const [showDietForm, setShowDietForm] = useState(false)
 
   const emptyVitals: VitalsFormState = {
     bp_systolic: '',
@@ -200,13 +201,6 @@ export default function AdmissionDetail() {
     frequency: '',
     quantity: '',
     notes: '',
-  })
-
-  const [dietForm, setDietForm] = useState({
-    diet_type: '',
-    schedule: '',
-    instructions: '',
-    status: 'ORDERED',
   })
 
   const [transferForm, setTransferForm] = useState({ bed_id: '', reason: '' })
@@ -276,7 +270,9 @@ export default function AdmissionDetail() {
     setLoading(true)
     setError('')
     try {
-      const recordedAt = noteForm.recorded_at ? noteForm.recorded_at.replace(/T(\d{2}):(\d{2})$/, '$1:$2:00Z') : undefined
+      const recordedAt = noteForm.recorded_at
+        ? new Date(noteForm.recorded_at).toISOString().replace(/\.\d{3}Z$/, 'Z')
+        : undefined
       await api.post(`/admissions/${id}/notes`, {
         note_type: noteForm.note_type,
         notes: noteForm.notes,
@@ -330,23 +326,6 @@ export default function AdmissionDetail() {
       load()
     } catch (err) {
       setError(errorMessage(err, 'Failed to update order'))
-    }
-  }
-
-  const addDiet = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setLoading(true)
-    setError('')
-    try {
-      await api.post(`/admissions/${id}/diet`, dietForm)
-      setShowDietForm(false)
-      setDietForm({ diet_type: '', schedule: '', instructions: '', status: 'ORDERED' })
-      toast.success('Diet instruction added')
-      load()
-    } catch (err) {
-      setError(errorMessage(err, 'Failed to add diet order'))
-    } finally {
-      setLoading(false)
     }
   }
 
@@ -589,8 +568,8 @@ export default function AdmissionDetail() {
             <div className="flex items-start gap-4">
               <div
                 className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl font-bold text-xl shadow-sm ${adm.gender?.toUpperCase() === 'FEMALE'
-                    ? 'bg-rose-50 text-rose-700 ring-2 ring-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:ring-rose-800'
-                    : 'bg-teal-50 text-teal-700 ring-2 ring-teal-200 dark:bg-teal-950/40 dark:text-teal-300 dark:ring-teal-800'
+                  ? 'bg-rose-50 text-rose-700 ring-2 ring-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:ring-rose-800'
+                  : 'bg-teal-50 text-teal-700 ring-2 ring-teal-200 dark:bg-teal-950/40 dark:text-teal-300 dark:ring-teal-800'
                   }`}
               >
                 {initials}
@@ -689,8 +668,8 @@ export default function AdmissionDetail() {
               <div className="mt-1">
                 <span
                   className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-bold ${adm.admission_type === 'EMERGENCY'
-                      ? 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300'
-                      : 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300'
+                    ? 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300'
+                    : 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300'
                     }`}
                 >
                   {adm.admission_type || 'NORMAL'}
@@ -755,8 +734,7 @@ export default function AdmissionDetail() {
       <div className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-1.5 shadow-2xs scrollbar-none">
         <button
           onClick={() => setActiveTab('chart')}
-          className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs sm:text-xs font-semibold transition-all cursor-pointer ${
-            activeTab === 'chart'
+          className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs sm:text-xs font-semibold transition-all cursor-pointer ${activeTab === 'chart'
               ? 'bg-teal-700 text-white shadow-xs'
               : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/70 dark:hover:bg-slate-800/60'
             }`}
@@ -764,11 +742,10 @@ export default function AdmissionDetail() {
           <Activity size={15} />
           <span>Chart &amp; Vitals</span>
           <span
-            className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
-              activeTab === 'chart'
+            className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${activeTab === 'chart'
                 ? 'bg-teal-800 text-teal-100'
                 : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
-            }`}
+              }`}
           >
             {adm.progress_notes.length}
           </span>
@@ -776,8 +753,7 @@ export default function AdmissionDetail() {
 
         <button
           onClick={() => setActiveTab('orders')}
-          className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs sm:text-xs font-semibold transition-all cursor-pointer ${
-            activeTab === 'orders'
+          className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs sm:text-xs font-semibold transition-all cursor-pointer ${activeTab === 'orders'
               ? 'bg-teal-700 text-white shadow-xs'
               : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/70 dark:hover:bg-slate-800/60'
             }`}
@@ -785,11 +761,10 @@ export default function AdmissionDetail() {
           <Pill size={15} />
           <span>Orders</span>
           <span
-            className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
-              activeTab === 'orders'
+            className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${activeTab === 'orders'
                 ? 'bg-teal-800 text-teal-100'
                 : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
-            }`}
+              }`}
           >
             {adm.orders.length}
           </span>
@@ -797,8 +772,7 @@ export default function AdmissionDetail() {
 
         <button
           onClick={() => setActiveTab('diet')}
-          className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs sm:text-xs font-semibold transition-all cursor-pointer ${
-            activeTab === 'diet'
+          className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs sm:text-xs font-semibold transition-all cursor-pointer ${activeTab === 'diet'
               ? 'bg-teal-700 text-white shadow-xs'
               : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/70 dark:hover:bg-slate-800/60'
             }`}
@@ -812,8 +786,7 @@ export default function AdmissionDetail() {
 
         <button
           onClick={() => setActiveTab('bed')}
-          className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs sm:text-xs font-semibold transition-all cursor-pointer ${
-            activeTab === 'bed'
+          className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs sm:text-xs font-semibold transition-all cursor-pointer ${activeTab === 'bed'
               ? 'bg-teal-700 text-white shadow-xs'
               : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/70 dark:hover:bg-slate-800/60'
             }`}
@@ -822,21 +795,32 @@ export default function AdmissionDetail() {
           <span>Bed &amp; Ward</span>
           {adm.bed_history.length > 0 && (
             <span
-              className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
-                activeTab === 'bed'
+              className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${activeTab === 'bed'
                   ? 'bg-teal-800 text-teal-100'
                   : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
-              }`}
+                }`}
             >
               {adm.bed_history.length}
             </span>
           )}
         </button>
 
+        <Can permission="patient.view">
+          <button
+            onClick={() => setActiveTab('documents')}
+            className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs sm:text-xs font-semibold transition-all cursor-pointer ${activeTab === 'documents'
+                ? 'bg-teal-700 text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/70 dark:hover:bg-slate-800/60'
+              }`}
+          >
+            <FileText size={15} />
+            <span>Documents &amp; Slips</span>
+          </button>
+        </Can>
+
         <button
           onClick={() => setActiveTab('discharge')}
-          className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs sm:text-xs font-semibold transition-all cursor-pointer ${
-            activeTab === 'discharge'
+          className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs sm:text-xs font-semibold transition-all cursor-pointer ${activeTab === 'discharge'
               ? 'bg-teal-700 text-white shadow-xs'
               : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/70 dark:hover:bg-slate-800/60'
             }`}
@@ -845,11 +829,10 @@ export default function AdmissionDetail() {
           <span>Discharge</span>
           {adm.status === 'DISCHARGED' && (
             <span
-              className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
-                activeTab === 'discharge'
+              className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${activeTab === 'discharge'
                   ? 'bg-emerald-800 text-emerald-100'
                   : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-              }`}
+                }`}
             >
               Done
             </span>
@@ -1390,58 +1373,14 @@ export default function AdmissionDetail() {
             subtitle="Custom dietary regimen, Pathya (prescribed foods) and Apathya (foods to avoid)"
             action={
               isActive && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <Can permission="diet.order">
-                    <Button variant="primary" onClick={() => setShowPrescribe(true)}>
-                      <Plus size={14} className="mr-1" /> Prescribe Diet Plan
-                    </Button>
-                  </Can>
-                  <Can permission="diet.create">
-                    <Button variant="secondary" onClick={() => setShowDietForm((v) => !v)}>
-                      {showDietForm ? 'Close' : '+ Quick Instruction'}
-                    </Button>
-                  </Can>
-                </div>
+                <Can permission="diet.order">
+                  <Button variant="primary" onClick={() => setShowPrescribe(true)}>
+                    <Plus size={14} className="mr-1" /> Prescribe Diet Plan
+                  </Button>
+                </Can>
               )
             }
           />
-
-          {showDietForm && (
-            <form onSubmit={addDiet} className="grid gap-4 border-b border-border bg-slate-50/40 p-5 sm:grid-cols-2 dark:bg-slate-800/30">
-              <Field label="Diet Type *">
-                <Input
-                  value={dietForm.diet_type}
-                  onChange={(e) => setDietForm({ ...dietForm, diet_type: e.target.value })}
-                  required
-                  placeholder="e.g. Pathya Khichdi, Laghu Ahara, Vata-pacifying"
-                />
-              </Field>
-              <Field label="Schedule">
-                <Input
-                  value={dietForm.schedule}
-                  onChange={(e) => setDietForm({ ...dietForm, schedule: e.target.value })}
-                  placeholder="e.g. Breakfast, Lunch, Dinner"
-                />
-              </Field>
-              <div className="sm:col-span-2">
-                <Field label="Instructions">
-                  <Input
-                    value={dietForm.instructions}
-                    onChange={(e) => setDietForm({ ...dietForm, instructions: e.target.value })}
-                    placeholder="e.g. Warm water only, cow ghee 1 tsp, avoid spicy and sour..."
-                  />
-                </Field>
-              </div>
-              <div className="sm:col-span-2 flex gap-3 pt-2">
-                <Button type="submit" disabled={loading}>
-                  {loading ? 'Saving...' : 'Add Quick Diet Instruction'}
-                </Button>
-                <Button type="button" variant="secondary" onClick={() => setShowDietForm(false)}>
-                  Cancel
-                </Button>
-              </div>
-            </form>
-          )}
 
           <div className="p-5 space-y-6">
             {/* Active Diet Plan */}
@@ -1595,11 +1534,11 @@ export default function AdmissionDetail() {
               </div>
             )}
 
-            {/* Quick Diet Orders History */}
+            {/* Preserved Legacy Quick Diet Instructions (read-only) */}
             {adm.diet_orders.length > 0 && (
               <div className="border-t border-slate-100 pt-5 dark:border-slate-800">
                 <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">
-                  Quick Diet Instructions ({adm.diet_orders.length})
+                  Legacy Diet Instructions (Archived · {adm.diet_orders.length})
                 </h4>
                 <div className="space-y-2">
                   {adm.diet_orders.map((d) => (
@@ -1769,7 +1708,16 @@ export default function AdmissionDetail() {
         </div>
       )}
 
-      {/* ── TAB CONTENT 5: DISCHARGE SUMMARY ── */}
+      {/* ── TAB CONTENT 5: PATIENT DOCUMENTS & DOCTOR SLIPS ── */}
+      {activeTab === 'documents' && (
+        <PatientDocumentsTab
+          patientId={adm.patient_id}
+          defaultDocType="DOCTOR_SLIP"
+          subtitle="Doctor handwritten slips, prescriptions, lab reports, imaging scans, and consent forms for this patient."
+        />
+      )}
+
+      {/* ── TAB CONTENT 6: DISCHARGE SUMMARY ── */}
       {activeTab === 'discharge' && (
         <div className="space-y-6">
           {adm.status === 'DISCHARGED' && adm.discharge ? (

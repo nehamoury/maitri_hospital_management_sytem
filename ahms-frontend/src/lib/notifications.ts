@@ -100,6 +100,12 @@ function saveSet(key: string, set: Set<string>) {
   }
 }
 
+// Monotonic version incremented on every local mutation (delete, clear all,
+// mark read). Any syncNotificationsFromBackend() call that started before a
+// mutation must not overwrite the newer local state when it resolves.
+let mutationVersion = 0
+let clearInFlight = false
+
 /** Local (synthetic / module-derived) notifications only. */
 export function getStoredNotifications(): SystemNotification[] {
   try {
@@ -455,6 +461,7 @@ export async function markAllNotificationsAsRead(): Promise<boolean> {
  * the backend.
  */
 export async function deleteNotification(id: string): Promise<boolean> {
+  mutationVersion++
   const current = getStoredNotifications()
   const target = current.find((n) => n.id === id)
   if (!target) return false
@@ -465,7 +472,11 @@ export async function deleteNotification(id: string): Promise<boolean> {
     try {
       await api.delete(`/notifications/${encodeURIComponent(id)}`)
       return true
-    } catch {
+    } catch (err: any) {
+      // If the row is already gone on the server (404), keep it deleted locally.
+      if (err?.response?.status === 404) {
+        return true
+      }
       // Rollback on failure.
       saveNotifications(current)
       return false
@@ -480,32 +491,48 @@ export async function deleteNotification(id: string): Promise<boolean> {
   return true
 }
 
-/** Remove every local notification. Backend rows are deleted one-by-one via
- *  the API; failures roll back the whole clear operation. */
+/** Remove every local notification. Backend rows are deleted via the API;
+ *  404s (already deleted) are treated as success, and only surviving backend
+ *  rows are restored if deletion fails. */
 export async function clearAllNotifications(): Promise<boolean> {
-  const current = getStoredNotifications()
-  const backendRows = current.filter((n) => n.source === 'backend')
-  const localRows = current.filter((n) => n.source !== 'backend')
-
-  const deletedSet = getSet(DELETED_SET_KEY())
-  localRows.forEach((n) => deletedSet.add(n.id))
-  saveSet(DELETED_SET_KEY(), deletedSet)
-  saveNotifications([])
-
-  if (backendRows.length === 0) return true
-
+  mutationVersion++
+  clearInFlight = true
   try {
+    const current = getStoredNotifications()
+    const backendRows = current.filter((n) => n.source === 'backend')
+    const localRows = current.filter((n) => n.source !== 'backend')
+
+    const deletedSet = getSet(DELETED_SET_KEY())
+    localRows.forEach((n) => deletedSet.add(n.id))
+    // Also record backend ids in deletedSet as a fallback guard against
+    // any concurrent sync response that was already in flight.
+    backendRows.forEach((n) => deletedSet.add(n.id))
+    saveSet(DELETED_SET_KEY(), deletedSet)
+    saveNotifications([])
+
+    if (backendRows.length === 0) return true
+
+    const failedBackendRows: SystemNotification[] = []
     for (const n of backendRows) {
-      await api.delete(`/notifications/${encodeURIComponent(n.id)}`)
+      try {
+        await api.delete(`/notifications/${encodeURIComponent(n.id)}`)
+      } catch (err: any) {
+        if (err?.response?.status !== 404) {
+          failedBackendRows.push(n)
+        }
+      }
+    }
+
+    if (failedBackendRows.length > 0) {
+      const deletedSet2 = getSet(DELETED_SET_KEY())
+      failedBackendRows.forEach((n) => deletedSet2.delete(n.id))
+      saveSet(DELETED_SET_KEY(), deletedSet2)
+      saveNotifications(failedBackendRows)
+      return false
     }
     return true
-  } catch {
-    // Rollback: restore everything.
-    const deletedSet2 = getSet(DELETED_SET_KEY())
-    localRows.forEach((n) => deletedSet2.delete(n.id))
-    saveSet(DELETED_SET_KEY(), deletedSet2)
-    saveNotifications(current)
-    return false
+  } finally {
+    clearInFlight = false
   }
 }
 
@@ -634,6 +661,8 @@ function mergeNotifications(
 }
 
 export async function syncNotificationsFromBackend(): Promise<SystemNotification[]> {
+  if (clearInFlight) return getStoredNotifications()
+  const startVersion = mutationVersion
   const readSet = getSet(READ_SET_KEY())
   const deletedSet = getSet(DELETED_SET_KEY())
   const generated: SystemNotification[] = []
@@ -788,6 +817,12 @@ export async function syncNotificationsFromBackend(): Promise<SystemNotification
     (billOk || !canView('billing.view')) ? 'bill-' : null,
     (admOk || !canView('admission.view')) ? 'adm-' : null,
   ].filter((prefix): prefix is string => Boolean(prefix))
+
+  // If a local mutation (e.g. Clear All / Delete) occurred while this sync was
+  // in flight, discard this stale snapshot instead of resurrecting deleted rows.
+  if (clearInFlight || mutationVersion !== startVersion) {
+    return getStoredNotifications()
+  }
 
   const current = getStoredNotifications()
   const custom = current.filter((c) => !ownedPrefixes.some((prefix) => c.id.startsWith(prefix)))

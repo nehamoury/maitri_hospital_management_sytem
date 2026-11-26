@@ -174,6 +174,14 @@ func (h *Handler) Create(c *gin.Context) {
 			utils.Fail(c, http.StatusConflict, "daily token limit reached (30) for this doctor")
 			return
 		}
+		if errors.Is(err, ErrDoctorOnLeave) {
+			utils.Fail(c, http.StatusConflict, "doctor is on approved leave for this date")
+			return
+		}
+		if errors.Is(err, ErrDoctorNotScheduled) {
+			utils.Fail(c, http.StatusConflict, "doctor is not scheduled for this date/time")
+			return
+		}
 		if errors.Is(err, ErrDepartmentDoctorMismatch) || errors.Is(err, ErrPatientUnavailable) {
 			utils.Fail(c, http.StatusBadRequest, err.Error())
 			return
@@ -274,6 +282,14 @@ func (h *Handler) PublicCreate(c *gin.Context) {
 	if err != nil {
 		if errors.Is(err, ErrSlotAlreadyBooked) {
 			utils.Fail(c, http.StatusConflict, "slot already booked")
+			return
+		}
+		if errors.Is(err, ErrDoctorOnLeave) {
+			utils.Fail(c, http.StatusConflict, "doctor is on approved leave for this date")
+			return
+		}
+		if errors.Is(err, ErrDoctorNotScheduled) {
+			utils.Fail(c, http.StatusConflict, "doctor is not scheduled for this date/time")
 			return
 		}
 		utils.Fail(c, http.StatusBadRequest, "failed to book appointment: "+err.Error())

@@ -83,10 +83,17 @@ export interface NavSection {
 
 const navSections: NavSection[] = [
   {
+    label: 'My Workspace',
+    items: [
+      { to: '/admin/my-schedule', label: 'My Schedule', icon: Calendar, perm: 'doctor.schedule.self', roles: ['DOCTOR', 'PANCHAKARMA_DOCTOR'] },
+      { to: '/admin/my-leave', label: 'My Leave', icon: ClipboardList, perm: 'doctor.view', roles: ['DOCTOR', 'PANCHAKARMA_DOCTOR'] },
+      { to: '/admin/my-availability', label: 'My Availability', icon: Activity, perm: 'doctor.view', roles: ['DOCTOR', 'PANCHAKARMA_DOCTOR'] },
+    ],
+  },
+  {
     label: 'Overview',
     items: [
       { to: '/admin', label: 'Dashboard', icon: LayoutDashboard, end: true, perm: 'dashboard.view', pageKey: 'dashboard' },
-      { to: '/admin/notifications', label: 'Notifications', icon: Bell },
     ],
   },
   {
@@ -115,13 +122,13 @@ const navSections: NavSection[] = [
         children: [
           { to: '/admin/appointments', label: 'Appointments' },
           { to: '/admin/appointments/new', label: 'New Appointment', perm: 'appointment.create' },
-          { to: '/admin/queue-management', label: 'Queue Management', perm: 'encounter.view', hideForRoles: ['PHARMACIST'] },
+          { to: '/admin/queue-management', label: 'Queue Management', perm: 'encounter.view', hideForRoles: ['PHARMACIST', 'DIET_KITCHEN'] },
           { to: '/admin/appointments?tab=calendar', label: 'Calendar' },
           { to: '/admin/appointments?tab=kanban', label: 'Kanban View' },
           { to: '/admin/appointments?tab=requests', label: 'Appointment Requests' },
         ],
       },
-      { to: '/admin/queue-management', label: 'Queue Management', icon: MonitorPlay, perm: 'encounter.view', pageKey: 'token_board', hideForRoles: ['PHARMACIST'] },
+      { to: '/admin/queue-management', label: 'Queue Management', icon: MonitorPlay, perm: 'encounter.view', pageKey: 'token_board', hideForRoles: ['PHARMACIST', 'DIET_KITCHEN'] },
       { to: '/admin/prescriptions', label: 'Prescriptions', icon: FileText, perm: 'prescription.view', roles: ['RECEPTIONIST'], pageKey: 'prescriptions' },
     ],
   },
@@ -172,6 +179,7 @@ const navSections: NavSection[] = [
         perm: 'pharmacy.view',
         pageKey: 'pharmacy',
         children: [
+          { to: '/admin/pharmacy/dashboard', label: 'Pharmacy Dashboard' },
           { to: '/admin/pharmacy?tab=inventory', label: 'Inventory & Stock' },
           { to: '/admin/pharmacy?tab=dispensing', label: 'Prescription Dispensing', perm: 'pharmacy.dispense' },
           { to: '/admin/pharmacy?tab=alerts', label: 'Stock & Expiry Alerts' },
@@ -179,7 +187,6 @@ const navSections: NavSection[] = [
           { to: '/admin/pharmacy?tab=suppliers', label: 'Suppliers' },
           { to: '/admin/pharmacy?tab=billing', label: 'Pharmacy Billing', perm: 'billing.view' },
           { to: '/admin/pharmacy?tab=ipd', label: 'IPD Medication Orders', perm: 'ipd.medication.view' },
-          { to: '/admin/reports/pharmacy-sales', label: 'Pharmacy Reports', perm: 'reports.view' },
         ],
       },
       { to: '/admin/billing', label: 'Billing', icon: Receipt, perm: 'billing.view', hideForRoles: ['PHARMACIST'] },
@@ -225,10 +232,15 @@ const navSections: NavSection[] = [
         label: 'Doctors',
         icon: UserCog,
         perm: 'doctor.view', pageKey: 'doctors',
-        hideForRoles: ['PHARMACIST'],
+        hideForRoles: ['PHARMACIST', 'DOCTOR', 'PANCHAKARMA_DOCTOR'],
         children: [
           { to: '/admin/doctors', label: 'All Doctors' },
           { to: '/admin/doctors/new', label: 'Add Doctor', perm: 'doctor.create' },
+          { to: '/admin/doctor-schedule', label: 'Doctor Schedule' },
+          { to: '/admin/leave-management', label: 'Leave Management' },
+          { to: '/admin/availability-calendar', label: 'Availability Calendar' },
+          { to: '/admin/appointment-reassignment', label: 'Appointment Reassignment' },
+          { to: '/admin/leave-history', label: 'Leave History' },
         ],
       },
       { to: '/admin/departments', label: 'Departments', icon: Building2, perm: 'department.view' },
@@ -244,7 +256,7 @@ const navSections: NavSection[] = [
       },
       { to: '/admin/roles', label: 'Roles & Permissions', icon: ShieldCheck, anyPerms: ['role.view', 'role.manage'], roles: ['SUPER_ADMIN'] },
       { to: '/admin/page-management', label: 'Page Management', icon: Settings, perm: 'config.manage', roles: ['SUPER_ADMIN'] },
-      { to: '/admin/audit', label: 'Audit Logs', icon: FileText, perm: 'audit.view', roles: ['SUPER_ADMIN'] },
+      { to: '/admin/audit', label: 'Audit Logs', icon: FileText, perm: 'audit.view', roles: ['SUPER_ADMIN', 'HOSPITAL_ADMIN'] },
     ],
   },
 ]
@@ -334,7 +346,21 @@ function getVisibleSections(
         .map((item) => {
           // The Overview/home entry points to the active role's dashboard.
           if (item.to === '/admin' && item.end) {
-            return { ...item, to: landing.path, label: landing.label, pageKey: 'dashboard' }
+            const isHospitalAdmin = role === 'HOSPITAL_ADMIN' || role === 'ADMIN'
+            return {
+              ...item,
+              to: landing.path,
+              label: landing.label,
+              pageKey: 'dashboard',
+              ...(isHospitalAdmin
+                ? {
+                    children: [
+                      { to: '/admin/dashboard', label: 'Hospital Dashboard' },
+                      { to: '/admin/dashboard?view=overall', label: 'Overall Data Dashboard' },
+                    ],
+                  }
+                : {}),
+            }
           }
           return item
         })
@@ -523,7 +549,7 @@ function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => 
                             )}
                             <div className="flex items-center gap-2.5 min-w-0">
                               <Icon className={`relative z-10 h-4.5 w-4.5 shrink-0 transition-transform duration-200 ${isMainActive ? 'text-blue-600 dark:text-blue-400' : 'text-slate-500 group-hover:text-slate-800 dark:text-slate-400 dark:group-hover:text-slate-200 group-hover:scale-105'}`} />
-                              <span className="relative z-10 truncate text-[13px]">{item.label}</span>
+                              <span className="relative z-10 truncate text-sm">{item.label}</span>
                             </div>
                             <ChevronDown
                               className={`h-3.5 w-3.5 shrink-0 transition-transform duration-200 ${isExpanded ? 'rotate-0' : '-rotate-90'} ${
@@ -540,14 +566,19 @@ function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => 
                                 animate={{ opacity: 1, height: 'auto' }}
                                 exit={{ opacity: 0, height: 0 }}
                                 transition={{ duration: 0.2 }}
-                                className="overflow-hidden bg-slate-100/80 dark:bg-slate-900/70 rounded-xl p-1.5 my-1 ml-1 mr-1 space-y-0.5 border border-slate-200/60 dark:border-slate-800/50"
+                                className="overflow-hidden bg-slate-100/75 dark:bg-slate-900/70 rounded-xl p-1.5 my-1 ml-1 mr-1 space-y-1 border border-slate-200/70 dark:border-slate-800/60"
                               >
                                 {visibleChildren(item, can, user?.role_name).map((child) => {
                                   let isChildActive = false
                                   if (child.to.includes('?')) {
                                     isChildActive = location.pathname + location.search === child.to
                                   } else {
-                                    isChildActive = location.pathname === child.to && !location.search.includes('tab=') && !location.search.includes('mode=edit') && !location.search.includes('action=')
+                                    isChildActive =
+                                      location.pathname === child.to &&
+                                      !location.search.includes('tab=') &&
+                                      !location.search.includes('view=') &&
+                                      !location.search.includes('mode=edit') &&
+                                      !location.search.includes('action=')
                                   }
                                   if (child.to.includes('tab=profile') && location.pathname.startsWith('/admin/patients/') && location.pathname !== '/admin/patients/new') {
                                     isChildActive = true
@@ -564,10 +595,10 @@ function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => 
                                       key={child.to}
                                       to={child.to}
                                       onClick={handleItemClick}
-                                      className={`group flex items-center gap-2 rounded-lg py-1.5 px-2 text-xs transition-all ${
+                                      className={`group flex items-center gap-2.5 rounded-lg py-2 px-2.5 text-[13.5px] leading-snug transition-all ${
                                         isChildActive
-                                          ? 'bg-slate-200/90 dark:bg-slate-800 text-blue-600 dark:text-blue-400 font-semibold shadow-2xs'
-                                          : 'text-slate-800 hover:text-slate-950 hover:bg-slate-200/60 dark:text-slate-200 dark:hover:text-white dark:hover:bg-slate-800/60 font-medium'
+                                          ? 'bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 font-semibold shadow-2xs border border-slate-200/70 dark:border-slate-700/60'
+                                          : 'text-slate-700 hover:text-slate-950 hover:bg-white/70 dark:text-slate-200 dark:hover:text-white dark:hover:bg-slate-800/60 font-medium'
                                       }`}
                                     >
                                       {isChildActive ? (

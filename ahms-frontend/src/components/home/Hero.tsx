@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '@/lib/api'
+import { onLenisReady, scrollToTarget, getLenis } from '@/lib/smoothScroll'
+import type Lenis from 'lenis'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { HeroStatistics } from './HeroStatistics'
@@ -142,21 +144,19 @@ export function Hero() {
     }
   }, [])
 
-  // 2. Synchronize Lenis with GSAP ScrollTrigger
+  // 2. Keep GSAP ScrollTrigger in sync with Lenis.
+  // Lenis runs its own animation loop (`autoRaf`), so we only listen here.
   useEffect(() => {
-    const lenis = (window as any).__lenis
-    if (lenis) {
+    let attached: Lenis | null = null
+    const unsubscribe = onLenisReady((lenis) => {
       lenis.on('scroll', ScrollTrigger.update)
-      gsap.ticker.add((time: number) => {
-        lenis.raf(time * 1000)
-      })
-      gsap.ticker.lagSmoothing(0)
-    }
+      attached = lenis
+      ScrollTrigger.refresh()
+    })
 
     return () => {
-      if (lenis) {
-        lenis.off('scroll', ScrollTrigger.update)
-      }
+      unsubscribe()
+      attached?.off('scroll', ScrollTrigger.update)
     }
   }, [])
 
@@ -351,9 +351,8 @@ export function Hero() {
       const wrapperTop = heroWrapperRef.current.offsetTop
       const wrapperHeight = heroWrapperRef.current.offsetHeight
       const targetScroll = wrapperTop + (index / (chapters.length - 1)) * (wrapperHeight - window.innerHeight)
-      const lenis = (window as any).__lenis
-      if (lenis) {
-        lenis.scrollTo(targetScroll, { duration: 1.2 })
+      if (getLenis()) {
+        scrollToTarget(targetScroll, { duration: 1.2 })
       } else {
         window.scrollTo({ top: targetScroll, behavior: 'smooth' })
       }

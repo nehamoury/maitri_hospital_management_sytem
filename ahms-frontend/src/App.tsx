@@ -2,9 +2,10 @@ import { lazy, Suspense, useEffect } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { AuthProvider, useAuth } from './lib/auth'
 import { getPortalUser } from './lib/api'
+import { scrollToTop } from './lib/smoothScroll'
 import { AdminLayout, AdminProtected } from './components/AdminLayout'
 import { PublicPage, PortalShell } from './components/PublicLayout'
-import { PermissionGate } from './lib/can'
+import { PermissionGate, RoleGate, RoleExcludeGate } from './lib/can'
 import { PageVisibilityProvider, PageVisibilityGate, PAGE_KEYS } from './lib/pageVisibility'
 import { Toaster } from 'sonner'
 
@@ -43,6 +44,14 @@ const Lab = lazy(() => import('./pages/admin/lab/Lab'))
 const Doctors = lazy(() => import('./pages/admin/Doctors'))
 const DoctorNew = lazy(() => import('./pages/admin/DoctorNew'))
 const DoctorAdminDetail = lazy(() => import('./pages/admin/DoctorAdminDetail'))
+const DoctorSchedule = lazy(() => import('./pages/admin/DoctorSchedule'))
+const LeaveManagement = lazy(() => import('./pages/admin/LeaveManagement'))
+const AvailabilityCalendar = lazy(() => import('./pages/admin/AvailabilityCalendar'))
+const AppointmentReassignment = lazy(() => import('./pages/admin/AppointmentReassignment'))
+const LeaveHistory = lazy(() => import('./pages/admin/LeaveHistory'))
+const MySchedule = lazy(() => import('./pages/admin/MySchedule'))
+const MyLeave = lazy(() => import('./pages/admin/MyLeave'))
+const MyAvailability = lazy(() => import('./pages/admin/MyAvailability'))
 const AppointmentNew = lazy(() => import('./pages/admin/AppointmentNew'))
 const Departments = lazy(() => import('./pages/admin/Departments'))
 const DepartmentNew = lazy(() => import('./pages/admin/DepartmentNew'))
@@ -128,7 +137,7 @@ function ScrollToTop() {
   const { pathname } = useLocation()
 
   useEffect(() => {
-    window.scrollTo(0, 0)
+    scrollToTop(true)
   }, [pathname])
 
   return null
@@ -172,7 +181,7 @@ export default function App() {
                   <Route path="appointments" element={<PageVisibilityGate pageKey={PAGE_KEYS.appointments}><PermissionGate permission="appointment.view"><Appointments /></PermissionGate></PageVisibilityGate>} />
                   <Route path="appointments/new" element={<PageVisibilityGate pageKey={PAGE_KEYS.appointments}><PermissionGate permission="appointment.create"><AppointmentNew /></PermissionGate></PageVisibilityGate>} />
                   <Route path="encounters" element={<PageVisibilityGate pageKey={PAGE_KEYS.opd}><PermissionGate permission="encounter.view"><Encounters /></PermissionGate></PageVisibilityGate>} />
-                  <Route path="queue-management" element={<PageVisibilityGate pageKey={PAGE_KEYS.tokenBoard}><PermissionGate permission="encounter.view"><QueueManagement /></PermissionGate></PageVisibilityGate>} />
+                  <Route path="queue-management" element={<RoleExcludeGate roles={['PHARMACIST', 'DIET_KITCHEN']}><PageVisibilityGate pageKey={PAGE_KEYS.tokenBoard}><PermissionGate permission="encounter.view"><QueueManagement /></PermissionGate></PageVisibilityGate></RoleExcludeGate>} />
                   <Route path="queue" element={<Navigate to="/admin/queue-management" replace />} />
                   <Route path="token-board" element={<PageVisibilityGate pageKey={PAGE_KEYS.tokenBoard}><PermissionGate permission="encounter.view"><QueueManagement /></PermissionGate></PageVisibilityGate>} />
                   <Route path="encounters/:id/consultation" element={<PageVisibilityGate pageKey={PAGE_KEYS.consultations}><PermissionGate permission="consultation.view"><Consultation /></PermissionGate></PageVisibilityGate>} />
@@ -204,14 +213,24 @@ export default function App() {
                   <Route path="doctors/new" element={<PageVisibilityGate pageKey={PAGE_KEYS.doctors}><PermissionGate permission="doctor.create"><DoctorNew /></PermissionGate></PageVisibilityGate>} />
                   <Route path="doctors/:id/edit" element={<PageVisibilityGate pageKey={PAGE_KEYS.doctors}><PermissionGate permission="doctor.update"><DoctorNew /></PermissionGate></PageVisibilityGate>} />
                   <Route path="doctors/:id" element={<PageVisibilityGate pageKey={PAGE_KEYS.doctors}><PermissionGate permission="doctor.view"><DoctorAdminDetail /></PermissionGate></PageVisibilityGate>} />
+                  <Route path="doctor-schedule" element={<PageVisibilityGate pageKey={PAGE_KEYS.doctors}><PermissionGate permission="doctor.update"><DoctorSchedule /></PermissionGate></PageVisibilityGate>} />
+                  <Route path="leave-management" element={<RoleExcludeGate roles={['DOCTOR', 'PANCHAKARMA_DOCTOR']}><PageVisibilityGate pageKey={PAGE_KEYS.doctors}><PermissionGate permission="doctor.view"><LeaveManagement /></PermissionGate></PageVisibilityGate></RoleExcludeGate>} />
+                  <Route path="availability-calendar" element={<RoleExcludeGate roles={['DOCTOR', 'PANCHAKARMA_DOCTOR']}><PageVisibilityGate pageKey={PAGE_KEYS.doctors}><PermissionGate permission="doctor.view"><AvailabilityCalendar /></PermissionGate></PageVisibilityGate></RoleExcludeGate>} />
+                  <Route path="appointment-reassignment" element={<PageVisibilityGate pageKey={PAGE_KEYS.appointments}><PermissionGate permission="appointment.update"><AppointmentReassignment /></PermissionGate></PageVisibilityGate>} />
+                  <Route path="leave-history" element={<RoleExcludeGate roles={['DOCTOR', 'PANCHAKARMA_DOCTOR']}><PageVisibilityGate pageKey={PAGE_KEYS.doctors}><PermissionGate permission="doctor.view"><LeaveHistory /></PermissionGate></PageVisibilityGate></RoleExcludeGate>} />
+                  {/* Doctor self-service workspace: backend binds these pages
+                      to the authenticated doctor's own record. */}
+                  <Route path="my-schedule" element={<RoleGate roles={['DOCTOR', 'PANCHAKARMA_DOCTOR']}><PermissionGate permission="doctor.schedule.self"><MySchedule /></PermissionGate></RoleGate>} />
+                  <Route path="my-leave" element={<RoleGate roles={['DOCTOR', 'PANCHAKARMA_DOCTOR']}><PermissionGate permission="doctor.view"><MyLeave /></PermissionGate></RoleGate>} />
+                  <Route path="my-availability" element={<RoleGate roles={['DOCTOR', 'PANCHAKARMA_DOCTOR']}><PermissionGate permission="doctor.view"><MyAvailability /></PermissionGate></RoleGate>} />
                   <Route path="departments" element={<PageVisibilityGate pageKey={PAGE_KEYS.departments}><PermissionGate permission="department.view"><Departments /></PermissionGate></PageVisibilityGate>} />
                   <Route path="departments/new" element={<PageVisibilityGate pageKey={PAGE_KEYS.departments}><PermissionGate permission="department.create"><DepartmentNew /></PermissionGate></PageVisibilityGate>} />
                   <Route path="departments/:id" element={<PageVisibilityGate pageKey={PAGE_KEYS.departments}><PermissionGate permission="department.view"><DepartmentDetail /></PermissionGate></PageVisibilityGate>} />
                   <Route path="audit" element={<PageVisibilityGate pageKey={PAGE_KEYS.auditLogs}><PermissionGate permission="audit.view"><AuditLogs /></PermissionGate></PageVisibilityGate>} />
                   <Route path="users" element={<PageVisibilityGate pageKey={PAGE_KEYS.staffUsers}><PermissionGate permission="user.view"><Users /></PermissionGate></PageVisibilityGate>} />
                   <Route path="users/new" element={<PageVisibilityGate pageKey={PAGE_KEYS.staffUsers}><PermissionGate permission="user.create"><UserNew /></PermissionGate></PageVisibilityGate>} />
-                  <Route path="roles" element={<PageVisibilityGate pageKey={PAGE_KEYS.roles}><PermissionGate permission={['role.view', 'role.manage']} mode="any"><Roles /></PermissionGate></PageVisibilityGate>} />
-                  <Route path="page-management" element={<PermissionGate permission="config.manage"><PageManagement /></PermissionGate>} />
+                  <Route path="roles" element={<RoleGate roles={['SUPER_ADMIN']}><PageVisibilityGate pageKey={PAGE_KEYS.roles}><PermissionGate permission={['role.view', 'role.manage']} mode="any"><Roles /></PermissionGate></PageVisibilityGate></RoleGate>} />
+                  <Route path="page-management" element={<RoleGate roles={['SUPER_ADMIN']}><PermissionGate permission="config.manage"><PageManagement /></PermissionGate></RoleGate>} />
                   <Route path="profile" element={<Profile />} />
                   <Route path="notifications" element={<Notifications />} />
                 </Route>

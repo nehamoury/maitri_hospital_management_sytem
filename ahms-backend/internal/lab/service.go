@@ -11,11 +11,43 @@ import (
 )
 
 var (
-	ErrNotFound         = errors.New("not found")
+	ErrNotFound          = errors.New("not found")
 	ErrInvalidTransition = errors.New("invalid status transition")
-	ErrAlreadyExists    = errors.New("already exists")
+	ErrAlreadyExists     = errors.New("already exists")
 	ErrOrderNotOrderable = errors.New("order cannot be modified in its current state")
+	ErrInvalidTurnaround = errors.New("turnaround duration must be positive and at most 365 days")
 )
+
+const (
+	defaultTurnaroundHours   = 24
+	defaultTurnaroundMinutes = 24 * 60
+	maxTurnaroundMinutes     = 365 * 24 * 60
+)
+
+// normalizeTurnaround converts either turnaround_minutes (preferred) or legacy
+// turnaround_hours into a consistent (minutes, hours) pair.
+func normalizeTurnaround(minutes, hours int) (normMinutes int, normHours int, provided bool, err error) {
+	if minutes < 0 || hours < 0 {
+		return 0, 0, false, ErrInvalidTurnaround
+	}
+	if minutes > 0 {
+		if minutes > maxTurnaroundMinutes {
+			return 0, 0, false, ErrInvalidTurnaround
+		}
+		h := (minutes + 59) / 60
+		if h < 1 {
+			h = 1
+		}
+		return minutes, h, true, nil
+	}
+	if hours > 0 {
+		if hours > maxTurnaroundMinutes/60 {
+			return 0, 0, false, ErrInvalidTurnaround
+		}
+		return hours * 60, hours, true, nil
+	}
+	return 0, 0, false, nil
+}
 
 // Service contains all business logic for the lab module.
 type Service interface {
@@ -122,9 +154,13 @@ func (s *service) CreateTest(req CreateTestRequest) (*TestResponse, error) {
 	if err != nil {
 		return nil, errors.New("invalid category_id")
 	}
-	hours := req.TurnaroundHours
-	if hours <= 0 {
-		hours = 24
+	mins, hours, provided, err := normalizeTurnaround(req.TurnaroundMinutes, req.TurnaroundHours)
+	if err != nil {
+		return nil, err
+	}
+	if !provided {
+		mins = defaultTurnaroundMinutes
+		hours = defaultTurnaroundHours
 	}
 	test := &models.InvestigationTest{
 		CategoryID:           catID,
@@ -137,6 +173,7 @@ func (s *service) CreateTest(req CreateTestRequest) (*TestResponse, error) {
 		ReferenceRangeFemale: req.ReferenceRangeFemale,
 		ReferenceRangeChild:  req.ReferenceRangeChild,
 		TurnaroundHours:      hours,
+		TurnaroundMinutes:    mins,
 		Cost:                 req.Cost,
 		IsActive:             true,
 	}
@@ -172,8 +209,13 @@ func (s *service) UpdateTest(id uuid.UUID, req UpdateTestRequest) (*TestResponse
 	if req.ReferenceRangeChild != "" {
 		test.ReferenceRangeChild = req.ReferenceRangeChild
 	}
-	if req.TurnaroundHours > 0 {
-		test.TurnaroundHours = req.TurnaroundHours
+	mins, hours, provided, err := normalizeTurnaround(req.TurnaroundMinutes, req.TurnaroundHours)
+	if err != nil {
+		return nil, err
+	}
+	if provided {
+		test.TurnaroundMinutes = mins
+		test.TurnaroundHours = hours
 	}
 	if req.Cost >= 0 {
 		test.Cost = req.Cost
@@ -201,6 +243,14 @@ func (s *service) ListTests(categoryID string, activeOnly bool) ([]TestResponse,
 }
 
 func (s *service) testToResponse(t models.InvestigationTest) *TestResponse {
+	mins := t.TurnaroundMinutes
+	hours := t.TurnaroundHours
+	if mins <= 0 && hours > 0 {
+		mins = hours * 60
+	}
+	if hours <= 0 && mins > 0 {
+		hours = (mins + 59) / 60
+	}
 	r := &TestResponse{
 		ID:                   t.ID,
 		CategoryID:           t.CategoryID,
@@ -212,7 +262,8 @@ func (s *service) testToResponse(t models.InvestigationTest) *TestResponse {
 		ReferenceRangeMale:   t.ReferenceRangeMale,
 		ReferenceRangeFemale: t.ReferenceRangeFemale,
 		ReferenceRangeChild:  t.ReferenceRangeChild,
-		TurnaroundHours:      t.TurnaroundHours,
+		TurnaroundHours:      hours,
+		TurnaroundMinutes:    mins,
 		Cost:                 t.Cost,
 		IsActive:             t.IsActive,
 	}

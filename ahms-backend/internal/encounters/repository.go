@@ -222,7 +222,20 @@ func (r *repository) UpdateStatus(id uuid.UUID, status string, scope *models.Dat
 	if result.RowsAffected == 0 {
 		return nil, ErrNotFound
 	}
-	return r.FindByID(id, scope)
+	enc, err := r.FindByID(id, scope)
+	if err != nil {
+		return nil, err
+	}
+	if status == models.EncounterCompleted {
+		dayStart := time.Date(enc.VisitDate.Year(), enc.VisitDate.Month(), enc.VisitDate.Day(),
+			0, 0, 0, 0, enc.VisitDate.Location())
+		dayEnd := dayStart.Add(24 * time.Hour)
+		_ = r.db.Model(&models.Appointment{}).
+			Where("patient_id = ? AND doctor_id = ? AND appointment_date >= ? AND appointment_date < ? AND status = ?",
+				enc.PatientID, enc.DoctorID, dayStart, dayEnd, models.AppointmentScheduled).
+			Update("status", models.AppointmentCompleted).Error
+	}
+	return enc, nil
 }
 
 func (r *repository) SetReferral(id uuid.UUID, referralID uuid.UUID) error {

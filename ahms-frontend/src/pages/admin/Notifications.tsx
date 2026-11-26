@@ -312,11 +312,11 @@ export default function Notifications() {
       )}
 
       {/* 2. Stat Overview Row */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {/* Total Card */}
         <div
           onClick={() => setActiveCategory('all')}
-          className={`cursor-pointer rounded-2xl border p-4 transition-all ${
+          className={`cursor-pointer rounded-xl border p-3.5 sm:p-4 transition-all shadow-2xs ${
             activeCategory === 'all'
               ? 'border-teal-500 bg-teal-50/20 dark:bg-teal-950/20 ring-1 ring-teal-500/30'
               : 'border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300'
@@ -324,18 +324,18 @@ export default function Notifications() {
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Total Alerts</span>
-            <div className="h-8 w-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center">
-              <Bell className="h-4 w-4" />
+            <div className="h-7 w-7 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center">
+              <Bell className="h-3.5 w-3.5" />
             </div>
           </div>
-          <p className="mt-2 text-xl sm:text-2xl font-semibold text-slate-800 dark:text-slate-100 font-mono">{totalCount}</p>
+          <p className="mt-2 text-xl font-semibold text-slate-800 dark:text-slate-100 font-mono">{totalCount}</p>
           <span className="text-[11px] text-slate-400">Hospital notifications</span>
         </div>
 
         {/* Unread Card */}
         <div
           onClick={() => setActiveCategory('unread')}
-          className={`cursor-pointer rounded-2xl border p-4 transition-all ${
+          className={`cursor-pointer rounded-xl border p-3.5 sm:p-4 transition-all shadow-2xs ${
             activeCategory === 'unread'
               ? 'border-rose-500 bg-rose-50/20 dark:bg-rose-950/20 ring-1 ring-rose-500/30'
               : 'border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300'
@@ -343,12 +343,12 @@ export default function Notifications() {
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Unread</span>
-            <div className="h-8 w-8 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 flex items-center justify-center">
-              <AlertCircle className="h-4 w-4" />
+            <div className="h-7 w-7 rounded-lg bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 flex items-center justify-center">
+              <AlertCircle className="h-3.5 w-3.5" />
             </div>
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-xl sm:text-2xl font-semibold text-slate-800 dark:text-slate-100 font-mono">{unreadCount}</span>
+            <span className="text-xl font-semibold text-slate-800 dark:text-slate-100 font-mono">{unreadCount}</span>
             {unreadCount > 0 && (
               <span className="h-2 w-2 rounded-full bg-rose-500 animate-pulse" />
             )}
@@ -359,7 +359,7 @@ export default function Notifications() {
         {/* Appointments Card */}
         <div
           onClick={() => setActiveCategory('appointment')}
-          className={`cursor-pointer rounded-2xl border p-4 transition-all ${
+          className={`cursor-pointer rounded-xl border p-3.5 sm:p-4 transition-all shadow-2xs ${
             activeCategory === 'appointment'
               ? 'border-teal-500 bg-teal-50/20 dark:bg-teal-950/20 ring-1 ring-teal-500/30'
               : 'border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300'
@@ -367,18 +367,18 @@ export default function Notifications() {
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Appointments</span>
-            <div className="h-8 w-8 rounded-xl bg-teal-50 dark:bg-teal-950/50 text-teal-600 dark:text-teal-400 flex items-center justify-center">
-              <Calendar className="h-4 w-4" />
+            <div className="h-7 w-7 rounded-lg bg-teal-50 dark:bg-teal-950/50 text-teal-600 dark:text-teal-400 flex items-center justify-center">
+              <Calendar className="h-3.5 w-3.5" />
             </div>
           </div>
-          <p className="mt-2 text-xl sm:text-2xl font-semibold text-slate-800 dark:text-slate-100 font-mono">{appointmentCount}</p>
+          <p className="mt-2 text-xl font-semibold text-slate-800 dark:text-slate-100 font-mono">{appointmentCount}</p>
           <span className="text-[11px] text-slate-400">Bookings & status</span>
         </div>
 
         {/* Queue Tokens Card */}
         <div
           onClick={() => setActiveCategory('queue')}
-          className={`cursor-pointer rounded-2xl border p-4 transition-all ${
+          className={`cursor-pointer rounded-xl border p-3.5 sm:p-4 transition-all shadow-2xs ${
             activeCategory === 'queue'
               ? 'border-amber-500 bg-amber-50/20 dark:bg-amber-950/20 ring-1 ring-amber-500/30'
               : 'border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300'
@@ -386,11 +386,11 @@ export default function Notifications() {
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">OPD Queue</span>
-            <div className="h-8 w-8 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-              <Clock className="h-4 w-4" />
+            <div className="h-7 w-7 rounded-lg bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+              <Clock className="h-3.5 w-3.5" />
             </div>
           </div>
-          <p className="mt-2 text-xl sm:text-2xl font-semibold text-slate-800 dark:text-slate-100 font-mono">{queueCount}</p>
+          <p className="mt-2 text-xl font-semibold text-slate-800 dark:text-slate-100 font-mono">{queueCount}</p>
           <span className="text-[11px] text-slate-400">Active tokens issued</span>
         </div>
       </div>
@@ -444,19 +444,19 @@ export default function Notifications() {
         </div>
       </div>
 
-      {/* 4. Notification Items List */}
-      <div className="space-y-3">
+      {/* 4. Notification Items List (Standard clean list, not card bubbles) */}
+      <div>
         {loading && visible.length === 0 ? (
-          <div className="rounded-3xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-12 text-center">
+          <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-12 text-center">
             <RefreshCw className="mx-auto h-6 w-6 animate-spin text-teal-600 dark:text-teal-400" />
             <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Loading notifications...</p>
           </div>
         ) : visible.length === 0 ? (
-          <div className="rounded-3xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-12 text-center">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-teal-50 dark:bg-teal-950/50 text-teal-600 dark:text-teal-400 mb-3">
-              <CheckCheck className="h-7 w-7" />
+          <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-12 text-center">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-teal-50 dark:bg-teal-950/50 text-teal-600 dark:text-teal-400 mb-3">
+              <CheckCheck className="h-6 w-6" />
             </div>
-            <h3 className="text-base font-semibold text-slate-900 dark:text-white">All Caught Up!</h3>
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-white">All Caught Up!</h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto mt-1">
               {searchTerm
                 ? 'No notifications match your search term. Try another keyword.'
@@ -466,14 +466,14 @@ export default function Notifications() {
             </p>
             <button
               onClick={handleSync}
-              className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white px-4 py-2 text-xs font-semibold shadow-xs transition-all cursor-pointer"
+              className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white px-3.5 py-1.5 text-xs font-semibold shadow-2xs transition-all cursor-pointer"
             >
               <RefreshCw className="h-3.5 w-3.5" />
               <span>Sync from Hospital Database</span>
             </button>
           </div>
         ) : (
-          <>
+          <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs divide-y divide-slate-100 dark:divide-slate-800/80 overflow-hidden">
             {visible.map((item) => {
               const cfg = getCategoryConfig(item.category)
               const Icon = cfg.icon
@@ -481,103 +481,102 @@ export default function Notifications() {
               return (
                 <div
                   key={item.id}
-                  className={`group relative rounded-2xl border transition-all p-4 ${
+                  className={`group px-4 py-3 sm:px-5 sm:py-3.5 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
                     !item.read
-                      ? 'border-teal-200/90 dark:border-teal-900/60 bg-white dark:bg-slate-900 shadow-xs border-l-4 border-l-teal-600'
-                      : 'border-slate-200/80 dark:border-slate-800/80 bg-slate-50/40 dark:bg-slate-900/40 opacity-85 hover:opacity-100 hover:bg-white dark:hover:bg-slate-900'
+                      ? 'bg-teal-50/30 dark:bg-teal-950/15 hover:bg-teal-50/60 dark:hover:bg-teal-950/25'
+                      : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/40'
                   }`}
                 >
-                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                    {/* Left: Icon + Content */}
-                    <div className="flex items-start gap-3.5 min-w-0">
-                      <div className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${cfg.iconBg}`}>
-                        <Icon className="h-5 w-5" />
-                      </div>
+                  {/* Left: Unread Indicator + Icon + Content */}
+                  <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
+                    {/* Unread indicator dot */}
+                    <span
+                      className={`h-2 w-2 rounded-full shrink-0 mt-1 sm:mt-0 ${
+                        !item.read ? 'bg-teal-600' : 'bg-transparent'
+                      }`}
+                      title={!item.read ? 'Unread notification' : undefined}
+                    />
 
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className={`inline-block rounded-md border px-2 py-0.5 text-[10px] font-medium ${cfg.badgeBg}`}>
-                            {cfg.label}
-                          </span>
-                          {item.priority === 'urgent' && (
-                            <span className="rounded-md bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 px-1.5 py-0.5 text-[10px] font-bold">
-                              Urgent
-                            </span>
-                          )}
-                          {!item.read && (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-teal-700 dark:text-teal-400">
-                              <span className="h-1.5 w-1.5 rounded-full bg-teal-500 animate-pulse" />
-                              New
-                            </span>
-                          )}
-                          <span className="text-[11px] text-slate-400 ml-auto sm:ml-0 font-medium">
-                            {formatNotificationTime(item.time)}
-                          </span>
-                        </div>
+                    {/* Category Icon */}
+                    <div className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${cfg.iconBg}`}>
+                      <Icon className="h-4 w-4" />
+                    </div>
 
-                        <h4 className="mt-1 text-sm font-medium text-slate-800 dark:text-slate-200 truncate">
+                    {/* Notification Details */}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold border ${cfg.badgeBg}`}>
+                          {cfg.label}
+                        </span>
+                        {item.priority === 'urgent' && (
+                          <span className="rounded bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 px-1.5 py-0.5 text-[10px] font-bold">
+                            Urgent
+                          </span>
+                        )}
+                        <h4 className={`text-xs sm:text-sm truncate ${!item.read ? 'font-semibold text-slate-900 dark:text-white' : 'font-medium text-slate-700 dark:text-slate-300'}`}>
                           {item.title}
                         </h4>
-                        <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                          {item.message}
-                        </p>
+                        <span className="text-[11px] text-slate-400 font-normal ml-auto sm:ml-0 whitespace-nowrap">
+                          • {formatNotificationTime(item.time)}
+                        </span>
                       </div>
+
+                      <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 leading-normal truncate">
+                        {item.message}
+                      </p>
                     </div>
+                  </div>
 
-                    {/* Right: Actions */}
-                    <div className="flex items-center gap-2 shrink-0 sm:self-center pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100 dark:border-slate-800 justify-end">
-                      {/* View Details Link */}
-                      {item.link && (
-                        <button
-                          onClick={() => {
-                            if (!item.read) handleToggleRead(item.id, true)
-                            navigate(item.link)
-                          }}
-                          className="inline-flex items-center gap-1 rounded-xl bg-teal-50 hover:bg-teal-100 dark:bg-teal-950/50 dark:hover:bg-teal-900/60 text-teal-700 dark:text-teal-300 px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer"
-                          title="View details in AHMS"
-                        >
-                          <span>View</span>
-                          <ArrowRight className="h-3.5 w-3.5" />
-                        </button>
-                      )}
-
-                      {/* Toggle Read */}
+                  {/* Right: Actions */}
+                  <div className="flex items-center gap-1.5 shrink-0 justify-end self-end sm:self-center pl-8 sm:pl-0">
+                    {item.link && (
                       <button
-                        onClick={() => handleToggleRead(item.id, !item.read)}
-                        disabled={busyId === item.id}
-                        className="rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 p-1.5 text-slate-500 hover:text-slate-800 dark:hover:text-white transition-all cursor-pointer disabled:opacity-40"
-                        title={item.read ? 'Mark as Unread' : 'Mark as Read'}
+                        onClick={() => {
+                          if (!item.read) handleToggleRead(item.id, true)
+                          navigate(item.link)
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg text-teal-700 dark:text-teal-400 hover:bg-teal-50 dark:hover:bg-teal-950/60 px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer"
+                        title="View details in AHMS"
                       >
-                        <Check className={`h-4 w-4 ${item.read ? 'text-slate-400' : 'text-teal-600 font-bold'}`} />
+                        <span>View</span>
+                        <ArrowRight className="h-3 w-3" />
                       </button>
+                    )}
 
-                      {/* Delete */}
-                      <button
-                        onClick={() => handleDelete(item.id)}
-                        disabled={busyId === item.id}
-                        className="rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-rose-50 dark:hover:bg-rose-950/40 p-1.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-all cursor-pointer disabled:opacity-40"
-                        title="Delete notification"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
+                    <button
+                      onClick={() => handleToggleRead(item.id, !item.read)}
+                      disabled={busyId === item.id}
+                      className="rounded-lg p-1.5 text-slate-400 hover:text-teal-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-40"
+                      title={item.read ? 'Mark as Unread' : 'Mark as Read'}
+                    >
+                      <Check className={`h-4 w-4 ${item.read ? 'text-slate-300 dark:text-slate-600' : 'text-teal-600'}`} />
+                    </button>
+
+                    <button
+                      onClick={() => handleDelete(item.id)}
+                      disabled={busyId === item.id}
+                      className="rounded-lg p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer disabled:opacity-40"
+                      title="Delete notification"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
                   </div>
                 </div>
               )
             })}
 
             {filtered.length > visibleCount && (
-              <div className="flex justify-center pt-2">
+              <div className="flex justify-center p-3 bg-slate-50/50 dark:bg-slate-900/50 border-t border-slate-100 dark:border-slate-800">
                 <button
                   onClick={() => setVisibleCount((c) => c + 20)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/60 shadow-xs transition-all cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer"
                 >
                   <ChevronDown className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" />
                   <span>Load More ({filtered.length - visibleCount} remaining)</span>
                 </button>
               </div>
             )}
-          </>
+          </div>
         )}
       </div>
     </div>

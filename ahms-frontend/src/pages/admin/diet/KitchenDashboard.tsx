@@ -623,10 +623,10 @@ export default function KitchenDashboard() {
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
-                    <thead className="bg-muted/10 border-b border-border">
+                    <thead className="bg-slate-50/95 dark:bg-slate-900/95 border-b border-border">
                       <tr>
                         {['Bed', 'Patient', 'Session', 'Diet Type', "Today's Menu", 'Instructions', 'Status', 'Actions'].map(h => (
-                          <th key={h} className="px-5 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">{h}</th>
+                          <th key={h} className="px-3 py-3 text-left text-[11px] font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap">{h}</th>
                         ))}
                       </tr>
                     </thead>
@@ -638,84 +638,84 @@ export default function KitchenDashboard() {
                         return (
                           <tr
                             key={meal.id}
-                            className={`transition-colors ${hasAllergy ? 'bg-rose-50/60 hover:bg-rose-50' : 'hover:bg-muted/10'}`}
+                            className={`align-top transition-colors ${hasAllergy ? 'bg-rose-50/60 hover:bg-rose-50 dark:bg-rose-950/20' : 'hover:bg-muted/20'}`}
                           >
-                            <td className="px-5 py-4 font-mono font-bold text-teal-700">{meal.bed_no}</td>
-                            <td className="px-5 py-4">
+                            <td className="px-3 py-3.5 font-mono font-bold text-teal-700 dark:text-teal-400 whitespace-nowrap">{meal.bed_no}</td>
+                            <td className="px-3 py-3.5 whitespace-nowrap">
                               <p className="font-semibold text-foreground">{meal.patient_name}</p>
-                              <p className="text-xs text-muted-foreground">{meal.patient_uhid}</p>
+                              <p className="text-[11px] font-mono text-muted-foreground">{meal.patient_uhid}</p>
                               {hasAllergy && (
-                                <p className="mt-1 inline-flex items-center gap-1 rounded-md bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-700">
+                                <p className="mt-1 inline-flex items-center gap-1 rounded-md bg-rose-100 dark:bg-rose-950/60 px-1.5 py-0.5 text-[10px] font-bold text-rose-700 dark:text-rose-300">
                                   <AlertCircle size={11} /> ALLERGY: {meal.patient_allergies}
                                 </p>
                               )}
                               {!!meal.patient_chronic_diseases && (
-                                <p className="mt-0.5 text-[10px] text-amber-700">Chronic: {meal.patient_chronic_diseases}</p>
+                                <p className="mt-0.5 text-[10px] text-amber-700 dark:text-amber-400">Chronic: {meal.patient_chronic_diseases}</p>
                               )}
                             </td>
-                            <td className="px-5 py-4">
+                            <td className="px-3 py-3.5 whitespace-nowrap">
                               <span className={`text-xs font-bold ${tcfg?.color}`}>{tcfg?.label}</span>
-                              <p className="text-[10px] text-muted-foreground">{tcfg?.time}</p>
+                              <p className="text-[11px] text-muted-foreground">{tcfg?.time}</p>
                             </td>
-                            <td className="px-5 py-4">
-                              <span className="inline-block px-2 py-0.5 rounded-full bg-teal-50 text-teal-700 text-xs font-semibold">
+                            <td className="px-3 py-3.5 whitespace-nowrap">
+                              <span className="inline-block px-2 py-0.5 rounded-full bg-teal-50 dark:bg-teal-950/50 text-teal-700 dark:text-teal-300 border border-teal-200/60 dark:border-teal-800/60 text-[11px] font-semibold">
                                 {meal.diet_type}
                               </span>
                             </td>
-                            <td className="px-5 py-4 max-w-[240px]">
+                            <td className="px-3 py-3.5 max-w-[220px]">
                               {meal.menu_text ? (
-                                <p className="whitespace-pre-line text-xs font-medium leading-5 text-slate-800 dark:text-slate-200">
+                                <p className="whitespace-pre-line text-xs font-medium leading-relaxed text-slate-800 dark:text-slate-200">
                                   {meal.menu_text}
                                 </p>
                               ) : (
-                                <span className="text-[10px] text-slate-400">No menu recorded</span>
+                                <span className="text-[11px] text-slate-400">No menu recorded</span>
                               )}
                             </td>
-                            <td className="px-5 py-4 max-w-[220px]">
-                              {meal.pathya && <p className="text-xs text-slate-700"><span className="font-semibold text-emerald-700">Pathya:</span> {meal.pathya}</p>}
-                              {meal.special_instructions && <p className="text-xs text-slate-600 italic mt-0.5">Notes: {meal.special_instructions}</p>}
+                            <td className="px-3 py-3.5 max-w-[280px]">
+                              {meal.pathya && <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed"><span className="font-semibold text-emerald-700 dark:text-emerald-400">Pathya:</span> {meal.pathya}</p>}
+                              {meal.special_instructions && <p className="text-xs text-slate-500 dark:text-slate-400 italic mt-0.5 leading-relaxed">Notes: {meal.special_instructions}</p>}
                               {meal.status === 'CANCELLED' && meal.cancellation_reason && (
                                 <p className="text-[10px] text-rose-600 mt-0.5">Reason: {meal.cancellation_reason}</p>
                               )}
                             </td>
-                            <td className="px-5 py-4">
+                            <td className="px-3 py-3.5 whitespace-nowrap">
                               <span className={`inline-flex items-center gap-1.5 rounded-full font-semibold uppercase tracking-wide px-2 py-0.5 text-[10px] ${mcfg.bg} ${mcfg.text}`}>
                                 <span className={`h-1.5 w-1.5 rounded-full ${mcfg.dot}`} />
                                 {mcfg.label}
                               </span>
                             </td>
-                            <td className="px-5 py-4">
-                              <div className="flex gap-1.5">
+                            <td className="px-3 py-3.5 whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1">
                                 {meal.status === 'PENDING' && (
                                   <>
-                                    <Button variant="secondary" onClick={() => updateStatus(meal.id, 'PREPARING')}>
+                                    <Button variant="secondary" onClick={() => updateStatus(meal.id, 'PREPARING')} className="px-2.5 py-1 text-xs cursor-pointer">
                                       <ChefHat size={12} className="mr-1" /> Prepare
                                     </Button>
-                                    <Button variant="ghost" className="text-amber-600 hover:text-amber-700 hover:bg-amber-50" onClick={() => updateStatus(meal.id, 'HELD')}>
-                                      <AlertTriangle size={12} /> Hold
+                                    <Button variant="ghost" className="px-2 py-1 text-xs text-amber-600 hover:text-amber-700 hover:bg-amber-50 dark:hover:bg-amber-950/30 cursor-pointer" onClick={() => updateStatus(meal.id, 'HELD')}>
+                                      <AlertTriangle size={12} className="mr-1" /> Hold
                                     </Button>
-                                    <Button variant="ghost" className="text-rose-600 hover:text-rose-700 hover:bg-rose-50" onClick={() => setCancelTarget(meal)}>
-                                      <Ban size={12} /> Cancel
+                                    <Button variant="ghost" className="px-2 py-1 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer" onClick={() => setCancelTarget(meal)}>
+                                      <Ban size={12} className="mr-1" /> Cancel
                                     </Button>
                                   </>
                                 )}
                                 {meal.status === 'PREPARING' && (
                                   <>
-                                    <Button variant="primary" onClick={() => updateStatus(meal.id, 'READY')}>
+                                    <Button variant="primary" onClick={() => updateStatus(meal.id, 'READY')} className="px-2.5 py-1 text-xs cursor-pointer">
                                       <CheckCircle2 size={12} className="mr-1" /> Ready
                                     </Button>
-                                    <Button variant="ghost" className="text-amber-600 hover:text-amber-700 hover:bg-amber-50" onClick={() => updateStatus(meal.id, 'HELD')}>
-                                      <AlertTriangle size={12} /> Hold
+                                    <Button variant="ghost" className="px-2 py-1 text-xs text-amber-600 hover:text-amber-700 hover:bg-amber-50 dark:hover:bg-amber-950/30 cursor-pointer" onClick={() => updateStatus(meal.id, 'HELD')}>
+                                      <AlertTriangle size={12} className="mr-1" /> Hold
                                     </Button>
                                   </>
                                 )}
                                 {meal.status === 'READY' && (
-                                  <Button variant="primary" onClick={() => updateStatus(meal.id, 'SERVED')}>
+                                  <Button variant="primary" onClick={() => updateStatus(meal.id, 'SERVED')} className="px-2.5 py-1 text-xs cursor-pointer">
                                     <CheckCircle2 size={12} className="mr-1" /> Serve
                                   </Button>
                                 )}
                                 {meal.status === 'HELD' && (
-                                  <Button variant="secondary" onClick={() => updateStatus(meal.id, 'PENDING')}>
+                                  <Button variant="secondary" onClick={() => updateStatus(meal.id, 'PENDING')} className="px-2.5 py-1 text-xs cursor-pointer">
                                     Reopen
                                   </Button>
                                 )}

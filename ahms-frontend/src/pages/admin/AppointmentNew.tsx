@@ -1,7 +1,7 @@
 import { useEffect, useState, useMemo } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, errorMessage } from '../../lib/api'
-import { Card, Button, Input, Select, Field } from '../../components/ui'
+import { Card, Button, Input, Select, Field, Badge, Spinner } from '../../components/ui'
 import { PatientCombobox } from '../../components/PatientCombobox'
 import { printAppointmentSlip, getOpdRoomByDept, type AppointmentSlipData } from '../../lib/patientPrint'
 import {
@@ -18,7 +18,12 @@ import {
   Sparkles,
   Printer,
   UserPlus,
-  Users
+  Users,
+  AlertTriangle,
+  PlaneTakeoff,
+  Moon,
+  MapPin,
+  Plus,
 } from 'lucide-react'
 import { toast } from 'sonner'
 
@@ -47,6 +52,56 @@ interface Department {
   name: string
 }
 
+interface AvailabilityInfo {
+  doctor_id: string
+  doctor_name: string
+  date: string
+  status: 'Available' | 'Half Day' | 'On Leave' | 'Not Scheduled' | string
+  leave_type?: string
+}
+
+interface DoctorScheduleItem {
+  id: string
+  doctor_id: string
+  weekday: number
+  start_time: string
+  end_time: string
+  is_active: boolean
+}
+
+const TIME_SLOTS = [
+  { value: '09:00 AM', label: '09:00 AM - 09:30 AM (Morning)', t24: '09:00' },
+  { value: '09:30 AM', label: '09:30 AM - 10:00 AM (Morning)', t24: '09:30' },
+  { value: '10:00 AM', label: '10:00 AM - 10:30 AM (Peak OPD)', t24: '10:00' },
+  { value: '10:30 AM', label: '10:30 AM - 11:00 AM (Peak OPD)', t24: '10:30' },
+  { value: '11:00 AM', label: '11:00 AM - 11:30 AM (General OPD)', t24: '11:00' },
+  { value: '11:30 AM', label: '11:30 AM - 12:00 PM (General OPD)', t24: '11:30' },
+  { value: '12:00 PM', label: '12:00 PM - 12:30 PM (Mid-day)', t24: '12:00' },
+  { value: '02:00 PM', label: '02:00 PM - 02:30 PM (Afternoon)', t24: '14:00' },
+  { value: '02:30 PM', label: '02:30 PM - 03:00 PM (Afternoon)', t24: '14:30' },
+  { value: '03:00 PM', label: '03:00 PM - 03:30 PM (Evening OPD)', t24: '15:00' },
+  { value: '03:30 PM', label: '03:30 PM - 04:00 PM (Evening OPD)', t24: '15:30' },
+  { value: '04:00 PM', label: '04:00 PM - 04:30 PM (Evening OPD)', t24: '16:00' },
+  { value: '04:30 PM', label: '04:30 PM - 05:00 PM (Closing OPD)', t24: '16:30' },
+  { value: '05:00 PM', label: '05:00 PM - 05:30 PM (Evening Shift)', t24: '17:00' },
+  { value: '05:30 PM', label: '05:30 PM - 06:00 PM (Evening Shift)', t24: '17:30' },
+  { value: '06:00 PM', label: '06:00 PM - 06:30 PM (Evening Shift)', t24: '18:00' },
+  { value: '06:30 PM', label: '06:30 PM - 07:00 PM (Evening Shift)', t24: '18:30' },
+  { value: '07:00 PM', label: '07:00 PM - 07:30 PM (Evening Shift)', t24: '19:00' },
+  { value: '07:30 PM', label: '07:30 PM - 08:00 PM (Evening Shift)', t24: '19:30' },
+]
+
+function formatTime12h(timeStr: string): string {
+  if (!timeStr) return ''
+  const [hStr, mStr] = timeStr.split(':')
+  let h = parseInt(hStr, 10)
+  const m = mStr || '00'
+  if (isNaN(h)) return timeStr
+  const ampm = h >= 12 ? 'PM' : 'AM'
+  h = h % 12 || 12
+  return `${h.toString().padStart(2, '0')}:${m} ${ampm}`
+}
+
 const COMMON_SYMPTOMS = [
   'Joint Pain (Sandhivata)',
   'Acidity & Indigestion (Amlapitta)',
@@ -68,6 +123,11 @@ export default function AppointmentNew() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [issuedSuccess, setIssuedSuccess] = useState<(AppointmentSlipData & { room_text: string }) | null>(null)
+
+  // Live doctor availability & schedule state
+  const [availability, setAvailability] = useState<AvailabilityInfo | null>(null)
+  const [doctorSchedules, setDoctorSchedules] = useState<DoctorScheduleItem[]>([])
+  const [loadingAvailability, setLoadingAvailability] = useState(false)
 
   const todayStr = new Date().toISOString().split('T')[0]
 
@@ -142,6 +202,101 @@ export default function AppointmentNew() {
     return doctors.filter((d) => d.department_id === form.department_id)
   }, [doctors, form.department_id])
 
+  // Fetch live availability and weekly shifts whenever doctor or date changes
+  useEffect(() => {
+    if (!form.doctor_id || !form.appointment_date) {
+      setAvailability(null)
+      setDoctorSchedules([])
+      return
+    }
+    let cancelled = false
+    setLoadingAvailability(true)
+    Promise.allSettled([
+      api.get<{ data: AvailabilityInfo[] }>(
+        `/doctor-availability?doctor_id=${form.doctor_id}&from=${form.appointment_date}&to=${form.appointment_date}`
+      ),
+      api.get<{ data: DoctorScheduleItem[] }>(
+        `/doctor-schedules?doctor_id=${form.doctor_id}`
+      ),
+    ])
+      .then(([availRes, schedRes]) => {
+        if (cancelled) return
+        if (availRes.status === 'fulfilled') {
+          const list = availRes.value.data.data || []
+          setAvailability(list[0] || null)
+        } else {
+          setAvailability(null)
+        }
+        if (schedRes.status === 'fulfilled') {
+          setDoctorSchedules(schedRes.value.data.data || [])
+        } else {
+          setDoctorSchedules([])
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingAvailability(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [form.doctor_id, form.appointment_date])
+
+  const dayShifts = useMemo(() => {
+    if (!form.appointment_date) return []
+    const dt = new Date(form.appointment_date + 'T00:00:00')
+    if (isNaN(dt.getTime())) return []
+    const weekday = dt.getDay()
+    return doctorSchedules
+      .filter((s) => s.is_active && s.weekday === weekday)
+      .sort((a, b) => a.start_time.localeCompare(b.start_time))
+  }, [doctorSchedules, form.appointment_date])
+
+  const hasConfiguredSchedule = useMemo(
+    () => doctorSchedules.some((s) => s.is_active),
+    [doctorSchedules]
+  )
+
+  const isDoctorUnavailable =
+    availability?.status === 'On Leave' || availability?.status === 'Not Scheduled'
+
+  const slotOptions = useMemo(() => {
+    return TIME_SLOTS.map((slot) => {
+      let disabled = false
+      let reason = ''
+      if (isDoctorUnavailable) {
+        disabled = true
+        reason = availability?.status === 'On Leave' ? 'On Leave' : 'Day Off'
+      } else if (availability?.leave_type === 'FIRST_HALF' && slot.t24 < '12:00') {
+        disabled = true
+        reason = 'First Half Leave'
+      } else if (availability?.leave_type === 'SECOND_HALF' && slot.t24 >= '12:00') {
+        disabled = true
+        reason = 'Second Half Leave'
+      } else if (hasConfiguredSchedule) {
+        const inShift = dayShifts.some(
+          (sh) => slot.t24 >= sh.start_time && slot.t24 < sh.end_time
+        )
+        if (!inShift) {
+          disabled = true
+          reason = 'Outside OPD Shift'
+        }
+      }
+      return { ...slot, disabled, reason }
+    })
+  }, [isDoctorUnavailable, availability, hasConfiguredSchedule, dayShifts])
+
+  // Auto-select first valid slot if current selection becomes disabled
+  useEffect(() => {
+    if (!form.doctor_id || isDoctorUnavailable) return
+    const current = slotOptions.find((s) => s.value === form.time_slot)
+    if (current && current.disabled) {
+      const firstValid = slotOptions.find((s) => !s.disabled)
+      if (firstValid) {
+        setForm((f) => ({ ...f, time_slot: firstValid.value }))
+      }
+    }
+  }, [form.doctor_id, form.time_slot, slotOptions, isDoctorUnavailable])
+
   // Get Initials for Avatar
   const getInitials = (name: string) => {
     if (!name) return 'PT'
@@ -167,6 +322,15 @@ export default function AppointmentNew() {
     }
     if (!form.appointment_date) {
       setError('Please choose an appointment date (कृपया परामर्श दिनांक चुनें)')
+      setLoading(false)
+      return
+    }
+    if (isDoctorUnavailable) {
+      setError(
+        availability?.status === 'On Leave'
+          ? `${selectedDoctor?.full_name || 'Selected doctor'} is on approved leave on ${form.appointment_date}. Please choose another date or doctor.`
+          : `${selectedDoctor?.full_name || 'Selected doctor'} has a Day Off on ${form.appointment_date}. Please choose another date or doctor.`
+      )
       setLoading(false)
       return
     }
@@ -299,134 +463,153 @@ export default function AppointmentNew() {
 
       {/* ── SUCCESS SCREEN (When Token has been issued) ── */}
       {issuedSuccess ? (
-        <Card className="p-6 sm:p-8 border-2 border-emerald-400 bg-emerald-50/25 dark:bg-emerald-950/25 rounded-3xl space-y-6 shadow-md">
-          {/* Header */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-emerald-200 dark:border-emerald-800/60 pb-5">
-            <div className="flex items-center gap-3.5">
-              <div className="h-12 w-12 rounded-2xl bg-emerald-600 text-white flex items-center justify-center text-2xl shadow-md">
-                🎉
+        <Card className="overflow-hidden border border-emerald-200 dark:border-emerald-800/70 bg-white dark:bg-slate-900 rounded-2xl shadow-sm">
+          {/* Top Status Bar */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 px-5 py-4 sm:px-6 bg-emerald-50/70 dark:bg-emerald-950/30 border-b border-emerald-100 dark:border-emerald-900/60">
+            <div className="flex items-center gap-3">
+              <div className="h-10 w-10 shrink-0 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-xs">
+                <CheckCircle2 className="h-5 w-5" />
               </div>
               <div>
-                <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                  ओपीडी टोकन पर्ची जारी की गई!
+                <h2 className="text-base sm:text-lg font-semibold text-slate-900 dark:text-white leading-tight">
+                  ओपीडी टोकन पर्ची जारी की गई
                 </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  OPD Consultation & Queue Token Pass generated & print window opened.
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  OPD Consultation &amp; Queue Token generated • Print window opened
                 </p>
               </div>
             </div>
-            
-            {/* Big Token Badge */}
-            <div className="flex items-center gap-3 bg-gradient-to-br from-emerald-600 to-teal-700 text-white px-5 py-2.5 rounded-2xl shadow-md self-start sm:self-auto">
-              <Ticket className="h-6 w-6 text-emerald-200" />
-              <div>
-                <div className="text-[10px] uppercase font-bold tracking-wider text-emerald-200">OPD QUEUE TOKEN</div>
-                <div className="text-2xl font-black font-mono leading-none">#{String(issuedSuccess.token_number).padStart(2, '0')}</div>
-              </div>
-            </div>
-          </div>
 
-          {/* Details 2-Column Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* Patient Box */}
-            <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
-              <div className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-                <User className="h-3.5 w-3.5 text-teal-600" /> रोगी विवरण (Patient Information)
-              </div>
-              <div className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                {issuedSuccess.patient_name}
-                <span className="font-mono text-xs px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-teal-700 dark:text-teal-300 font-bold">
-                  UHID: #{issuedSuccess.patient_uhid.replace(/^#/, '')}
+            <div className="inline-flex items-center gap-2.5 bg-teal-700 text-white px-4 py-2 rounded-xl shadow-xs self-start sm:self-auto">
+              <Ticket className="h-4 w-4 text-teal-200 shrink-0" />
+              <div className="flex items-baseline gap-2">
+                <span className="text-[10px] uppercase font-semibold tracking-wider text-teal-100">Token</span>
+                <span className="text-xl font-bold font-mono leading-none">
+                  #{String(issuedSuccess.token_number).padStart(2, '0')}
                 </span>
               </div>
-              <div className="text-xs text-slate-500">
-                {issuedSuccess.patient_gender} {issuedSuccess.patient_age ? `• ${issuedSuccess.patient_age} Yrs` : ''} 
-                {issuedSuccess.patient_mobile ? ` • Mobile: +91 ${issuedSuccess.patient_mobile}` : ''}
-              </div>
-            </div>
-
-            {/* Doctor & Room Box */}
-            <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
-              <div className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-                <Stethoscope className="h-3.5 w-3.5 text-teal-600" /> परामर्श चिकित्सक (Doctor & Wing)
-              </div>
-              <div className="text-base font-bold text-slate-900 dark:text-white">
-                Dr. {issuedSuccess.doctor_name.replace(/^Dr\.\s*/i, '')}
-              </div>
-              <div className="text-xs font-semibold text-teal-700 dark:text-teal-300">
-                {issuedSuccess.department_name?.toUpperCase() || 'AYURVEDA OPD'}
-              </div>
             </div>
           </div>
 
-          {/* Highlighted Room Number Instruction Banner */}
-          <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border-2 border-amber-300 dark:border-amber-700 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-amber-950 dark:text-amber-100">
-            <div className="flex items-center gap-3">
-              <span className="text-2xl">📍</span>
-              <div>
-                <div className="text-xs font-semibold uppercase tracking-wider text-amber-800 dark:text-amber-300">
-                  मरीज़ को इस कमरे के बाहर भेजें (Assigned Consultation Room):
+          <div className="p-5 sm:p-6 space-y-4">
+            {/* Patient & Doctor 2-Column Summary */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              <div className="p-4 rounded-xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800 space-y-1.5">
+                <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                  <User className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" />
+                  Patient Information
                 </div>
-                <div className="text-base sm:text-lg font-black text-amber-950 dark:text-amber-100">
-                  {issuedSuccess.room_text}
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
+                    {issuedSuccess.patient_name}
+                  </span>
+                  <span className="font-mono text-[11px] px-2 py-0.5 rounded-md bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 border border-teal-200/70 dark:border-teal-800 font-semibold">
+                    UHID #{issuedSuccess.patient_uhid.replace(/^#/, '')}
+                  </span>
+                </div>
+                <div className="text-xs text-slate-500 dark:text-slate-400">
+                  {[
+                    issuedSuccess.patient_gender,
+                    issuedSuccess.patient_age ? `${issuedSuccess.patient_age} Yrs` : null,
+                    issuedSuccess.patient_mobile ? `+91 ${issuedSuccess.patient_mobile}` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' • ')}
+                </div>
+              </div>
+
+              <div className="p-4 rounded-xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800 space-y-1.5">
+                <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                  <Stethoscope className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" />
+                  Doctor &amp; Department
+                </div>
+                <div className="text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
+                  Dr. {issuedSuccess.doctor_name.replace(/^Dr\.\s*/i, '')}
+                </div>
+                <div>
+                  <span className="inline-block text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-200/70 dark:bg-slate-700/60 text-slate-700 dark:text-slate-200">
+                    {issuedSuccess.department_name?.toUpperCase() || 'AYURVEDA OPD'}
+                  </span>
                 </div>
               </div>
             </div>
-            <div className="text-xs text-amber-800 dark:text-amber-300 sm:max-w-[280px] bg-amber-100/70 dark:bg-amber-900/60 p-2.5 rounded-xl border border-amber-200 dark:border-amber-800">
-              💡 <b>निर्देश:</b> मरीज़ को पर्ची दें और कहें कि वे रूम के बाहर वेटिंग एरिया में बैठें। जैसे ही स्क्रीन व स्पीकर पर टोकन #{issuedSuccess.token_number} आएगा, वे अंदर जाएंगे।
-            </div>
-          </div>
 
-          {/* Action Buttons */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-emerald-200 dark:border-emerald-800/60">
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                onClick={() => printAppointmentSlip(issuedSuccess)}
-                className="bg-teal-700 hover:bg-teal-800 text-white font-bold flex items-center gap-1.5 shadow-sm cursor-pointer"
-              >
-                <Printer className="h-4 w-4" />
-                पर्ची दोबारा प्रिंट करें (Re-print Slip)
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => navigate('/admin/queue-management')}
-                className="flex items-center gap-1.5 cursor-pointer"
-              >
-                <Users className="h-4 w-4" />
-                टोकन कतार बोर्ड देखें (Queue Board)
-              </Button>
+            {/* Consultation Room & Waiting Instruction */}
+            <div className="p-4 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start sm:items-center gap-3">
+                <div className="h-9 w-9 shrink-0 rounded-lg bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300 flex items-center justify-center">
+                  <MapPin className="h-4 w-4" />
+                </div>
+                <div>
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-800 dark:text-amber-300">
+                    Assigned Consultation Room
+                  </div>
+                  <div className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+                    {issuedSuccess.room_text}
+                  </div>
+                </div>
+              </div>
+              <p className="text-xs text-amber-900/90 dark:text-amber-200/90 sm:text-right sm:max-w-xs leading-relaxed">
+                मरीज़ को रूम के बाहर वेटिंग एरिया में बैठने को कहें। टोकन <b>#{issuedSuccess.token_number}</b> आने पर अंदर जाएं।
+              </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  setIssuedSuccess(null)
-                  setForm({
-                    patient_id: '',
-                    department_id: '',
-                    doctor_id: '',
-                    appointment_date: todayStr,
-                    time_slot: '10:00 AM',
-                    mode: 'In-person',
-                    reason: '',
-                  })
-                }}
-                className="cursor-pointer"
-              >
-                + Book Another
-              </Button>
-              <Button
-                type="button"
-                onClick={() => navigate('/admin/patients/new')}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center gap-1.5 cursor-pointer"
-              >
-                <UserPlus className="h-4 w-4" />
-                अगला नया मरीज़ जोड़ें (Register Next Patient)
-              </Button>
+            {/* Clean Single-Row Action Bar */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <div className="grid grid-cols-2 sm:flex sm:items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => printAppointmentSlip(issuedSuccess)}
+                  className="flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs cursor-pointer"
+                  title="पर्ची दोबारा प्रिंट करें"
+                >
+                  <Printer className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" />
+                  <span>Re-print Slip</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => navigate('/admin/queue-management')}
+                  className="flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs cursor-pointer"
+                  title="टोकन कतार बोर्ड देखें"
+                >
+                  <Users className="h-3.5 w-3.5 text-slate-500" />
+                  <span>Queue Board</span>
+                </Button>
+              </div>
+
+              <div className="grid grid-cols-2 sm:flex sm:items-center gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    setIssuedSuccess(null)
+                    setForm({
+                      patient_id: '',
+                      department_id: '',
+                      doctor_id: '',
+                      appointment_date: todayStr,
+                      time_slot: '10:00 AM',
+                      mode: 'In-person',
+                      reason: '',
+                    })
+                  }}
+                  className="flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Book Another</span>
+                </Button>
+                <Button
+                  type="button"
+                  onClick={() => navigate('/admin/patients/new')}
+                  className="bg-teal-700 hover:bg-teal-800 text-white font-semibold flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs cursor-pointer"
+                  title="अगला नया मरीज़ जोड़ें"
+                >
+                  <UserPlus className="h-3.5 w-3.5" />
+                  <span>Next Patient</span>
+                </Button>
+              </div>
             </div>
           </div>
         </Card>
@@ -569,21 +752,90 @@ export default function AppointmentNew() {
             </div>
 
             {selectedDoctor && (
-              <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border-2 border-amber-300 dark:border-amber-800 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5">
-                  <span className="text-xl">📍</span>
-                  <div>
-                    <span className="font-bold text-amber-900 dark:text-amber-200">
-                      ओपीडी रूम (Consultation Room Number):
-                    </span>
-                    <span className="ml-1.5 font-extrabold text-amber-950 dark:text-amber-100 text-sm">
-                      {getOpdRoomByDept(selectedDoctor.department_name || selectedDepartment?.name, selectedDoctor.room_no)}
-                    </span>
+              <div className="space-y-3">
+                <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border-2 border-amber-300 dark:border-amber-800 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <span className="text-xl">📍</span>
+                    <div>
+                      <span className="font-bold text-amber-900 dark:text-amber-200">
+                        ओपीडी रूम (Consultation Room Number):
+                      </span>
+                      <span className="ml-1.5 font-extrabold text-amber-950 dark:text-amber-100 text-sm">
+                        {getOpdRoomByDept(selectedDoctor.department_name || selectedDepartment?.name, selectedDoctor.room_no)}
+                      </span>
+                    </div>
                   </div>
+                  <span className="self-start sm:self-auto text-[11px] font-bold px-2.5 py-0.5 rounded bg-amber-200/90 text-amber-950 dark:bg-amber-900 dark:text-amber-200">
+                    GROUND FLOOR
+                  </span>
                 </div>
-                <span className="self-start sm:self-auto text-[11px] font-bold px-2.5 py-0.5 rounded bg-amber-200/90 text-amber-950 dark:bg-amber-900 dark:text-amber-200">
-                  GROUND FLOOR
-                </span>
+
+                {/* Live Doctor Availability Banner */}
+                {loadingAvailability ? (
+                  <div className="p-3 rounded-xl border border-border bg-muted/30 flex items-center gap-2 text-xs text-muted-foreground">
+                    <Spinner /> Checking {selectedDoctor.full_name}'s availability for {form.appointment_date}...
+                  </div>
+                ) : availability ? (
+                  <div
+                    className={`p-3.5 rounded-xl border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                      availability.status === 'Available'
+                        ? 'border-emerald-300/80 bg-emerald-50/70 dark:bg-emerald-950/25 text-emerald-950 dark:text-emerald-100'
+                        : availability.status === 'Half Day'
+                        ? 'border-amber-300/80 bg-amber-50/70 dark:bg-amber-950/25 text-amber-950 dark:text-amber-100'
+                        : availability.status === 'On Leave'
+                        ? 'border-red-300 bg-red-50/80 dark:bg-red-950/30 text-red-900 dark:text-red-200'
+                        : 'border-slate-300 bg-slate-100/80 dark:bg-slate-800/60 text-slate-800 dark:text-slate-200'
+                    }`}
+                  >
+                    <div className="flex items-start gap-2.5">
+                      {availability.status === 'Available' ? (
+                        <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                      ) : availability.status === 'Half Day' ? (
+                        <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+                      ) : availability.status === 'On Leave' ? (
+                        <PlaneTakeoff className="h-4 w-4 text-red-600 shrink-0 mt-0.5" />
+                      ) : (
+                        <Moon className="h-4 w-4 text-slate-500 shrink-0 mt-0.5" />
+                      )}
+                      <div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-bold">
+                            Live Availability ({form.appointment_date}):
+                          </span>
+                          <Badge
+                            color={
+                              availability.status === 'Available'
+                                ? 'green'
+                                : availability.status === 'Half Day'
+                                ? 'amber'
+                                : availability.status === 'On Leave'
+                                ? 'red'
+                                : 'slate'
+                            }
+                          >
+                            {availability.status === 'Not Scheduled' ? 'Day Off' : availability.status}
+                          </Badge>
+                          {availability.leave_type && (
+                            <span className="text-[11px] font-semibold opacity-80">
+                              ({availability.leave_type.replace('_', ' ')})
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-1 opacity-90">
+                          {availability.status === 'On Leave'
+                            ? 'Doctor is on approved leave on this date. Please select another date or doctor.'
+                            : availability.status === 'Not Scheduled'
+                            ? 'Doctor has a weekly Day Off on this date. Please select another date or doctor.'
+                            : dayShifts.length > 0
+                            ? `OPD Shifts: ${dayShifts
+                                .map((s) => `${formatTime12h(s.start_time)} – ${formatTime12h(s.end_time)}`)
+                                .join(' | ')}`
+                            : 'Standard OPD Hours (No custom shift restrictions configured)'}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                ) : null}
               </div>
             )}
           </div>
@@ -607,25 +859,19 @@ export default function AppointmentNew() {
                 />
               </Field>
 
-              <Field label="Preferred Time Slot" hint="Morning or Evening OPD">
+              <Field label="Preferred Time Slot" hint="Filtered by doctor's OPD shift & leave">
                 <Select
                   value={form.time_slot}
                   onChange={(e) => setForm({ ...form, time_slot: e.target.value })}
+                  disabled={isDoctorUnavailable}
                   className="font-medium"
                 >
-                  <option value="09:00 AM">09:00 AM - 09:30 AM (Morning)</option>
-                  <option value="09:30 AM">09:30 AM - 10:00 AM (Morning)</option>
-                  <option value="10:00 AM">10:00 AM - 10:30 AM (Peak OPD)</option>
-                  <option value="10:30 AM">10:30 AM - 11:00 AM (Peak OPD)</option>
-                  <option value="11:00 AM">11:00 AM - 11:30 AM (General OPD)</option>
-                  <option value="11:30 AM">11:30 AM - 12:00 PM (General OPD)</option>
-                  <option value="12:00 PM">12:00 PM - 12:30 PM (Mid-day)</option>
-                  <option value="02:00 PM">02:00 PM - 02:30 PM (Afternoon)</option>
-                  <option value="02:30 PM">02:30 PM - 03:00 PM (Afternoon)</option>
-                  <option value="03:00 PM">03:00 PM - 03:30 PM (Evening OPD)</option>
-                  <option value="03:30 PM">03:30 PM - 04:00 PM (Evening OPD)</option>
-                  <option value="04:00 PM">04:00 PM - 04:30 PM (Evening OPD)</option>
-                  <option value="04:30 PM">04:30 PM - 05:00 PM (Closing OPD)</option>
+                  {slotOptions.map((slot) => (
+                    <option key={slot.value} value={slot.value} disabled={slot.disabled}>
+                      {slot.label}
+                      {slot.disabled && slot.reason ? ` — [${slot.reason}]` : ''}
+                    </option>
+                  ))}
                 </Select>
               </Field>
 
@@ -712,7 +958,7 @@ export default function AppointmentNew() {
             </Button>
             <Button 
               type="submit" 
-              disabled={loading} 
+              disabled={loading || isDoctorUnavailable} 
               className="w-full sm:w-auto justify-center px-6 py-2.5 font-bold shadow-md cursor-pointer flex items-center gap-2 bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white"
             >
               <Ticket className="h-4 w-4" />

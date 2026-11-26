@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '@/lib/api'
+import { scrollToTop } from '@/lib/smoothScroll'
 import { ArrowUp, Leaf } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -161,7 +162,7 @@ export function Footer() {
               Terms &amp; Conditions
             </Link>
             <button
-              onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+              onClick={() => scrollToTop(false)}
               className="hover:text-secondary inline-flex items-center gap-1.5"
             >
               <ArrowUp className="h-3.5 w-3.5" /> Back to top
