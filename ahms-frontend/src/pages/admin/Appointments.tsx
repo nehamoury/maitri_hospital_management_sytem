@@ -2,7 +2,7 @@ import { useEffect, useState, useMemo } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api, errorMessage } from '../../lib/api'
 import { Can } from '../../lib/can'
-import { printAppointmentSlip, getOpdChamberByDept, type AppointmentSlipData } from '../../lib/patientPrint'
+import { printAppointmentSlip, type AppointmentSlipData } from '../../lib/patientPrint'
 import { PatientCombobox } from '../../components/PatientCombobox'
 import { toast } from 'sonner'
 import {
@@ -19,16 +19,16 @@ import {
   ChevronRight,
   Eye,
   Phone,
-  Building2,
   Sparkles,
   Home,
   ListFilter,
-  CheckSquare,
-  Square,
   RotateCcw,
   Check,
   AlertCircle,
-  UserCheck
+  UserCheck,
+  Mail,
+  Edit2,
+  Trash2
 } from 'lucide-react'
 
 interface Appointment {
@@ -53,6 +53,8 @@ interface Patient {
   gender: string
   age?: number
   mobile: string
+  email?: string
+  photo_url?: string
   city?: string
   blood_group?: string
   is_active?: boolean
@@ -116,13 +118,75 @@ export default function Appointments() {
   const [quickDateFilter, setQuickDateFilter] = useState<'ALL' | 'TODAY' | 'UPCOMING' | 'PAST'>('ALL')
   const [sortBy, setSortBy] = useState<'recent' | 'date_asc' | 'date_desc' | 'token'>('recent')
 
-  // Selection & Pagination
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  // Pagination
   const [currentPage, setCurrentPage] = useState(1)
   const pageSize = 10
 
   // Calendar State for Calendar Tab
   const [calendarDate, setCalendarDate] = useState(new Date())
+
+  // View / Edit Appointment Modals
+  const [viewingAppt, setViewingAppt] = useState<Appointment | null>(null)
+  const [editingAppt, setEditingAppt] = useState<Appointment | null>(null)
+  const [editForm, setEditForm] = useState({
+    doctor_id: '',
+    appointment_date: '',
+    time_slot: '09:00 AM',
+    status: 'SCHEDULED',
+    reason: '',
+  })
+  const [savingEdit, setSavingEdit] = useState(false)
+
+  const openEditModal = (a: Appointment) => {
+    setEditingAppt(a)
+    setEditForm({
+      doctor_id: a.doctor_id,
+      appointment_date: (a.appointment_date || '').slice(0, 10),
+      time_slot: a.time_slot || '09:00 AM',
+      status: a.status,
+      reason: a.reason || '',
+    })
+  }
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!editingAppt) return
+    setSavingEdit(true)
+    try {
+      const origDate = (editingAppt.appointment_date || '').slice(0, 10)
+      const rescheduled =
+        editForm.doctor_id !== editingAppt.doctor_id ||
+        editForm.appointment_date !== origDate ||
+        editForm.time_slot !== (editingAppt.time_slot || '09:00 AM') ||
+        editForm.reason !== (editingAppt.reason || '')
+
+      if (rescheduled && editingAppt.status === 'SCHEDULED' && editForm.status !== 'CANCELLED') {
+        await api.put(`/appointments/${editingAppt.id}/status`, { status: 'CANCELLED' })
+        await api.post('/appointments', {
+          patient_id: editingAppt.patient_id,
+          doctor_id: editForm.doctor_id,
+          appointment_date: editForm.appointment_date,
+          time_slot: editForm.time_slot,
+          reason: editForm.reason,
+        })
+        toast.success('Appointment updated & rescheduled!')
+      } else if (editForm.status !== editingAppt.status) {
+        await api.put(`/appointments/${editingAppt.id}/status`, { status: editForm.status })
+        toast.success(`Appointment status updated to ${editForm.status}`)
+      }
+      setEditingAppt(null)
+      await loadData()
+    } catch (err) {
+      toast.error(errorMessage(err, 'Failed to update appointment'))
+    } finally {
+      setSavingEdit(false)
+    }
+  }
+
+  const handleDeleteAppt = async (a: Appointment) => {
+    if (!window.confirm(`Cancel / remove appointment for ${a.patient_name}?`)) return
+    await handleUpdateStatus(a, 'CANCELLED')
+  }
 
   // New Appointment Form
   const [isBookingModalOpen, setIsBookingModalOpen] = useState(activeTab === 'new')
@@ -408,22 +472,6 @@ export default function Appointments() {
     const todayStr = new Date().toISOString().slice(0, 10)
     return appointments.filter((a) => a.appointment_date.startsWith(todayStr))
   }, [appointments])
-
-  // Checkbox helpers
-  const toggleSelectAll = () => {
-    if (selectedIds.size === paginatedAppointments.length && paginatedAppointments.length > 0) {
-      setSelectedIds(new Set())
-    } else {
-      setSelectedIds(new Set(paginatedAppointments.map((a) => a.id)))
-    }
-  }
-
-  const toggleSelectRow = (id: string) => {
-    const next = new Set(selectedIds)
-    if (next.has(id)) next.delete(id)
-    else next.add(id)
-    setSelectedIds(next)
-  }
 
   // Switch tab helper
   const handleTabChange = (tab: string | null) => {
@@ -863,37 +911,171 @@ export default function Appointments() {
         </div>
       )}
 
-      {/* ─── TAB: APPOINTMENT REQUESTS ────────────────────────────────────────── */}
-      {activeTab === 'requests' && (
-        <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-6 shadow-xs space-y-6">
-          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
-            <div>
-              <h2 className="text-lg font-semibold text-slate-900 dark:text-white">Online & Walk-In Appointment Requests</h2>
-              <p className="text-xs text-slate-500">Unassigned public consultations awaiting doctor slot confirmation</p>
-            </div>
-            <button
-              onClick={() => handleTabChange('all')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100"
-            >
-              <ListFilter className="h-4 w-4" /> All Appointments Table
-            </button>
-          </div>
+      {/* ─── TAB: APPOINTMENT REQUESTS (UPCOMING & PORTAL) ─────────────────── */}
+      {activeTab === 'requests' && (() => {
+        const now = new Date()
+        const localToday = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+        const upcomingRequests = (appointments || [])
+          .filter((a) => a.status === 'SCHEDULED' && (a.appointment_date || '').slice(0, 10) >= localToday)
+          .sort((a, b) => (a.appointment_date || '').localeCompare(b.appointment_date || '') || a.token_number - b.token_number)
 
-          <div className="p-8 text-center bg-slate-50 dark:bg-slate-900/40 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
-            <CheckCircle2 className="h-10 w-10 text-teal-600 mx-auto mb-2 opacity-80" />
-            <h3 className="text-sm font-semibold text-slate-800 dark:text-white">All Incoming Requests Scheduled</h3>
-            <p className="text-xs text-slate-500 max-w-md mx-auto mt-1">
-              There are no pending unapproved requests in the queue. New patient appointments will appear here automatically when booked from the portal.
-            </p>
-            <button
-              onClick={() => setIsBookingModalOpen(true)}
-              className="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#25388c] hover:bg-[#1b2b73] text-white text-xs font-semibold"
-            >
-              <CalendarPlus className="h-4 w-4" /> Schedule New OPD Patient
-            </button>
+        return (
+          <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-5 sm:p-6 shadow-xs space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
+              <div>
+                <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
+                  Upcoming &amp; Portal Appointments ({upcomingRequests.length})
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Today &amp; upcoming scheduled OPD bookings (including online / portal bookings)
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => handleTabChange('all')}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <ListFilter className="h-4 w-4" /> All Appointments Table
+                </button>
+                <Can permission="appointment.create">
+                  <button
+                    onClick={() => setIsBookingModalOpen(true)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl bg-[#25388c] hover:bg-[#1b2b73] text-white cursor-pointer"
+                  >
+                    <CalendarPlus className="h-4 w-4" /> New Booking
+                  </button>
+                </Can>
+              </div>
+            </div>
+
+            {upcomingRequests.length === 0 ? (
+              <div className="p-8 text-center bg-slate-50 dark:bg-slate-900/40 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
+                <CheckCircle2 className="h-10 w-10 text-teal-600 mx-auto mb-2 opacity-80" />
+                <h3 className="text-sm font-semibold text-slate-800 dark:text-white">No Upcoming Requests</h3>
+                <p className="text-xs text-slate-500 max-w-md mx-auto mt-1">
+                  There are no upcoming scheduled or portal appointments right now.
+                </p>
+                <button
+                  onClick={() => setIsBookingModalOpen(true)}
+                  className="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#25388c] hover:bg-[#1b2b73] text-white text-xs font-semibold cursor-pointer"
+                >
+                  <CalendarPlus className="h-4 w-4" /> Schedule New OPD Patient
+                </button>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm whitespace-nowrap">
+                  <thead className="bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200/80 dark:border-slate-800 text-slate-600 dark:text-slate-400 text-xs font-semibold">
+                    <tr>
+                      <th className="py-3 pl-4 pr-2.5">Patient</th>
+                      <th className="py-3 px-2.5">Doctor</th>
+                      <th className="py-3 px-2.5">Date</th>
+                      <th className="py-3 px-2.5">Time &amp; Token</th>
+                      <th className="py-3 px-2.5">Mobile</th>
+                      <th className="py-3 px-2.5">Channel</th>
+                      <th className="py-3 pl-2.5 pr-4 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                    {upcomingRequests.map((a) => {
+                      const doc = doctorsMap.get(a.doctor_id)
+                      const pat = patientsMap.get(a.patient_id)
+                      const isOnline =
+                        a.reason?.toLowerCase().includes('online') ||
+                        a.reason?.toLowerCase().includes('tele') ||
+                        a.reason?.toLowerCase().includes('portal')
+                      const isToday = (a.appointment_date || '').slice(0, 10) === localToday
+
+                      return (
+                        <tr key={a.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
+                          <td className="py-3 pl-4 pr-2.5">
+                            <Link
+                              to={`/admin/patients/${a.patient_id}`}
+                              className="font-semibold text-slate-900 dark:text-white hover:text-[#25388c] hover:underline"
+                            >
+                              {a.patient_name || pat?.full_name}
+                            </Link>
+                            <span className="ml-2 font-mono text-[11px] text-slate-400">
+                              {a.patient_uhid || pat?.uhid}
+                            </span>
+                          </td>
+                          <td className="py-3 px-2.5 text-slate-700 dark:text-slate-200">
+                            {a.doctor_name.startsWith('Dr.') ? a.doctor_name : `Dr. ${a.doctor_name}`}
+                            {doc?.department_name && (
+                              <span className="ml-1.5 text-[11px] text-teal-700 dark:text-teal-300 font-medium">
+                                ({doc.department_name})
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-3 px-2.5 text-slate-700 dark:text-slate-300">
+                            {formatDate(a.appointment_date)}
+                            {isToday && (
+                              <span className="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 text-[10px] font-bold">
+                                Today
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-3 px-2.5">
+                            <span className="inline-flex items-center gap-1 text-slate-700 dark:text-slate-300">
+                              <Clock className="h-3.5 w-3.5 text-indigo-600" />
+                              {a.time_slot || '09:00 AM'}
+                            </span>
+                            <span className="ml-1.5 px-1.5 py-0.5 rounded font-mono text-[10px] font-bold bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300">
+                              #{a.token_number}
+                            </span>
+                          </td>
+                          <td className="py-3 px-2.5 text-slate-700 dark:text-slate-300">
+                            {pat?.mobile || '—'}
+                          </td>
+                          <td className="py-3 px-2.5">
+                            <span
+                              className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                                isOnline
+                                  ? 'bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300'
+                                  : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                              }`}
+                            >
+                              {isOnline ? 'Online / Portal' : 'OPD Walk-in'}
+                            </span>
+                          </td>
+                          <td className="py-3 pl-2.5 pr-4 text-right">
+                            <div className="inline-flex items-center justify-end gap-1">
+                              <button
+                                onClick={() => handlePrint(a)}
+                                className="p-1.5 text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                                title="Print OPD Token Slip"
+                              >
+                                <Printer className="h-4 w-4" />
+                              </button>
+                              <Link
+                                to={`/admin/patients/${a.patient_id}`}
+                                className="p-1.5 text-slate-500 hover:text-[#25388c] dark:text-slate-400 dark:hover:text-teal-400 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
+                                title="View Patient Record"
+                              >
+                                <Eye className="h-4 w-4" />
+                              </Link>
+                              <Can permission="appointment.update">
+                                <button
+                                  onClick={() => handleUpdateStatus(a, 'CANCELLED')}
+                                  disabled={updatingId === a.id}
+                                  className="p-1.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-600 hover:text-white dark:bg-rose-950/50 dark:text-rose-300 dark:hover:bg-rose-700 transition-colors cursor-pointer"
+                                  title="Cancel Appointment"
+                                >
+                                  <X className="h-4 w-4" />
+                                </button>
+                              </Can>
+                            </div>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
-        </div>
-      )}
+        )
+      })()}
 
       {/* ─── MAIN PRECLINIC APPOINTMENTS TABLE VIEW ─────────────────────────── */}
       {activeTab === 'all' && (
@@ -1050,31 +1232,26 @@ export default function Appointments() {
           </div>
 
           {/* Table Container */}
-          <div className="overflow-x-auto touch-pan-x">
-            <table className="w-full text-left text-sm whitespace-nowrap">
-              <thead className="bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200/80 dark:border-slate-800 text-slate-600 dark:text-slate-400 text-xs font-semibold uppercase tracking-wider">
+          <div className="w-full overflow-x-auto">
+            <table className="w-full text-left text-xs sm:text-sm">
+              <thead className="bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200/80 dark:border-slate-800 text-slate-600 dark:text-slate-400 text-xs font-semibold tracking-wide">
                 <tr>
-                  <th className="py-3.5 px-4 w-10 text-center">
-                    <button onClick={toggleSelectAll} className="cursor-pointer text-slate-400 hover:text-slate-700">
-                      {selectedIds.size === paginatedAppointments.length && paginatedAppointments.length > 0 ? (
-                        <CheckSquare className="h-4 w-4 text-[#25388c]" />
-                      ) : (
-                        <Square className="h-4 w-4" />
-                      )}
-                    </button>
-                  </th>
-                  <th className="py-3.5 px-4">Date & Time</th>
-                  <th className="py-3.5 px-4">Patient</th>
-                  <th className="py-3.5 px-4">Doctor (Department & Specialty)</th>
-                  <th className="py-3.5 px-4">Mode</th>
-                  <th className="py-3.5 px-4">Status</th>
-                  <th className="py-3.5 px-4 text-right">Actions</th>
+                  <th className="py-3 pl-3.5 pr-2 whitespace-nowrap">Name</th>
+                  <th className="py-3 px-2 whitespace-nowrap">Doctor</th>
+                  <th className="py-3 px-2 whitespace-nowrap">Gender</th>
+                  <th className="py-3 px-2 whitespace-nowrap">Date</th>
+                  <th className="py-3 px-2 whitespace-nowrap">Time</th>
+                  <th className="py-3 px-2 whitespace-nowrap">Mobile</th>
+                  <th className="py-3 px-2 whitespace-nowrap">Email</th>
+                  <th className="py-3 px-2 whitespace-nowrap">Status</th>
+                  <th className="py-3 px-2 whitespace-nowrap">Visit Type</th>
+                  <th className="py-3 pl-2 pr-3.5 text-right whitespace-nowrap">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
                 {loading && !appointments ? (
                   <tr>
-                    <td colSpan={7} className="py-12 text-center text-slate-500">
+                    <td colSpan={10} className="py-12 text-center text-slate-500">
                       <div className="flex flex-col items-center justify-center gap-2">
                         <RefreshCw className="h-6 w-6 animate-spin text-[#25388c]" />
                         <span className="text-xs font-semibold">Loading appointments schedule...</span>
@@ -1083,7 +1260,7 @@ export default function Appointments() {
                   </tr>
                 ) : paginatedAppointments.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-16 text-center text-slate-500">
+                    <td colSpan={10} className="py-16 text-center text-slate-500">
                       <div className="flex flex-col items-center justify-center gap-2">
                         <AlertCircle className="h-8 w-8 text-slate-400" />
                         <p className="text-sm font-semibold text-slate-800 dark:text-white">No Appointments Found</p>
@@ -1109,190 +1286,197 @@ export default function Appointments() {
                   paginatedAppointments.map((a) => {
                     const doc = doctorsMap.get(a.doctor_id)
                     const pat = patientsMap.get(a.patient_id)
-                    const isSelected = selectedIds.has(a.id)
-
-                    // Department & Specialty display
-                    const deptName = doc?.department_name || 'Ayurveda OPD'
-                    const specialty = doc?.specialization || 'Ayurvedic Consultant'
-
-                    // Mode parsing
-                    const isOnline = a.reason?.toLowerCase().includes('online') || a.reason?.toLowerCase().includes('tele')
-                    const modeLabel = isOnline ? 'Online' : 'In-Person (OPD)'
+                    const isFemale = pat?.gender?.toUpperCase() === 'FEMALE'
+                    const hasEarlierAppt = (appointments || []).some(
+                      (other) =>
+                        other.id !== a.id &&
+                        other.patient_id === a.patient_id &&
+                        other.status !== 'CANCELLED' &&
+                        ((other.appointment_date || '').slice(0, 10) < (a.appointment_date || '').slice(0, 10) ||
+                          ((other.appointment_date || '').slice(0, 10) === (a.appointment_date || '').slice(0, 10) &&
+                            (other.created_at || '') < (a.created_at || '')))
+                    )
+                    const isFollowUp =
+                      hasEarlierAppt || /follow[\s-]?up/i.test(a.reason || '')
 
                     return (
                       <tr
                         key={a.id}
-                        className={`hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors ${
-                          isSelected ? 'bg-indigo-50/30 dark:bg-indigo-950/20' : ''
-                        }`}
+                        className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
                       >
-                        {/* Checkbox */}
-                        <td className="py-3 px-4 text-center">
-                          <button
-                            onClick={() => toggleSelectRow(a.id)}
-                            className="cursor-pointer text-slate-400 hover:text-slate-700"
-                          >
-                            {isSelected ? (
-                              <CheckSquare className="h-4 w-4 text-[#25388c]" />
-                            ) : (
-                              <Square className="h-4 w-4" />
-                            )}
-                          </button>
-                        </td>
-
-                        {/* Date & Time Column (Matching PreClinic reference image) */}
-                        <td className="py-3.5 px-4 whitespace-nowrap">
-                          <div className="flex flex-col">
-                            <span className="text-sm font-semibold text-slate-900 dark:text-white">
-                              {formatDate(a.appointment_date)}
-                            </span>
-                            <div className="flex items-center gap-1.5 mt-0.5">
-                              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                                {a.time_slot || '09:00 AM'}
-                              </span>
-                              <span className="inline-flex items-center px-1.5 py-0.2 rounded font-mono text-[10px] font-bold bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300">
-                                #{a.token_number}
-                              </span>
-                            </div>
-                          </div>
-                        </td>
-
-                        {/* Patient Column (Avatar + Name + Mobile + UHID) */}
-                        <td className="py-3.5 px-4">
-                          <div className="flex items-center gap-3">
-                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-100 to-indigo-200 dark:from-indigo-900 dark:to-indigo-800 text-indigo-700 dark:text-indigo-200 font-bold text-xs uppercase shadow-2xs">
+                        {/* Name Column (Avatar/Photo + Full Name) */}
+                        <td className="py-3 pl-3.5 pr-2 whitespace-nowrap">
+                          <div className="flex items-center gap-2 max-w-[155px]">
+                            {pat?.photo_url ? (
+                              <img
+                                src={
+                                  pat.photo_url.startsWith('/uploads/patients/')
+                                    ? `/api/v1/patients/${a.patient_id}/photo`
+                                    : pat.photo_url
+                                }
+                                alt={a.patient_name || pat?.full_name}
+                                onError={(e) => {
+                                  const img = e.currentTarget
+                                  img.style.display = 'none'
+                                  const fallback = img.nextElementSibling as HTMLElement | null
+                                  if (fallback) fallback.style.display = 'flex'
+                                }}
+                                className="h-7 w-7 rounded-full object-cover border border-slate-200 dark:border-slate-700 shrink-0"
+                              />
+                            ) : null}
+                            <div
+                              style={{ display: pat?.photo_url ? 'none' : 'flex' }}
+                              className="h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-100 to-indigo-200 dark:from-indigo-900 dark:to-indigo-800 text-indigo-700 dark:text-indigo-200 font-bold text-[11px] uppercase"
+                            >
                               {getInitials(a.patient_name || pat?.full_name || 'PT')}
                             </div>
-                            <div className="flex flex-col min-w-0">
-                              <Link
-                                to={`/admin/patients/${a.patient_id}`}
-                                className="text-sm font-bold text-slate-900 dark:text-white hover:text-[#25388c] dark:hover:text-teal-400 truncate"
-                              >
-                                {a.patient_name || pat?.full_name}
-                              </Link>
-                              <div className="flex items-center gap-2 mt-0.5">
-                                <span className="inline-flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400">
-                                  <Phone className="h-3 w-3 text-slate-400" />
-                                  {pat?.mobile || '—'}
-                                </span>
-                                <span className="text-[10px] font-mono text-slate-400 bg-slate-100 dark:bg-slate-800 px-1 py-0.2 rounded">
-                                  {a.patient_uhid || pat?.uhid}
-                                </span>
-                              </div>
-                            </div>
-                          </div>
-                        </td>
-
-                        {/* Doctor Column: Dr Name + Department + Specialization */}
-                        <td className="py-3.5 px-4">
-                          <div className="flex items-center gap-3">
                             <Link
-                              to={`/admin/doctors/${a.doctor_id}`}
-                              className="shrink-0 hover:opacity-85 transition-opacity"
-                              title="View Doctor Profile"
+                              to={`/admin/patients/${a.patient_id}`}
+                              className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white hover:text-[#25388c] dark:hover:text-teal-400 hover:underline truncate"
+                              title={a.patient_name || pat?.full_name}
                             >
-                              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-teal-100 to-teal-200 dark:from-teal-900 dark:to-teal-800 text-teal-800 dark:text-teal-200 font-bold text-xs shadow-2xs">
-                                {getInitials(a.doctor_name || doc?.full_name || 'DR')}
-                              </div>
+                              {a.patient_name || pat?.full_name}
                             </Link>
-                            <div className="flex flex-col min-w-0">
-                              <Link
-                                to={`/admin/doctors/${a.doctor_id}`}
-                                className="text-sm font-bold text-slate-900 dark:text-white hover:text-teal-600 dark:hover:text-teal-400 hover:underline truncate"
-                                title="View Doctor Profile"
-                              >
-                                {a.doctor_name.startsWith('Dr.') ? a.doctor_name : `Dr. ${a.doctor_name}`}
-                              </Link>
-                              <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
-                                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-teal-700 dark:text-teal-300">
-                                  <Building2 className="h-3 w-3 text-teal-600" />
-                                  {deptName}
-                                </span>
-                                <span className="text-slate-300 dark:text-slate-700">•</span>
-                                <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-[130px]" title={specialty}>
-                                  {specialty}
-                                </span>
-                                <span className="text-slate-300 dark:text-slate-700">•</span>
-                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 px-1.5 py-0.5 rounded border border-amber-200/80 dark:border-amber-800/60">
-                                  📍 {getOpdChamberByDept(deptName, doc?.room_no).split(' (')[0]}
-                                </span>
-                              </div>
-                            </div>
                           </div>
                         </td>
 
-                        {/* Mode Column */}
-                        <td className="py-3.5 px-4 whitespace-nowrap">
-                          <span
-                            className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold ${
-                              isOnline
-                                ? 'bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300'
-                                : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                            }`}
+                        {/* Doctor Column */}
+                        <td className="py-3 px-2 whitespace-nowrap">
+                          <Link
+                            to={`/admin/doctors/${a.doctor_id}`}
+                            className="block max-w-[155px] truncate text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-200 hover:text-teal-600 dark:hover:text-teal-400 hover:underline"
+                            title={`${a.doctor_name}${doc?.department_name ? ` (${doc.department_name})` : ''}`}
                           >
-                            {modeLabel}
-                          </span>
+                            {a.doctor_name.startsWith('Dr.') ? a.doctor_name : `Dr. ${a.doctor_name}`}
+                          </Link>
                         </td>
 
-                        {/* Status Column (PreClinic Badges) */}
-                        <td className="py-3.5 px-4 whitespace-nowrap">
+                        {/* Gender Pill */}
+                        <td className="py-3 px-2 whitespace-nowrap">
+                          {pat?.gender ? (
+                            isFemale ? (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-purple-50 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300 border border-purple-200/70 dark:border-purple-800/50">
+                                female
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-800/50">
+                                male
+                              </span>
+                            )
+                          ) : (
+                            <span className="text-xs text-slate-400">—</span>
+                          )}
+                        </td>
+
+                        {/* Date Column */}
+                        <td className="py-3 px-2 text-xs font-medium text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                          {formatDate(a.appointment_date)}
+                        </td>
+
+                        {/* Time Column */}
+                        <td className="py-3 px-2 whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1 text-xs text-slate-700 dark:text-slate-300">
+                            <Clock className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                            <span>{a.time_slot || '09:00 AM'}</span>
+                            <span className="px-1.5 py-0.2 rounded font-mono text-[10px] font-bold bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300">
+                              #{a.token_number}
+                            </span>
+                          </div>
+                        </td>
+
+                        {/* Mobile Column */}
+                        <td className="py-3 px-2 whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1 text-xs text-slate-700 dark:text-slate-300">
+                            <Phone className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                            <span>{pat?.mobile || '—'}</span>
+                          </div>
+                        </td>
+
+                        {/* Email Column */}
+                        <td className="py-3 px-2 whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1 text-xs text-slate-700 dark:text-slate-300 max-w-[135px]">
+                            <Mail className="h-3.5 w-3.5 text-rose-500 shrink-0" />
+                            <span className="truncate" title={pat?.email || undefined}>
+                              {pat?.email || '—'}
+                            </span>
+                          </div>
+                        </td>
+
+                        {/* Appointment Status Column */}
+                        <td className="py-3 px-2 whitespace-nowrap">
                           {a.status === 'COMPLETED' ? (
-                            <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
-                              <CheckCircle2 className="h-3.5 w-3.5" /> Checked Out
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                              Completed
                             </span>
                           ) : a.status === 'CANCELLED' ? (
-                            <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">
-                              <XCircle className="h-3.5 w-3.5" /> Cancelled
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">
+                              Cancelled
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
-                              <Clock className="h-3.5 w-3.5" /> Scheduled
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
+                              Scheduled
                             </span>
                           )}
                         </td>
 
-                        {/* Actions Column */}
-                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                          <div className="flex items-center justify-end gap-1.5">
-                            {/* Print Slip */}
+                        {/* Visit Type Column (New Patient vs Follow-Up) */}
+                        <td className="py-3 px-2 whitespace-nowrap">
+                          {isFollowUp ? (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-teal-50 text-teal-700 dark:bg-teal-950/50 dark:text-teal-300 border border-teal-200/70 dark:border-teal-800/60">
+                              Follow-Up
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/60">
+                              New Patient
+                            </span>
+                          )}
+                        </td>
+
+                        {/* Actions Column (View, Edit, Delete, Print) */}
+                        <td className="py-3 pl-2 pr-3.5 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center justify-end gap-0.5">
                             <button
-                              onClick={() => handlePrint(a)}
-                              className="p-1.5 text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                              title="Print OPD Token Slip"
+                              type="button"
+                              onClick={() => setViewingAppt(a)}
+                              className="p-1 rounded-lg text-blue-600 hover:text-blue-800 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-950/50 transition-colors cursor-pointer"
+                              title="View Appointment Details"
                             >
-                              <Printer className="h-4 w-4" />
+                              <Eye className="h-3.5 w-3.5" />
                             </button>
 
-                            {/* View Patient Link */}
-                            <Link
-                              to={`/admin/patients/${a.patient_id}`}
-                              className="p-1.5 text-slate-500 hover:text-[#25388c] dark:text-slate-400 dark:hover:text-teal-400 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
-                              title="View Patient Record"
-                            >
-                              <Eye className="h-4 w-4" />
-                            </Link>
+                            <Can permission="appointment.update">
+                              <button
+                                type="button"
+                                onClick={() => openEditModal(a)}
+                                className="p-1 rounded-lg text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/50 transition-colors cursor-pointer"
+                                title="Edit / Reschedule Appointment"
+                              >
+                                <Edit2 className="h-3.5 w-3.5" />
+                              </button>
+                            </Can>
 
-                            {/* Mark Completed (only for SCHEDULED) */}
-                            {a.status === 'SCHEDULED' && (
+                            {a.status !== 'CANCELLED' && (
                               <Can permission="appointment.update">
                                 <button
-                                  onClick={() => handleUpdateStatus(a, 'COMPLETED')}
+                                  type="button"
+                                  onClick={() => handleDeleteAppt(a)}
                                   disabled={updatingId === a.id}
-                                  className="p-1.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-600 hover:text-white dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-700 transition-colors cursor-pointer"
-                                  title="Mark Completed"
+                                  className="p-1 rounded-lg text-rose-500 hover:text-rose-700 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/50 transition-colors cursor-pointer disabled:opacity-40"
+                                  title="Cancel / Delete Appointment"
                                 >
-                                  <Check className="h-4 w-4" />
-                                </button>
-                                <button
-                                  onClick={() => handleUpdateStatus(a, 'CANCELLED')}
-                                  disabled={updatingId === a.id}
-                                  className="p-1.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-600 hover:text-white dark:bg-rose-950/50 dark:text-rose-300 dark:hover:bg-rose-700 transition-colors cursor-pointer"
-                                  title="Cancel Appointment"
-                                >
-                                  <X className="h-4 w-4" />
+                                  <Trash2 className="h-3.5 w-3.5" />
                                 </button>
                               </Can>
                             )}
+
+                            <button
+                              type="button"
+                              onClick={() => handlePrint(a)}
+                              className="p-1 rounded-lg text-teal-600 hover:text-teal-800 hover:bg-teal-50 dark:text-teal-400 dark:hover:bg-teal-950/50 transition-colors cursor-pointer"
+                              title="Print OPD Token Slip"
+                            >
+                              <Printer className="h-3.5 w-3.5" />
+                            </button>
                           </div>
                         </td>
                       </tr>
@@ -1521,6 +1705,177 @@ export default function Appointments() {
                       <span>Confirm & Generate Token</span>
                     </>
                   )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      {/* ─── VIEW APPOINTMENT MODAL ───────────────────────────────────────── */}
+      {viewingAppt && (() => {
+        const doc = doctorsMap.get(viewingAppt.doctor_id)
+        const pat = patientsMap.get(viewingAppt.patient_id)
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+            <div className="w-full max-w-lg rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-6 shadow-xl space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+                <div>
+                  <h3 className="text-base font-semibold text-slate-900 dark:text-white">Appointment Details</h3>
+                  <p className="text-xs text-slate-500">Token #{viewingAppt.token_number} • {formatDate(viewingAppt.appointment_date)}</p>
+                </div>
+                <button onClick={() => setViewingAppt(null)} className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer">
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-3 text-sm">
+                <div>
+                  <span className="text-[11px] text-slate-400 uppercase font-semibold block">Patient</span>
+                  <span className="font-semibold text-slate-900 dark:text-white">{viewingAppt.patient_name || pat?.full_name}</span>
+                  <span className="block text-xs font-mono text-slate-500">{viewingAppt.patient_uhid || pat?.uhid}</span>
+                </div>
+                <div>
+                  <span className="text-[11px] text-slate-400 uppercase font-semibold block">Contact</span>
+                  <span className="text-slate-800 dark:text-slate-200 block">{pat?.mobile || '—'}</span>
+                  <span className="text-xs text-slate-500 truncate block">{pat?.email || '—'}</span>
+                </div>
+                <div>
+                  <span className="text-[11px] text-slate-400 uppercase font-semibold block">Doctor</span>
+                  <span className="font-semibold text-slate-900 dark:text-white">
+                    {viewingAppt.doctor_name.startsWith('Dr.') ? viewingAppt.doctor_name : `Dr. ${viewingAppt.doctor_name}`}
+                  </span>
+                  <span className="block text-xs text-teal-600">{doc?.department_name || 'Ayurveda OPD'}</span>
+                </div>
+                <div>
+                  <span className="text-[11px] text-slate-400 uppercase font-semibold block">Schedule &amp; Status</span>
+                  <span className="text-slate-800 dark:text-slate-200 block">{viewingAppt.time_slot || '09:00 AM'}</span>
+                  <span className="text-xs font-semibold text-amber-700 dark:text-amber-300">{viewingAppt.status}</span>
+                </div>
+                {viewingAppt.reason && (
+                  <div className="col-span-2">
+                    <span className="text-[11px] text-slate-400 uppercase font-semibold block">Reason / Notes</span>
+                    <span className="text-xs text-slate-700 dark:text-slate-300">{viewingAppt.reason}</span>
+                  </div>
+                )}
+              </div>
+              <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800">
+                <Link
+                  to={`/admin/patients/${viewingAppt.patient_id}`}
+                  className="text-xs font-semibold text-[#25388c] dark:text-teal-400 hover:underline"
+                >
+                  Open Patient Chart →
+                </Link>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handlePrint(viewingAppt)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50 cursor-pointer"
+                  >
+                    <Printer className="h-3.5 w-3.5" /> Print Slip
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewingAppt(null)}
+                    className="px-3.5 py-1.5 rounded-xl bg-[#25388c] text-white text-xs font-semibold cursor-pointer"
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )
+      })()}
+
+      {/* ─── EDIT APPOINTMENT MODAL ───────────────────────────────────────── */}
+      {editingAppt && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+          <div className="w-full max-w-lg rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-6 shadow-xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+              <div>
+                <h3 className="text-base font-semibold text-slate-900 dark:text-white">Edit / Reschedule Appointment</h3>
+                <p className="text-xs text-slate-500">{editingAppt.patient_name} • Token #{editingAppt.token_number}</p>
+              </div>
+              <button onClick={() => setEditingAppt(null)} className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveEdit} className="space-y-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Doctor</label>
+                <select
+                  value={editForm.doctor_id}
+                  onChange={(e) => setEditForm({ ...editForm, doctor_id: e.target.value })}
+                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#111C44] px-3 py-2 text-sm"
+                  required
+                >
+                  {doctors.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.full_name} {d.department_name ? `(${d.department_name})` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Date</label>
+                  <input
+                    type="date"
+                    value={editForm.appointment_date}
+                    onChange={(e) => setEditForm({ ...editForm, appointment_date: e.target.value })}
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#111C44] px-3 py-2 text-sm"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Time Slot</label>
+                  <select
+                    value={editForm.time_slot}
+                    onChange={(e) => setEditForm({ ...editForm, time_slot: e.target.value })}
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#111C44] px-3 py-2 text-sm"
+                  >
+                    {['09:00 AM', '10:00 AM', '11:30 AM', '12:30 PM', '02:00 PM', '03:30 PM', '04:30 PM', '05:30 PM'].map((t) => (
+                      <option key={t} value={t}>{t}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Status</label>
+                <select
+                  value={editForm.status}
+                  onChange={(e) => setEditForm({ ...editForm, status: e.target.value })}
+                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#111C44] px-3 py-2 text-sm"
+                >
+                  <option value="SCHEDULED">Scheduled</option>
+                  <option
+                    value="COMPLETED"
+                    disabled={(() => {
+                      const now = new Date()
+                      const localToday = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+                      return editForm.appointment_date > localToday
+                    })()}
+                  >
+                    Completed
+                  </option>
+                  <option value="CANCELLED">Cancelled</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Reason / Notes</label>
+                <input
+                  type="text"
+                  value={editForm.reason}
+                  onChange={(e) => setEditForm({ ...editForm, reason: e.target.value })}
+                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#111C44] px-3 py-2 text-sm"
+                  placeholder="Reason or follow-up notes"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                <button type="button" onClick={() => setEditingAppt(null)} className="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer">
+                  Cancel
+                </button>
+                <button type="submit" disabled={savingEdit} className="px-4 py-2 text-xs font-semibold rounded-xl bg-[#25388c] hover:bg-[#1b2b73] text-white cursor-pointer disabled:opacity-50">
+                  {savingEdit ? 'Saving...' : 'Save Changes'}
                 </button>
               </div>
             </form>

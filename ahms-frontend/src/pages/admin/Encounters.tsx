@@ -1,6 +1,7 @@
 import { useEffect, useState, useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import { api, errorMessage, openDocPrint } from '../../lib/api'
+import { api, errorMessage } from '../../lib/api'
+import { printPatientSlip } from '../../lib/patientPrint'
 import { Can } from '../../lib/can'
 import { Card, CardHeader, Badge, Table, EmptyState, Spinner, PageHeader, Button, Select, Input, Field } from '../../components/ui'
 import { Stethoscope, Printer, FileText, User } from 'lucide-react'
@@ -101,9 +102,9 @@ export default function Encounters() {
 
   useEffect(() => {
     load()
-    api.get<{ data: Patient[] }>('/patients').then((res) => setPatients(res.data.data)).catch(() => {})
-    api.get<{ data: Doctor[] }>('/doctors').then((res) => setDoctors(res.data.data)).catch(() => {})
-    api.get<{ data: Department[] }>('/departments').then((res) => setDepartments(res.data.data)).catch(() => {})
+    api.get<{ data: Patient[] }>('/patients').then((res) => setPatients(res.data.data)).catch(() => { })
+    api.get<{ data: Doctor[] }>('/doctors').then((res) => setDoctors(res.data.data)).catch(() => { })
+    api.get<{ data: Department[] }>('/departments').then((res) => setDepartments(res.data.data)).catch(() => { })
   }, [])
 
   useEffect(() => {
@@ -222,7 +223,7 @@ export default function Encounters() {
     setLoading(true)
     setError('')
     try {
-      await api.post('/encounters', {
+      const res = await api.post<{ data: Encounter }>('/encounters', {
         patient_id: row.patient_id,
         doctor_id: row.doctor_id,
         department_id: doc.department_id,
@@ -230,6 +231,10 @@ export default function Encounters() {
         encounter_type: 'OPD',
         visit_type: 'NEW',
       })
+      const createdId = res.data?.data?.id
+      if (createdId) {
+        await api.patch(`/encounters/${createdId}/status`, { status: 'IN_CONSULTATION' })
+      }
       load()
     } catch (err) {
       setError(errorMessage(err, 'Failed to start OPD visit'))
@@ -248,7 +253,6 @@ export default function Encounters() {
           : 'slate'
 
   const opdCount = allVisits.filter((e) => e.encounter_type === 'OPD').length
-  const totalCount = allVisits.length
 
   const filteredEncounters = useMemo(() => {
     if (!encounters) return []
@@ -259,9 +263,9 @@ export default function Encounters() {
       }
       const matchesName = searchTerm
         ? e.patient_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-          e.uhid?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-          e.doctor_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-          e.department_name?.toLowerCase().includes(searchTerm.toLowerCase())
+        e.uhid?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        e.doctor_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        e.department_name?.toLowerCase().includes(searchTerm.toLowerCase())
         : true
       const matchesDate = filterDate
         ? e.visit_date?.slice(0, 10) === filterDate
@@ -367,35 +371,12 @@ export default function Encounters() {
           <button
             type="button"
             onClick={() => setActiveTab('OPD')}
-            className={`flex items-center gap-2 pb-2 px-3 text-sm font-semibold border-b-2 transition-colors ${
-              activeTab === 'OPD'
-                ? 'border-emerald-600 text-emerald-700 dark:text-emerald-400 dark:border-emerald-500'
-                : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
-            }`}
+            className="flex items-center gap-2 pb-2 px-3 text-sm font-semibold border-b-2 transition-colors border-emerald-600 text-emerald-700 dark:text-emerald-400 dark:border-emerald-500"
           >
             <Stethoscope className="w-4 h-4" />
             <span>OPD Visits</span>
-            <span className={`text-xs px-2 py-0.5 rounded-full font-mono ${
-              activeTab === 'OPD' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
-            }`}>
+            <span className="text-xs px-2 py-0.5 rounded-full font-mono bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
               {opdCount}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('ALL')}
-            className={`flex items-center gap-2 pb-2 px-3 text-sm font-semibold border-b-2 transition-colors ${
-              activeTab === 'ALL'
-                ? 'border-emerald-600 text-emerald-700 dark:text-emerald-400 dark:border-emerald-500'
-                : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
-            }`}
-          >
-            <span>All Encounters (Overview)</span>
-            <span className={`text-xs px-2 py-0.5 rounded-full font-mono ${
-              activeTab === 'ALL' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
-            }`}>
-              {totalCount}
             </span>
           </button>
         </div>
@@ -505,21 +486,19 @@ export default function Encounters() {
                     </td>
                     <td className="px-4 py-3">
                       <span
-                        className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold ${
-                          e.visit_type === 'NEW'
-                            ? 'bg-blue-50 text-blue-700 border border-blue-100'
-                            : 'bg-amber-50 text-amber-700 border border-amber-100'
-                        }`}
+                        className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold ${e.visit_type === 'NEW'
+                          ? 'bg-blue-50 text-blue-700 border border-blue-100'
+                          : 'bg-amber-50 text-amber-700 border border-amber-100'
+                          }`}
                       >
                         {e.visit_type === 'NEW' ? 'New' : 'Follow-up'}
                       </span>
                       {activeTab === 'ALL' && (
                         <span
-                          className={`ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono ${
-                            e.encounter_type === 'OPD'
-                              ? 'bg-emerald-50 text-emerald-700'
-                              : 'bg-purple-50 text-purple-700'
-                          }`}
+                          className={`ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono ${e.encounter_type === 'OPD'
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : 'bg-purple-50 text-purple-700'
+                            }`}
                         >
                           {e.encounter_type}
                         </span>
@@ -544,41 +523,52 @@ export default function Encounters() {
                             </button>
                           </Can>
                         ) : (
-                        <>
-                        {/* Consultation is a clinical action: only roles with
+                          <>
+                            {/* Consultation is a clinical action: only roles with
                             consultation.view (doctors / admins) get the entry
                             point. The route is permission-gated too, so a
                             receptionist never lands on a 403 page. */}
-                        <Can permission="consultation.view">
-                          <Link
-                            to={`/admin/encounters/${e.id}/consultation`}
-                            className="inline-flex items-center gap-1.5 whitespace-nowrap px-2.5 py-1.5 rounded-xl bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300 hover:bg-teal-100 dark:hover:bg-teal-900/60 font-medium transition-all border border-teal-200/50 shadow-2xs group"
-                            title="Doctor Consultation"
-                          >
-                            <Stethoscope className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 group-hover:scale-110 transition-transform" />
-                            <span className="hidden xl:inline">Consultation</span>
-                          </Link>
-                        </Can>
-                        <Link
-                          to={`/admin/encounters/${e.id}/prescriptions`}
-                          className="inline-flex items-center gap-1.5 whitespace-nowrap px-2.5 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 font-medium transition-all border border-indigo-200/50 shadow-2xs group"
-                          title="Prescription (Rx) — view details"
-                        >
-                          <FileText className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 group-hover:scale-110 transition-transform" />
-                          <span className="hidden xl:inline">Rx</span>
-                        </Link>
-                        <Can permission="encounter.view">
-                          <button
-                            type="button"
-                            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all border border-slate-200/60 dark:border-slate-700 shadow-2xs cursor-pointer group"
-                            onClick={() => openDocPrint(`/encounters/${e.id}/opd-slip`).catch(() => {})}
-                            title="Print OPD Intimation Slip"
-                            aria-label="Print OPD Intimation Slip"
-                          >
-                            <Printer className="w-3.5 h-3.5 text-slate-600 dark:text-slate-400 group-hover:scale-110 transition-transform" />
-                          </button>
-                        </Can>
-                        </>
+                            <Can permission="consultation.view">
+                              <Link
+                                to={`/admin/encounters/${e.id}/consultation`}
+                                className="inline-flex items-center gap-1.5 whitespace-nowrap px-2.5 py-1.5 rounded-xl bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300 hover:bg-teal-100 dark:hover:bg-teal-900/60 font-medium transition-all border border-teal-200/50 shadow-2xs group"
+                                title={e.status === 'COMPLETED' ? 'View or Edit Completed Consultation' : 'Doctor Consultation'}
+                              >
+                                <Stethoscope className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 group-hover:scale-110 transition-transform" />
+                                <span className="hidden xl:inline">{e.status === 'COMPLETED' ? 'View / Edit' : 'Consultation'}</span>
+                              </Link>
+                            </Can>
+                            <Link
+                              to={`/admin/encounters/${e.id}/prescriptions`}
+                              className="inline-flex items-center gap-1.5 whitespace-nowrap px-2.5 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 font-medium transition-all border border-indigo-200/50 shadow-2xs group"
+                              title={e.status === 'COMPLETED' ? 'View or Print Prescription (Rx)' : 'Prescription (Rx)'}
+                            >
+                              <FileText className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 group-hover:scale-110 transition-transform" />
+                              <span className="hidden xl:inline">{e.status === 'COMPLETED' ? 'View Rx' : 'Rx'}</span>
+                            </Link>
+                            <Can permission="encounter.view">
+                              <button
+                                type="button"
+                                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all border border-slate-200/60 dark:border-slate-700 shadow-2xs cursor-pointer group"
+                                onClick={() =>
+                                  printPatientSlip({
+                                    id: e.patient_id,
+                                    uhid: e.uhid,
+                                    full_name: e.patient_name,
+                                    department_name: e.department_name,
+                                    doctor_assigned: e.doctor_name,
+                                    encounter_id: e.id,
+                                    token_number: e.token_number,
+                                    created_at: e.visit_date,
+                                  })
+                                }
+                                title="Print O.P.D. Slip"
+                                aria-label="Print O.P.D. Slip"
+                              >
+                                <Printer className="w-3.5 h-3.5 text-slate-600 dark:text-slate-400 group-hover:scale-110 transition-transform" />
+                              </button>
+                            </Can>
+                          </>
                         )}
                       </div>
                     </td>

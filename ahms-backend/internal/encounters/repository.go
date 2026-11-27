@@ -83,6 +83,17 @@ func (r *repository) CreateWithToken(e *models.Encounter) error {
 			0, 0, 0, 0, e.VisitDate.Location())
 		dayEnd := dayStart.Add(24 * time.Hour)
 
+		var existingApptToken int
+		existingApptRow := tx.Raw(
+			"SELECT COALESCE(token_number, 0) FROM appointments WHERE patient_id = ? AND doctor_id = ? AND appointment_date >= ? AND appointment_date < ? AND status != ? AND deleted_at IS NULL ORDER BY token_number ASC LIMIT 1",
+			e.PatientID, e.DoctorID, dayStart, dayEnd, models.AppointmentCancelled,
+		).Row()
+		if err := existingApptRow.Scan(&existingApptToken); err == nil && existingApptToken > 0 {
+			e.TokenNumber = existingApptToken
+			e.VisitDate = dayStart
+			return tx.Create(e).Error
+		}
+
 		var maxToken int
 		row := tx.Model(&models.Encounter{}).
 			Select("COALESCE(MAX(token_number), 0)").

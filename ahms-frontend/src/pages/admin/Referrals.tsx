@@ -3,7 +3,7 @@ import { Link, useSearchParams, useNavigate } from 'react-router-dom'
 import { api, errorMessage, openDocPrint } from '../../lib/api'
 import { Can } from '../../lib/can'
 import { Card, CardHeader, Badge, Table, EmptyState, Spinner, PageHeader, Button, Select, Input, Field } from '../../components/ui'
-import { Printer, ArrowRight, Clock, CheckCircle2, AlertCircle, ArrowLeftRight } from 'lucide-react'
+import { Printer, ArrowLeft, ArrowRight, Clock, CheckCircle2, AlertCircle, ArrowLeftRight } from 'lucide-react'
 
 interface ReferralItem {
   id: string
@@ -145,7 +145,22 @@ export default function Referrals() {
         title="Referrals"
         subtitle="Inter-department medical referrals & specialist transfers"
         action={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="secondary"
+              onClick={() => {
+                const encId = searchParams.get('encounter_id')
+                if (encId) {
+                  navigate(`/admin/encounters/${encId}/consultation`)
+                } else {
+                  navigate(-1)
+                }
+              }}
+              className="!gap-1.5 text-xs sm:text-sm"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              {searchParams.get('encounter_id') ? 'Back to Consultation' : 'Back'}
+            </Button>
             <Button variant={tab === 'incoming' ? 'primary' : 'secondary'} onClick={() => setTab('incoming')} className="!gap-1.5 text-xs sm:text-sm">
               Incoming Referrals
             </Button>

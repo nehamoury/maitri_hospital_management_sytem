@@ -277,7 +277,7 @@ export function ClinicalNotesField({
       maxLength={500}
       onChange={(e) => onChange(e.target.value)}
       placeholder={placeholder}
-      className="mt-2 min-h-[58px] text-xs"
+      className="mt-auto pt-2 min-h-[58px] text-xs"
     />
   )
 }
@@ -294,13 +294,13 @@ export function FieldShell({
   legacyValue?: string
 }) {
   return (
-    <div className="min-w-0">
-      <div className="mb-1.5 flex items-baseline justify-between gap-2">
+    <div className="flex min-w-0 flex-col gap-2 rounded-xl border border-slate-200/70 bg-slate-50/40 p-3 dark:border-slate-800 dark:bg-slate-900/30">
+      <div className="flex items-baseline justify-between gap-2">
         <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">{label}</span>
         {optional && <span className="text-[10px] uppercase tracking-wide text-slate-400">Optional</span>}
       </div>
       {legacyValue && (
-        <p className="mb-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-800 dark:bg-amber-950/30 dark:text-amber-300">
+        <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-800 dark:bg-amber-950/30 dark:text-amber-300">
           Legacy value preserved: {legacyValue}
         </p>
       )}
@@ -442,10 +442,26 @@ export function DashavidhaParikshaSection({
           />
         ))}
 
+        {/* Vaya — paired with Vyayama Shakti so single-row pill cards align */}
+        <FieldShell label={DASHAVIDHA_LABELS.vaya} legacyValue={value.vaya.legacyValue}>
+          <div className="flex flex-wrap items-center gap-2">
+            <Chips
+              options={VAYA_CLASSIFICATIONS}
+              multiple={false}
+              selected={value.vaya.classification ? [value.vaya.classification] : []}
+              onToggle={(option) => setField('vaya', { ...value.vaya, classification: option })}
+            />
+            <span className="text-[11px] text-slate-500 dark:text-slate-400">
+              Age: {patientAge !== undefined && patientAge !== '' ? `${patientAge} yrs` : 'not recorded'}
+            </span>
+          </div>
+          <ClinicalNotesField value={value.vaya.notes || ''} onChange={(notes) => setField('vaya', { ...value.vaya, notes })} />
+        </FieldShell>
+
         {/* Pramana — height/weight are reused from patient vitals, not duplicated */}
         <FieldShell label={DASHAVIDHA_LABELS.pramana} legacyValue={value.pramana.legacyValue}>
           {measurementHint && (
-            <p className="mb-2 rounded-lg bg-teal-50 px-2.5 py-1.5 text-[11px] text-teal-800 dark:bg-teal-950/30 dark:text-teal-300">
+            <p className="rounded-lg bg-teal-50 px-2.5 py-1.5 text-[11px] text-teal-800 dark:bg-teal-950/30 dark:text-teal-300">
               From patient record: {measurementHint}
             </p>
           )}
@@ -474,51 +490,42 @@ export function DashavidhaParikshaSection({
               />
             </div>
           </div>
-          <input
-            type="text"
-            value={value.pramana.additional || ''}
-            maxLength={500}
-            placeholder="Optional additional measurement..."
-            onChange={(e) => setField('pramana', { ...value.pramana, additional: e.target.value })}
-            className="mt-2 w-full rounded-xl border border-border bg-muted/30/50 px-3 py-2 text-xs outline-none focus:border-teal-500"
-          />
+          <div>
+            <label className="mb-1 block text-[10px] uppercase tracking-wide text-slate-400">Other Measurement (Anguli / BMI)</label>
+            <input
+              type="text"
+              value={value.pramana.additional || ''}
+              maxLength={500}
+              placeholder="e.g. BMI 23.5, Anguli pramana..."
+              onChange={(e) => setField('pramana', { ...value.pramana, additional: e.target.value })}
+              className="w-full rounded-xl border border-border bg-muted/30/50 px-3 py-2 text-xs outline-none focus:border-teal-500"
+            />
+          </div>
           <ClinicalNotesField value={value.pramana.notes || ''} onChange={(notes) => setField('pramana', { ...value.pramana, notes })} />
         </FieldShell>
 
-        {/* Ahara Shakti — two independent structured assessments */}
+        {/* Ahara Shakti — two independent structured assessments side by side */}
         <FieldShell label={DASHAVIDHA_LABELS.ahara_shakti} legacyValue={value.ahara_shakti.legacyValue}>
-          {([
-            ['abhyarana', 'Abhyarana Shakti (intake capacity)'],
-            ['jarana', 'Jarana Shakti (digestion capacity)'],
-          ] as const).map(([key, label]) => (
-            <div key={key} className="mb-2">
-              <span className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-300">{label}</span>
-              <Chips
-                options={GRADES}
-                multiple={false}
-                selected={value.ahara_shakti[key] ? [value.ahara_shakti[key] as string] : []}
-                onToggle={(option) => setField('ahara_shakti', { ...value.ahara_shakti, [key]: option })}
-              />
-            </div>
-          ))}
+          <div className="grid gap-3 sm:grid-cols-2">
+            {([
+              ['abhyarana', 'Abhyarana Shakti (Intake)'],
+              ['jarana', 'Jarana Shakti (Digestion)'],
+            ] as const).map(([key, label]) => (
+              <div key={key}>
+                <span className="mb-1.5 block text-[11px] font-medium text-slate-600 dark:text-slate-300">{label}</span>
+                <Chips
+                  options={GRADES}
+                  multiple={false}
+                  selected={value.ahara_shakti[key] ? [value.ahara_shakti[key] as string] : []}
+                  onToggle={(option) => setField('ahara_shakti', { ...value.ahara_shakti, [key]: option })}
+                />
+              </div>
+            ))}
+          </div>
           <ClinicalNotesField
             value={value.ahara_shakti.notes || ''}
             onChange={(notes) => setField('ahara_shakti', { ...value.ahara_shakti, notes })}
           />
-        </FieldShell>
-
-        {/* Vaya — age comes from demographics, classification is doctor-selected */}
-        <FieldShell label={DASHAVIDHA_LABELS.vaya} legacyValue={value.vaya.legacyValue}>
-          <p className="mb-2 text-[11px] text-slate-500 dark:text-slate-400">
-            Patient age: {patientAge !== undefined && patientAge !== '' ? `${patientAge} yrs` : 'not recorded'}
-          </p>
-          <Chips
-            options={VAYA_CLASSIFICATIONS}
-            multiple={false}
-            selected={value.vaya.classification ? [value.vaya.classification] : []}
-            onToggle={(option) => setField('vaya', { ...value.vaya, classification: option })}
-          />
-          <ClinicalNotesField value={value.vaya.notes || ''} onChange={(notes) => setField('vaya', { ...value.vaya, notes })} />
         </FieldShell>
       </div>
     </div>

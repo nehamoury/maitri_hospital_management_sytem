@@ -368,8 +368,8 @@ export default function PatientNew() {
           <section className="space-y-4">
             <SectionTitle>Basic Information (प्राथमिक विवरण)</SectionTitle>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="UHID" hint="Auto-generated unique numeric number on save">
-                <Input value="Auto-generated on save (e.g. 2026000001)" disabled className="bg-muted/50 font-mono text-xs" />
+              <Field label="UHID" hint="Auto-generated unique 4-digit number on save">
+                <Input value="Auto-generated on save (e.g. 0001)" disabled className="bg-muted/50 font-mono text-xs" />
               </Field>
               <Field label="Photo Preview & Upload">
                 <div className="flex flex-wrap items-center gap-3">

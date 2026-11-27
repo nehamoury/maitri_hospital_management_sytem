@@ -135,7 +135,7 @@ export default function MyLeave() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="w-full space-y-5">
       <PageHeader
         title="My Leave"
         subtitle="Apply for leave and track the approval status of your requests."
@@ -147,29 +147,35 @@ export default function MyLeave() {
       />
 
       {error && (
-        <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div>
+        <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700">{error}</div>
       )}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <Card className="flex items-center gap-3 p-4">
-          <Clock className="h-8 w-8 text-amber-500" />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <Card className="flex items-center gap-3 border-l-4 border-l-amber-500 bg-amber-50/30 p-3.5 dark:bg-amber-950/15">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300">
+            <Clock className="h-5 w-5" />
+          </div>
           <div>
-            <p className="text-sm text-slate-500">Pending</p>
-            <p className="text-2xl font-semibold text-slate-800">{counts.pending}</p>
+            <p className="text-xs font-medium text-slate-500">Pending</p>
+            <p className="text-2xl font-bold text-amber-700 dark:text-amber-300">{counts.pending}</p>
           </div>
         </Card>
-        <Card className="flex items-center gap-3 p-4">
-          <CheckCircle2 className="h-8 w-8 text-emerald-500" />
+        <Card className="flex items-center gap-3 border-l-4 border-l-emerald-500 bg-emerald-50/30 p-3.5 dark:bg-emerald-950/15">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300">
+            <CheckCircle2 className="h-5 w-5" />
+          </div>
           <div>
-            <p className="text-sm text-slate-500">Approved</p>
-            <p className="text-2xl font-semibold text-slate-800">{counts.approved}</p>
+            <p className="text-xs font-medium text-slate-500">Approved</p>
+            <p className="text-2xl font-bold text-emerald-700 dark:text-emerald-300">{counts.approved}</p>
           </div>
         </Card>
-        <Card className="flex items-center gap-3 p-4">
-          <XCircle className="h-8 w-8 text-red-500" />
+        <Card className="flex items-center gap-3 border-l-4 border-l-rose-500 bg-rose-50/30 p-3.5 dark:bg-rose-950/15">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-rose-100 text-rose-700 dark:bg-rose-900/50 dark:text-rose-300">
+            <XCircle className="h-5 w-5" />
+          </div>
           <div>
-            <p className="text-sm text-slate-500">Rejected</p>
-            <p className="text-2xl font-semibold text-slate-800">{counts.rejected}</p>
+            <p className="text-xs font-medium text-slate-500">Rejected</p>
+            <p className="text-2xl font-bold text-rose-700 dark:text-rose-300">{counts.rejected}</p>
           </div>
         </Card>
       </div>

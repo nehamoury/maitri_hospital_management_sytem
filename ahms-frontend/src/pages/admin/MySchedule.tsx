@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api, errorMessage } from '../../lib/api'
-import { Card, Badge, EmptyState, Spinner, PageHeader, Button, Input } from '../../components/ui'
+import { Card, Badge, Spinner, PageHeader, Button, Input } from '../../components/ui'
 import { Plus, Trash2, Save, CalendarDays, Clock, User, Building2 } from 'lucide-react'
 import { toast } from 'sonner'
 
@@ -141,7 +141,7 @@ export default function MySchedule() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="w-full space-y-5">
       <PageHeader
         title="My Schedule"
         subtitle="Your weekly working sessions. Changes apply to new appointment bookings."
@@ -153,120 +153,128 @@ export default function MySchedule() {
       />
 
       {error && (
-        <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div>
+        <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700">{error}</div>
       )}
 
       {doctor && (
-        <Card className="p-5">
-          <div className="flex flex-wrap items-center gap-6">
-            <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-full bg-teal-50 text-teal-700">
-                <User className="h-5 w-5" />
+        <Card className="px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-4 text-xs sm:text-sm">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-teal-50 text-teal-700 dark:bg-teal-950/40 dark:text-teal-300">
+                <User className="h-4 w-4" />
               </div>
               <div>
-                <p className="text-sm text-slate-500">Doctor</p>
-                <p className="font-semibold text-slate-800">{doctor.full_name}</p>
+                <span className="text-[11px] text-slate-400 block leading-tight">Doctor</span>
+                <span className="font-semibold text-slate-800 dark:text-slate-100">{doctor.full_name}</span>
               </div>
             </div>
-            <div className="flex items-center gap-3">
-              <Building2 className="h-5 w-5 text-slate-400" />
+            <div className="flex items-center gap-2">
+              <Building2 className="h-4 w-4 text-slate-400" />
               <div>
-                <p className="text-sm text-slate-500">Department</p>
-                <p className="font-medium text-slate-700">{doctor.department_name || '—'}</p>
+                <span className="text-[11px] text-slate-400 block leading-tight">Department</span>
+                <span className="font-medium text-slate-700 dark:text-slate-200">{doctor.department_name || '—'}</span>
               </div>
             </div>
             <div>
-              <p className="text-sm text-slate-500">Specialization</p>
-              <p className="font-medium text-slate-700">{doctor.specialization || '—'}</p>
+              <span className="text-[11px] text-slate-400 block leading-tight">Specialization</span>
+              <span className="font-medium text-slate-700 dark:text-slate-200">{doctor.specialization || '—'}</span>
             </div>
-            <div>
-              <p className="text-sm text-slate-500">Status</p>
-              <Badge>{doctor.is_active ? 'Active' : 'Inactive'}</Badge>
-            </div>
+            <Badge color={doctor.is_active ? 'green' : 'slate'}>{doctor.is_active ? 'Active' : 'Inactive'}</Badge>
           </div>
         </Card>
       )}
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {WEEKDAYS.map((day, weekday) => {
-          const list = grouped.get(weekday) ?? []
-          const indices = sessions
-            .map((s, i) => ({ s, i }))
-            .filter(({ s }) => s.weekday === weekday)
-            .map(({ i }) => i)
-          return (
-            <Card key={day} className="p-4">
-              <div className="mb-3 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <CalendarDays className="h-4 w-4 text-teal-700" />
-                  <h3 className="font-semibold text-slate-800">{day}</h3>
-                  {list.length === 0 ? <Badge>Day off</Badge> : <Badge>{list.length} session(s)</Badge>}
-                </div>
-                <Button variant="ghost" onClick={() => addSession(weekday)}>
-                  <Plus className="mr-1 h-4 w-4" /> Add
-                </Button>
-              </div>
+      <Card className="overflow-hidden">
+        <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2.5 dark:border-slate-800">
+          <div className="flex items-center gap-2">
+            <CalendarDays className="h-4 w-4 text-teal-700 dark:text-teal-400" />
+            <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">Weekly Working Hours</h3>
+          </div>
+          <span className="text-xs text-slate-400">
+            {sessions.filter((s) => s.is_active).length} active session(s)
+          </span>
+        </div>
 
-              {list.length === 0 ? (
-                <p className="rounded-lg bg-slate-50 px-3 py-4 text-sm text-slate-500">
-                  No working sessions. Appointments cannot be booked for this day.
-                </p>
-              ) : (
-                <div className="space-y-2">
-                  {indices.map((index) => {
-                    const s = sessions[index]
-                    return (
-                      <div key={index} className="flex flex-wrap items-end gap-2 rounded-lg border border-slate-200 p-3">
-                        <div>
-                          <label className="mb-1 block text-xs font-medium text-slate-500">Start</label>
+        <div className="divide-y divide-slate-100 dark:divide-slate-800">
+          {WEEKDAYS.map((day, weekday) => {
+            const list = grouped.get(weekday) ?? []
+            const indices = sessions
+              .map((s, i) => ({ s, i }))
+              .filter(({ s }) => s.weekday === weekday)
+              .map(({ i }) => i)
+
+            return (
+              <div key={day} className="flex flex-col gap-2 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex w-44 shrink-0 items-center justify-between gap-2">
+                  <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">{day}</span>
+                  <Badge color={list.length === 0 ? 'slate' : 'green'}>
+                    {list.length === 0 ? 'Day off' : `${list.length} slot${list.length > 1 ? 's' : ''}`}
+                  </Badge>
+                </div>
+
+                <div className="flex flex-1 flex-wrap items-center gap-2">
+                  {list.length === 0 ? (
+                    <span className="text-xs text-slate-400">No working sessions — closed for bookings</span>
+                  ) : (
+                    indices.map((index) => {
+                      const s = sessions[index]
+                      return (
+                        <div
+                          key={index}
+                          className="flex flex-wrap items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50/70 px-2 py-1 dark:border-slate-700 dark:bg-slate-800/60"
+                        >
                           <Input
                             type="time"
                             value={s.start_time}
                             onChange={(e) => updateSession(index, { start_time: e.target.value })}
+                            className="!h-7 !w-28 !px-2 !py-0.5 text-xs"
                           />
-                        </div>
-                        <Clock className="mb-2 h-4 w-4 text-slate-400" />
-                        <div>
-                          <label className="mb-1 block text-xs font-medium text-slate-500">End</label>
+                          <Clock className="h-3.5 w-3.5 text-slate-400" />
                           <Input
                             type="time"
                             value={s.end_time}
                             onChange={(e) => updateSession(index, { end_time: e.target.value })}
+                            className="!h-7 !w-28 !px-2 !py-0.5 text-xs"
                           />
+                          <label className="ml-1 flex items-center gap-1 text-xs text-slate-600 dark:text-slate-300">
+                            <input
+                              type="checkbox"
+                              checked={s.is_active}
+                              onChange={(e) => updateSession(index, { is_active: e.target.checked })}
+                            />
+                            Active
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => removeSession(index)}
+                            className="ml-1 rounded p-1 text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40"
+                            title="Remove session"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
                         </div>
-                        <label className="mb-1 flex items-center gap-2 text-sm text-slate-600">
-                          <input
-                            type="checkbox"
-                            checked={s.is_active}
-                            onChange={(e) => updateSession(index, { is_active: e.target.checked })}
-                          />
-                          Active
-                        </label>
-                        <Button variant="ghost" onClick={() => removeSession(index)}>
-                          <Trash2 className="h-4 w-4 text-red-500" />
-                        </Button>
-                      </div>
-                    )
-                  })}
+                      )
+                    })
+                  )}
                 </div>
-              )}
-            </Card>
-          )
-        })}
-      </div>
 
-      {sessions.length === 0 && (
-        <EmptyState message="No working sessions configured yet. Add a session for each working day." />
-      )}
+                <Button variant="ghost" onClick={() => addSession(weekday)} className="shrink-0 !px-2.5 !py-1 text-xs">
+                  <Plus className="mr-1 h-3.5 w-3.5" /> Add
+                </Button>
+              </div>
+            )
+          })}
+        </div>
+      </Card>
 
-      <Card className="p-4">
-        <div className="mb-3 flex items-center gap-2">
-          <CalendarDays className="h-4 w-4 text-teal-700" />
-          <h3 className="font-semibold text-slate-800">Upcoming Appointments</h3>
+      <Card className="p-3.5">
+        <div className="mb-2 flex items-center gap-2">
+          <CalendarDays className="h-4 w-4 text-teal-700 dark:text-teal-400" />
+          <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">Upcoming Appointments</h3>
           <Badge>{upcoming.length}</Badge>
         </div>
         {upcoming.length === 0 ? (
-          <p className="rounded-lg bg-slate-50 px-3 py-4 text-sm text-slate-500">
+          <p className="rounded-lg bg-slate-50 px-3 py-2.5 text-xs text-slate-500 dark:bg-slate-800/50 dark:text-slate-400">
             No upcoming appointments.
           </p>
         ) : (

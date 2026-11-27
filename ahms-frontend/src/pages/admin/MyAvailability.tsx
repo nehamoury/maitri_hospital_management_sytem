@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api, errorMessage } from '../../lib/api'
-import { Card, Badge, Table, EmptyState, Spinner, PageHeader, Button, Input } from '../../components/ui'
+import { Card, Badge, EmptyState, Spinner, PageHeader, Button, Input } from '../../components/ui'
 import { CalendarRange, CalendarCheck2, CalendarX2, Clock3 } from 'lucide-react'
 
 interface AvailabilityEntry {
@@ -59,14 +59,21 @@ export default function MyAvailability() {
   }, [entries])
 
   const badgeFor = (status: string) => {
-    if (status === 'On Leave') return 'bg-red-50 text-red-700 border-red-200'
-    if (status === 'Half Day') return 'bg-amber-50 text-amber-700 border-amber-200'
-    if (status === 'Not Scheduled') return 'bg-slate-100 text-slate-600 border-slate-200'
-    return 'bg-emerald-50 text-emerald-700 border-emerald-200'
+    if (status === 'On Leave') return 'bg-rose-100 text-rose-700 border-rose-200 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800'
+    if (status === 'Half Day') return 'bg-amber-100 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800'
+    if (status === 'Not Scheduled') return 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
+    return 'bg-emerald-100 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800'
+  }
+
+  const cardThemeFor = (status: string) => {
+    if (status === 'On Leave') return 'border-rose-200 bg-rose-50/50 dark:border-rose-900/60 dark:bg-rose-950/20'
+    if (status === 'Half Day') return 'border-amber-200 bg-amber-50/50 dark:border-amber-900/60 dark:bg-amber-950/20'
+    if (status === 'Not Scheduled') return 'border-slate-200 bg-slate-50/60 dark:border-slate-800 dark:bg-slate-900/40'
+    return 'border-emerald-200 bg-emerald-50/50 dark:border-emerald-900/60 dark:bg-emerald-950/20'
   }
 
   return (
-    <div className="space-y-6">
+    <div className="w-full space-y-5">
       <PageHeader
         title="My Availability"
         subtitle="Your working days and approved leave for the selected period."
@@ -78,79 +85,108 @@ export default function MyAvailability() {
       />
 
       {error && (
-        <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div>
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">{error}</div>
       )}
 
-      <Card className="flex flex-wrap items-end gap-3 p-4">
-        <div>
-          <label className="mb-1 block text-sm font-medium">From</label>
-          <Input
-            type="date"
-            value={from}
-            onChange={(e) => setRange((r) => ({ ...r, from: e.target.value }))}
-          />
-        </div>
-        <div>
-          <label className="mb-1 block text-sm font-medium">To</label>
-          <Input type="date" value={to} onChange={(e) => setRange((r) => ({ ...r, to: e.target.value }))} />
-        </div>
-        <Button onClick={load} disabled={loading}>
-          <CalendarRange className="mr-1 h-4 w-4" /> Show
-        </Button>
-      </Card>
-
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Card className="flex items-center gap-3 p-4">
-          <CalendarCheck2 className="h-7 w-7 text-emerald-500" />
+        <Card className="flex items-center gap-3.5 border-l-4 border-l-emerald-500 bg-emerald-50/30 p-4 dark:bg-emerald-950/15">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300">
+            <CalendarCheck2 className="h-5 w-5" />
+          </div>
           <div>
-            <p className="text-sm text-slate-500">Available</p>
-            <p className="text-xl font-semibold text-slate-800">{counts.available}</p>
+            <p className="text-xs font-medium text-slate-500">Available</p>
+            <p className="text-2xl font-bold text-emerald-700 dark:text-emerald-300">{counts.available}</p>
           </div>
         </Card>
-        <Card className="flex items-center gap-3 p-4">
-          <Clock3 className="h-7 w-7 text-amber-500" />
+        <Card className="flex items-center gap-3.5 border-l-4 border-l-amber-500 bg-amber-50/30 p-4 dark:bg-amber-950/15">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300">
+            <Clock3 className="h-5 w-5" />
+          </div>
           <div>
-            <p className="text-sm text-slate-500">Half day</p>
-            <p className="text-xl font-semibold text-slate-800">{counts.half}</p>
+            <p className="text-xs font-medium text-slate-500">Half day</p>
+            <p className="text-2xl font-bold text-amber-700 dark:text-amber-300">{counts.half}</p>
           </div>
         </Card>
-        <Card className="flex items-center gap-3 p-4">
-          <CalendarX2 className="h-7 w-7 text-red-500" />
+        <Card className="flex items-center gap-3.5 border-l-4 border-l-rose-500 bg-rose-50/30 p-4 dark:bg-rose-950/15">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-rose-100 text-rose-700 dark:bg-rose-900/50 dark:text-rose-300">
+            <CalendarX2 className="h-5 w-5" />
+          </div>
           <div>
-            <p className="text-sm text-slate-500">On leave</p>
-            <p className="text-xl font-semibold text-slate-800">{counts.leave}</p>
+            <p className="text-xs font-medium text-slate-500">On leave</p>
+            <p className="text-2xl font-bold text-rose-700 dark:text-rose-300">{counts.leave}</p>
           </div>
         </Card>
-        <Card className="flex items-center gap-3 p-4">
-          <CalendarRange className="h-7 w-7 text-slate-400" />
+        <Card className="flex items-center gap-3.5 border-l-4 border-l-slate-400 bg-slate-50/40 p-4 dark:bg-slate-900/30">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-200/70 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+            <CalendarRange className="h-5 w-5" />
+          </div>
           <div>
-            <p className="text-sm text-slate-500">Day off</p>
-            <p className="text-xl font-semibold text-slate-800">{counts.off}</p>
+            <p className="text-xs font-medium text-slate-500">Day off</p>
+            <p className="text-2xl font-bold text-slate-700 dark:text-slate-200">{counts.off}</p>
           </div>
         </Card>
       </div>
+
+      <Card className="flex flex-wrap items-end justify-between gap-4 px-5 py-3.5">
+        <div className="flex flex-wrap items-end gap-3">
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-500">From</label>
+            <Input
+              type="date"
+              value={from}
+              onChange={(e) => setRange((r) => ({ ...r, from: e.target.value }))}
+              className="!h-9 text-xs"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-500">To</label>
+            <Input
+              type="date"
+              value={to}
+              onChange={(e) => setRange((r) => ({ ...r, to: e.target.value }))}
+              className="!h-9 text-xs"
+            />
+          </div>
+          <Button onClick={load} disabled={loading} className="!h-9 !px-4 text-xs">
+            <CalendarRange className="mr-1.5 h-3.5 w-3.5" /> Show
+          </Button>
+        </div>
+        <span className="text-xs font-medium text-slate-500">{entries.length} day(s) in range</span>
+      </Card>
 
       {loading ? (
         <Spinner />
       ) : entries.length === 0 ? (
         <EmptyState message="No availability data for the selected period" />
       ) : (
-        <Table headers={['Date', 'Day', 'Status', 'Leave Type']}>
-          {entries.map((e, index) => (
-            <tr key={`${e.doctor_id}-${e.date}-${index}`}>
-              <td className="px-4 py-3">{e.date}</td>
-              <td className="px-4 py-3">{new Date(e.date + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'long' })}</td>
-              <td className="px-4 py-3">
-                <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-medium ${badgeFor(e.status)}`}>
-                  {e.status}
-                </span>
-              </td>
-              <td className="px-4 py-3">
-                {e.leave_type ? <Badge>{e.leave_type.replace('_', ' ')}</Badge> : '—'}
-              </td>
-            </tr>
-          ))}
-        </Table>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+          {entries.map((e, index) => {
+            const d = new Date(e.date + 'T00:00:00')
+            const dayShort = d.toLocaleDateString(undefined, { weekday: 'short' })
+            const dateLabel = d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })
+            return (
+              <div
+                key={`${e.doctor_id}-${e.date}-${index}`}
+                className={`flex min-h-[92px] flex-col justify-between rounded-xl border p-3.5 transition-shadow hover:shadow-sm ${cardThemeFor(e.status)}`}
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    {dayShort}
+                  </span>
+                  <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">{dateLabel}</span>
+                </div>
+                <div className="mt-2.5 flex flex-col gap-1">
+                  <span className={`inline-flex w-fit rounded-full border px-2 py-0.5 text-[11px] font-semibold ${badgeFor(e.status)}`}>
+                    {e.status}
+                  </span>
+                  {e.leave_type && (
+                    <Badge color="amber">{e.leave_type.replace('_', ' ')}</Badge>
+                  )}
+                </div>
+              </div>
+            )
+          })}
+        </div>
       )}
 
       <p className="text-xs text-slate-500">

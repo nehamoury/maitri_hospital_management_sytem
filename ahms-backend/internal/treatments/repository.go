@@ -326,14 +326,14 @@ func (r *repository) FindProcedureType(id uuid.UUID) (*models.ProcedureType, err
 func (r *repository) TherapistExists(userID uuid.UUID) (bool, error) {
 	var count int64
 	err := r.db.Model(&models.User{}).Joins("JOIN roles ON roles.id = users.role_id").
-		Where("users.id = ? AND roles.name = ? AND users.is_active = true", userID, models.RoleTherapist).Count(&count).Error
+		Where("users.id = ? AND roles.name IN ? AND users.is_active = true", userID, []string{models.RoleTherapist, models.RolePanchakarmaDoctor, models.RoleDoctor}).Count(&count).Error
 	return count > 0, err
 }
 
 func (r *repository) TherapistEligibility(userID, procedureTypeID uuid.UUID) (bool, string, error) {
 	var user models.User
 	if err := r.db.Joins("JOIN roles ON roles.id = users.role_id").
-		Where("users.id = ? AND users.is_active = true AND roles.name = ?", userID, models.RoleTherapist).First(&user).Error; err != nil {
+		Where("users.id = ? AND users.is_active = true AND roles.name IN ?", userID, []string{models.RoleTherapist, models.RolePanchakarmaDoctor, models.RoleDoctor}).First(&user).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return false, "user is not an active therapist", nil
 		}
@@ -387,7 +387,7 @@ func (r *repository) ListProcedureTypes() ([]models.ProcedureType, error) {
 
 func (r *repository) ListTherapists() ([]models.User, error) {
 	var users []models.User
-	err := r.db.Joins("JOIN roles ON roles.id = users.role_id").Where("roles.name = ? AND users.is_active = true", models.RoleTherapist).Order("users.full_name asc").Find(&users).Error
+	err := r.db.Joins("JOIN roles ON roles.id = users.role_id").Where("roles.name IN ? AND users.is_active = true", []string{models.RoleTherapist, models.RolePanchakarmaDoctor, models.RoleDoctor}).Order("users.full_name asc").Find(&users).Error
 	return users, err
 }
 

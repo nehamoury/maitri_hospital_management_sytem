@@ -83,14 +83,6 @@ export interface NavSection {
 
 const navSections: NavSection[] = [
   {
-    label: 'My Workspace',
-    items: [
-      { to: '/admin/my-schedule', label: 'My Schedule', icon: Calendar, perm: 'doctor.schedule.self', roles: ['DOCTOR', 'PANCHAKARMA_DOCTOR'] },
-      { to: '/admin/my-leave', label: 'My Leave', icon: ClipboardList, perm: 'doctor.view', roles: ['DOCTOR', 'PANCHAKARMA_DOCTOR'] },
-      { to: '/admin/my-availability', label: 'My Availability', icon: Activity, perm: 'doctor.view', roles: ['DOCTOR', 'PANCHAKARMA_DOCTOR'] },
-    ],
-  },
-  {
     label: 'Overview',
     items: [
       { to: '/admin', label: 'Dashboard', icon: LayoutDashboard, end: true, perm: 'dashboard.view', pageKey: 'dashboard' },
@@ -257,6 +249,14 @@ const navSections: NavSection[] = [
       { to: '/admin/roles', label: 'Roles & Permissions', icon: ShieldCheck, anyPerms: ['role.view', 'role.manage'], roles: ['SUPER_ADMIN'] },
       { to: '/admin/page-management', label: 'Page Management', icon: Settings, perm: 'config.manage', roles: ['SUPER_ADMIN'] },
       { to: '/admin/audit', label: 'Audit Logs', icon: FileText, perm: 'audit.view', roles: ['SUPER_ADMIN', 'HOSPITAL_ADMIN'] },
+    ],
+  },
+  {
+    label: 'My Workspace',
+    items: [
+      { to: '/admin/my-schedule', label: 'My Schedule', icon: Calendar, perm: 'doctor.schedule.self', roles: ['DOCTOR', 'PANCHAKARMA_DOCTOR'] },
+      { to: '/admin/my-leave', label: 'My Leave', icon: ClipboardList, perm: 'doctor.view', roles: ['DOCTOR', 'PANCHAKARMA_DOCTOR'] },
+      { to: '/admin/my-availability', label: 'My Availability', icon: Activity, perm: 'doctor.view', roles: ['DOCTOR', 'PANCHAKARMA_DOCTOR'] },
     ],
   },
 ]

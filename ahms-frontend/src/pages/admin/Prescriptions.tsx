@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useParams, Link } from 'react-router-dom'
+import { useParams, Link, useNavigate } from 'react-router-dom'
 import { api, errorMessage, openPrescriptionPrint, openDocPrint } from '../../lib/api'
 import { Can, useCan } from '../../lib/can'
 import { Badge, Spinner, PageHeader, Button, Input, Field } from '../../components/ui'
@@ -16,6 +16,7 @@ import {
   Clock,
   ClipboardList,
   Sparkles,
+  CheckCircle2,
 } from 'lucide-react'
 import { toast } from 'sonner'
 
@@ -53,6 +54,7 @@ interface Encounter {
   doctor_name: string
   encounter_type: string
   visit_type: string
+  status?: string
 }
 
 const emptyItem = (): Omit<RxItem, 'dispensed_qty'> => ({
@@ -72,13 +74,30 @@ export default function Prescriptions() {
   const { can } = useCan()
   const canWrite = can('prescription.create')
   const [prescription, setPrescription] = useState<Prescription | null>(null)
+  const navigate = useNavigate()
   const [encounter, setEncounter] = useState<Encounter | null>(null)
   const [loaded, setLoaded] = useState(false)
   const [error, setError] = useState('')
   const [showForm, setShowForm] = useState(false)
   const [loading, setLoading] = useState(false)
+  const [completing, setCompleting] = useState(false)
   const [notes, setNotes] = useState('')
   const [items, setItems] = useState([emptyItem()])
+
+  const completeConsultation = async () => {
+    if (!id) return
+    setCompleting(true)
+    setError('')
+    try {
+      await api.patch(`/encounters/${id}/status`, { status: 'COMPLETED' })
+      toast.success('Consultation completed! Appointment & Queue updated.')
+      navigate('/admin/encounters')
+    } catch (err) {
+      setError(errorMessage(err, 'Failed to complete consultation'))
+    } finally {
+      setCompleting(false)
+    }
+  }
 
   const load = () => {
     Promise.all([
@@ -235,6 +254,19 @@ export default function Prescriptions() {
                 </Button>
               </Link>
             </Can>
+            {encounter?.status !== 'COMPLETED' && (
+              <Can permission="consultation.create">
+                <Button
+                  variant="primary"
+                  disabled={completing}
+                  onClick={completeConsultation}
+                  className="!gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>{completing ? 'Completing...' : 'Complete Consultation'}</span>
+                </Button>
+              </Can>
+            )}
             <Can permission="prescription.create">
               <Button
                 variant={showForm ? 'secondary' : 'primary'}

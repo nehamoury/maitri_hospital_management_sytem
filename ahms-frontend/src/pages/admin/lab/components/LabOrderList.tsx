@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
-import { labApi } from '@/lib/api'
+import { api, labApi } from '@/lib/api'
 import type { LabOrderListItem, LabOrder } from '@/lib/api'
 import { LabStatusBadge } from './LabStatusBadge'
 import { printLabRequisitionSlip } from '@/lib/patientPrint'
@@ -19,10 +19,20 @@ import {
   FileText
 } from 'lucide-react'
 
+export interface AdvisedLabItem {
+  encounter_id: string
+  patient_id: string
+  patient_name: string
+  uhid: string
+  doctor_name: string
+  visit_date: string
+  investigations: string[]
+}
+
 interface Props {
   tabFilter?: 'requests' | 'collection' | 'assignment' | 'results' | 'reports'
   onSelect: (id: string) => void
-  onOpenCreate?: () => void
+  onOpenCreate?: (advised?: AdvisedLabItem) => void
   onOpenCollect?: (id: string) => void
   onOpenResult?: (order: LabOrder) => void
   onOpenReview?: (id: string) => void
@@ -55,6 +65,8 @@ export function LabOrderList({
   canReview = true,
 }: Props) {
   const [orders, setOrders] = useState<LabOrderListItem[]>([])
+  const [advisedLabs, setAdvisedLabs] = useState<AdvisedLabItem[]>([])
+  const [selectedAdvised, setSelectedAdvised] = useState<AdvisedLabItem | null>(null)
   const [loading, setLoading] = useState(false)
   const [printingId, setPrintingId] = useState<string | null>(null)
 
@@ -84,6 +96,68 @@ export function LabOrderList({
   useEffect(() => {
     load()
   }, [load])
+
+  // Discover doctor-advised Lab & Diagnostic Investigations from OPD consultations
+  useEffect(() => {
+    if (tabFilter !== 'requests') {
+      setAdvisedLabs([])
+      return
+    }
+    let cancelled = false
+    api.get<{ data: any[] }>('/encounters')
+      .then(async (res) => {
+        if (cancelled) return
+        const orderedPatientIds = new Set(orders.map((o: any) => o.patient_id).filter(Boolean))
+        const orderedUhids = new Set(orders.map((o: any) => o.patient_uhid).filter(Boolean))
+        const orderedEncounterIds = new Set(orders.map((o: any) => o.encounter_id).filter(Boolean))
+        const recentEncs = (res.data?.data || [])
+          .filter(
+            (e) =>
+              e.status !== 'CANCELLED' &&
+              !orderedPatientIds.has(e.patient_id) &&
+              !orderedUhids.has(e.uhid) &&
+              !orderedEncounterIds.has(e.id),
+          )
+          .slice(0, 15)
+        const results = await Promise.allSettled(
+          recentEncs.map((e) => api.get<{ data: any }>(`/encounters/${e.id}/consultation`)),
+        )
+        if (cancelled) return
+        const items: AdvisedLabItem[] = []
+        results.forEach((r, idx) => {
+          if (r.status !== 'fulfilled' || !r.value.data?.data) return
+          const con = r.value.data.data
+          const enc = recentEncs[idx]
+          const invs: string[] = Array.isArray(con.investigations) ? con.investigations.filter(Boolean) : []
+          if (invs.length === 0) return
+          items.push({
+            encounter_id: enc.id,
+            patient_id: enc.patient_id,
+            patient_name: enc.patient_name,
+            uhid: enc.uhid,
+            doctor_name: enc.doctor_name,
+            visit_date: enc.visit_date,
+            investigations: invs,
+          })
+        })
+        setAdvisedLabs(items)
+      })
+      .catch(() => { })
+    return () => { cancelled = true }
+  }, [tabFilter, orders])
+
+  const filteredAdvised = useMemo(() => {
+    if (tabFilter !== 'requests' || status) return []
+    if (!search.trim()) return advisedLabs
+    const q = search.trim().toLowerCase()
+    return advisedLabs.filter(
+      (a) =>
+        a.patient_name.toLowerCase().includes(q) ||
+        a.uhid.toLowerCase().includes(q) ||
+        a.doctor_name.toLowerCase().includes(q) ||
+        a.investigations.some((t) => t.toLowerCase().includes(q)),
+    )
+  }, [advisedLabs, tabFilter, status, search])
 
   // Filtered orders according to tab and search
   const filteredOrders = useMemo(() => {
@@ -305,7 +379,7 @@ export function LabOrderList({
 
             {tabFilter === 'requests' && canOrder && onOpenCreate && (
               <button
-                onClick={onOpenCreate}
+                onClick={() => onOpenCreate()}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#25388c] hover:bg-[#1b2b73] text-white text-xs font-bold shadow-xs cursor-pointer"
               >
                 <CalendarPlus className="h-4 w-4" />
@@ -339,7 +413,7 @@ export function LabOrderList({
                     </div>
                   </td>
                 </tr>
-              ) : paginatedOrders.length === 0 ? (
+              ) : paginatedOrders.length === 0 && filteredAdvised.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-16 text-center text-slate-500">
                     <div className="flex flex-col items-center justify-center gap-2">
@@ -358,7 +432,7 @@ export function LabOrderList({
                       </p>
                       {tabFilter === 'requests' && onOpenCreate && canOrder && (
                         <button
-                          onClick={onOpenCreate}
+                          onClick={() => onOpenCreate()}
                           className="mt-3 px-4 py-2 text-xs font-bold rounded-xl bg-[#25388c] text-white cursor-pointer"
                         >
                           + Book New Lab Test
@@ -368,7 +442,50 @@ export function LabOrderList({
                   </td>
                 </tr>
               ) : (
-                paginatedOrders.map((o) => {
+                <>
+                  {filteredAdvised.map((adv) => (
+                    <tr
+                      key={`adv-${adv.encounter_id}`}
+                      onClick={() => setSelectedAdvised(adv)}
+                      className="cursor-pointer bg-amber-50/30 hover:bg-amber-50/70 dark:bg-amber-950/10 dark:hover:bg-amber-950/30 transition-colors"
+                    >
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <span className="inline-flex items-center rounded-md bg-amber-100 px-2 py-0.5 font-mono text-[11px] font-bold text-amber-800 dark:bg-amber-900/50 dark:text-amber-300">
+                          ADVISED
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <div className="font-semibold text-slate-800 dark:text-white">{adv.patient_name}</div>
+                        <div className="font-mono text-xs text-slate-400">{adv.uhid}</div>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">ROUTINE</span>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <span className="font-semibold text-slate-800 dark:text-slate-200">{adv.investigations.length}</span>
+                        <span className="ml-1.5 text-xs text-slate-500">({adv.investigations.slice(0, 2).join(', ')}{adv.investigations.length > 2 ? '…' : ''})</span>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <span className="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
+                          Doctor Advised
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-4 text-xs text-slate-600 dark:text-slate-300">{adv.doctor_name}</td>
+                      <td className="py-3.5 px-4 text-right">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setSelectedAdvised(adv)
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg bg-[#25388c] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#1e2d70]"
+                        >
+                          <Eye className="h-3.5 w-3.5" /> View
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                  {paginatedOrders.map((o) => {
                   return (
                     <tr key={o.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
                       {/* Order No */}
@@ -509,7 +626,8 @@ export function LabOrderList({
                       </td>
                     </tr>
                   )
-                })
+                })}
+                </>
               )}
             </tbody>
           </table>
@@ -540,6 +658,70 @@ export function LabOrderList({
           </div>
         )}
       </div>
+
+      {selectedAdvised && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+          onClick={() => setSelectedAdvised(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-xl dark:border-slate-800 dark:bg-slate-900 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
+              <div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">{selectedAdvised.patient_name}</h3>
+                <p className="text-xs text-slate-500">
+                  {selectedAdvised.uhid} • Advised by {selectedAdvised.doctor_name}
+                </p>
+              </div>
+              <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
+                Doctor Advised
+              </span>
+            </div>
+
+            <div>
+              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
+                Advised Lab & Diagnostic Tests
+              </p>
+              <ul className="space-y-1.5">
+                {selectedAdvised.investigations.map((testName) => (
+                  <li
+                    key={testName}
+                    className="flex items-center gap-2 rounded-lg border border-slate-100 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-800 dark:border-slate-800 dark:bg-slate-800/50 dark:text-slate-100"
+                  >
+                    <FlaskConical className="h-4 w-4 text-[#25388c] dark:text-teal-400" />
+                    {testName}
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="flex justify-end gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setSelectedAdvised(null)}
+                className="rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
+              >
+                Close
+              </button>
+              {onOpenCreate && canOrder && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const item = selectedAdvised
+                    setSelectedAdvised(null)
+                    onOpenCreate(item)
+                  }}
+                  className="rounded-xl bg-[#25388c] px-4 py-2 text-xs font-bold text-white hover:bg-[#1e2d70]"
+                >
+                  + Book Lab Test
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

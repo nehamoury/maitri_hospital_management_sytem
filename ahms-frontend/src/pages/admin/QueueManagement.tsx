@@ -76,6 +76,7 @@ export default function QueueManagement() {
   const [dateFilter, setDateFilter] = useState<'today' | 'all'>('today')
   const [lastAnnounced, setLastAnnounced] = useState<string>('')
   const [actionBusyId, setActionBusyId] = useState('')
+  const [skippedIds, setSkippedIds] = useState<Set<string>>(new Set())
 
   // Issue Token Form State
   const [patientSearch, setPatientSearch] = useState('')
@@ -135,7 +136,7 @@ export default function QueueManagement() {
           }
         })
 
-      setEncounters([...allEncounters, ...apptItems])
+      setEncounters([...allEncounters, ...apptItems].map((e) => (skippedIds.has(e.id) ? { ...e, skipped: true } : e)))
       setPatients(patRes.data.data || [])
       setDoctors(docsList)
       setDepartments(deptsList)
@@ -173,6 +174,10 @@ export default function QueueManagement() {
   const completedList = displayedEncounters.filter((e) => e.status === 'COMPLETED')
   const inConsultList = displayedEncounters.filter((e) => e.status === 'IN_CONSULTATION')
   const waitingList = displayedEncounters.filter((e) => e.status === 'WAITING' || e.status === 'REGISTERED')
+  const callableWaitingList = waitingList.filter((e) => {
+    const d = e.visit_date ? e.visit_date.slice(0, 10) : ''
+    return !d || d <= todayStr
+  })
   const skippedCount = displayedEncounters.filter((e) => e.skipped).length
 
   const servedPercentage = totalIssued > 0 ? Math.round((completedList.length / totalIssued) * 100) : 0
@@ -180,8 +185,8 @@ export default function QueueManagement() {
   // Currently Serving Encounter
   const currentServing = inConsultList[0] || null
 
-  // Next in Queue
-  const upNextList = waitingList.slice(0, 3)
+  // Next in Queue (only today / due patients, not future-dated appointments)
+  const upNextList = callableWaitingList.slice(0, 3)
 
   // Voice Synthesizer / Audio Chime for announcing tokens
   const announceTokenAudio = (token: number, patientName: string, doctorOrRoom: string = 'Consultation Room', deptName?: string) => {
@@ -201,11 +206,11 @@ export default function QueueManagement() {
 
   // Action: Call Next Patient
   const handleCallNext = async () => {
-    if (waitingList.length === 0) {
-      alert('No patients currently waiting in queue.')
+    if (callableWaitingList.length === 0) {
+      alert('No patients currently waiting for today.')
       return
     }
-    const nextPatient = waitingList[0]
+    const nextPatient = callableWaitingList[0]
     setActionBusyId(nextPatient.id)
     try {
       if (currentServing) {
@@ -257,11 +262,12 @@ export default function QueueManagement() {
       if (enc.status === 'IN_CONSULTATION') {
         await api.patch(`/encounters/${enc.id}/status`, { status: 'WAITING' })
       }
+      setSkippedIds((prev) => new Set(prev).add(enc.id))
       setEncounters((prev) =>
         prev.map((item) => (item.id === enc.id ? { ...item, skipped: true } : item))
       )
-      if (waitingList.length > 1 && enc.status === 'IN_CONSULTATION') {
-        const nextInLine = waitingList.find((w) => w.id !== enc.id)
+      if (callableWaitingList.length > 1 && enc.status === 'IN_CONSULTATION') {
+        const nextInLine = callableWaitingList.find((w) => w.id !== enc.id)
         if (nextInLine) {
           await api.patch(`/encounters/${nextInLine.id}/status`, { status: 'IN_CONSULTATION' })
           announceTokenAudio(nextInLine.token_number, nextInLine.patient_name || 'Patient', nextInLine.doctor_name ? `Dr. ${nextInLine.doctor_name}` : 'Consultation Room', nextInLine.department_name)
@@ -908,24 +914,32 @@ export default function QueueManagement() {
                     </div>
 
                     <div className="flex items-center gap-1.5">
-                      <button
-                        onClick={() => handleServeSpecific(item)}
-                        disabled={!!actionBusyId}
-                        className="inline-flex items-center gap-1 rounded-xl bg-teal-600 hover:bg-teal-700 text-white px-3 py-1.5 text-xs font-semibold shadow-xs transition-all cursor-pointer"
-                        title="Serve This Patient Now"
-                      >
-                        <Volume2 className="h-3.5 w-3.5" />
-                        <span>Serve</span>
-                      </button>
+                      {item.visit_date && item.visit_date.slice(0, 10) > todayStr ? (
+                        <span className="inline-flex items-center gap-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-xs font-semibold">
+                          Scheduled: {item.visit_date.slice(0, 10)}
+                        </span>
+                      ) : (
+                        <>
+                          <button
+                            onClick={() => handleServeSpecific(item)}
+                            disabled={!!actionBusyId}
+                            className="inline-flex items-center gap-1 rounded-xl bg-teal-600 hover:bg-teal-700 text-white px-3 py-1.5 text-xs font-semibold shadow-xs transition-all cursor-pointer"
+                            title="Serve This Patient Now"
+                          >
+                            <Volume2 className="h-3.5 w-3.5" />
+                            <span>Serve</span>
+                          </button>
 
-                      <button
-                        onClick={() => handleSkipPatient(item)}
-                        disabled={!!actionBusyId}
-                        className="p-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 transition-colors cursor-pointer"
-                        title="Patient not present in waiting room? Skip"
-                      >
-                        <SkipForward className="h-4 w-4" />
-                      </button>
+                          <button
+                            onClick={() => handleSkipPatient(item)}
+                            disabled={!!actionBusyId}
+                            className="p-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 transition-colors cursor-pointer"
+                            title="Patient not present in waiting room? Skip"
+                          >
+                            <SkipForward className="h-4 w-4" />
+                          </button>
+                        </>
+                      )}
                     </div>
                   </div>
                 </div>

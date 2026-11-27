@@ -43,7 +43,13 @@ export interface PatientSlipData {
   room_no?: string
   treatment_summary?: string
   doctor_assigned?: string
+  encounter_type?: string
+  visit_type?: string
+  referred_ipd?: boolean
+  token_number?: number
+  diagnosis?: string
   clinical_status?: string
+  encounter_id?: string
 }
 
 const escBlank = (s?: string | number | null) => {
@@ -72,10 +78,10 @@ const esc = (s?: string | number | null) => {
  * Matching the official physical hospital OPD slip (Maitri College of Ayurvedic Medical & Research Institute)
  */
 export async function printPatientSlip(patient: PatientSlipData) {
-  let fullPatient = patient
+  let fullPatient = { ...patient }
 
   // If some crucial fields like address/vitals are missing and ID is present, fetch complete record
-  if (patient.id && (!patient.address && !patient.blood_pressure && !patient.emergency_contact)) {
+  if (patient.id && (!patient.address || !patient.blood_pressure || !patient.age)) {
     try {
       const res = await api.get<{ data: PatientSlipData }>(`/patients/${patient.id}`)
       if (res.data?.data) {
@@ -84,6 +90,46 @@ export async function printPatientSlip(patient: PatientSlipData) {
     } catch {
       // fallback to existing data
     }
+  }
+
+  // Resolve latest/target encounter + consultation + prescription so completed OPD details print on the same O.P.D. SLIP
+  let encounterId = patient.encounter_id
+  if (!encounterId && fullPatient.id) {
+    try {
+      const encListRes = await api.get<{ data: any[] }>(`/encounters?patient_id=${fullPatient.id}`)
+      const activeEncs = (encListRes.data?.data || []).filter((e) => e.status !== 'CANCELLED')
+      if (activeEncs.length > 0) {
+        encounterId = activeEncs[0].id
+      }
+    } catch {
+      // non-blocking
+    }
+  }
+
+  let consultation: any = null
+  let prescription: any = null
+  if (encounterId) {
+    const [encRes, conRes, rxRes] = await Promise.allSettled([
+      api.get<{ data: any }>(`/encounters/${encounterId}`),
+      api.get<{ data: any }>(`/encounters/${encounterId}/consultation`),
+      api.get<{ data: any }>(`/encounters/${encounterId}/prescriptions`),
+    ])
+    if (encRes.status === 'fulfilled' && encRes.value.data?.data) {
+      const enc = encRes.value.data.data
+      fullPatient.department_name = fullPatient.department_name || enc.department_name
+      fullPatient.doctor_assigned = fullPatient.doctor_assigned || enc.doctor_name
+      fullPatient.token_number = fullPatient.token_number || enc.token_number
+    }
+    if (conRes.status === 'fulfilled' && conRes.value.data?.data) {
+      consultation = conRes.value.data.data
+    }
+    if (rxRes.status === 'fulfilled' && rxRes.value.data?.data) {
+      prescription = rxRes.value.data.data
+    }
+  }
+
+  if (fullPatient.department_name && !fullPatient.room_no) {
+    fullPatient.room_no = getOpdRoomByDept(fullPatient.department_name)
   }
 
   const w = window.open('', '_blank', 'width=860,height=980')
@@ -529,11 +575,61 @@ export async function printPatientSlip(patient: PatientSlipData) {
 
       <!-- Right Column (~77% width) -->
       <div class="clinical-right-pane">
-        ${fullPatient.remarks ? `<div class="rx-notes">${esc(fullPatient.remarks)}</div>` : ''}
+        ${(() => {
+          const blocks: string[] = []
+          if (consultation) {
+            if (consultation.chief_complaints) {
+              blocks.push(`<div style="margin-bottom:8px;"><strong style="color:#0E4F7D;">Chief Complaints:</strong> ${esc(consultation.chief_complaints)}</div>`)
+            }
+            if (Array.isArray(consultation.diagnoses) && consultation.diagnoses.length > 0) {
+              const diagList = consultation.diagnoses.map((d: any) => d.diagnosis).filter(Boolean).join(', ')
+              if (diagList) {
+                blocks.push(`<div style="margin-bottom:8px;"><strong style="color:#0E4F7D;">Diagnosis:</strong> ${esc(diagList)}</div>`)
+              }
+            }
+            if (consultation.examination) {
+              blocks.push(`<div style="margin-bottom:8px;"><strong style="color:#0E4F7D;">Examination:</strong> ${esc(consultation.examination)}</div>`)
+            }
+            if (consultation.clinical_notes) {
+              blocks.push(`<div style="margin-bottom:8px;"><strong style="color:#0E4F7D;">Clinical Notes:</strong> ${esc(consultation.clinical_notes)}</div>`)
+            }
+            if (consultation.treatment_plan) {
+              blocks.push(`<div style="margin-bottom:8px;"><strong style="color:#0E4F7D;">Treatment Plan:</strong> ${esc(consultation.treatment_plan)}</div>`)
+            }
+          }
+          if (prescription && Array.isArray(prescription.items) && prescription.items.length > 0) {
+            const rxRows = prescription.items
+              .map((it: any) => {
+                const details = [it.formulation, it.dose, it.frequency, it.duration ? `${it.duration} days` : '', it.anupana ? `Anupana: ${it.anupana}` : '', it.instructions]
+                  .filter(Boolean)
+                  .join(' • ')
+                return `<li style="margin-bottom:4px;"><strong>${esc(it.medicine)}</strong>${details ? ` <span style="color:#334155;">(${esc(details)})</span>` : ''}</li>`
+              })
+              .join('')
+            blocks.push(`<div style="margin-top:6px;margin-bottom:8px;"><div style="font-weight:800;color:#0E4F7D;margin-bottom:4px;">℞ Prescription (Medicines):</div><ol style="margin:0;padding-left:18px;">${rxRows}</ol></div>`)
+            if (prescription.notes) {
+              blocks.push(`<div style="margin-bottom:8px;"><strong style="color:#0E4F7D;">Rx Advice / Regimen:</strong> ${esc(prescription.notes)}</div>`)
+            }
+          }
+          if (consultation?.diet_pathya || consultation?.diet_apathya) {
+            const diet = [
+              consultation.diet_pathya ? `Pathya: ${consultation.diet_pathya}` : '',
+              consultation.diet_apathya ? `Apathya: ${consultation.diet_apathya}` : '',
+            ].filter(Boolean).join(' | ')
+            blocks.push(`<div style="margin-bottom:8px;"><strong style="color:#0E4F7D;">Diet:</strong> ${esc(diet)}</div>`)
+          }
+          if (consultation?.follow_up_date) {
+            blocks.push(`<div style="margin-bottom:8px;"><strong style="color:#0E4F7D;">Follow-up Date:</strong> ${esc(new Date(consultation.follow_up_date).toLocaleDateString('en-IN'))}</div>`)
+          }
+          if (blocks.length > 0) {
+            return `<div class="rx-notes" style="font-size:11.5px;line-height:1.5;">${blocks.join('')}</div>`
+          }
+          return fullPatient.remarks ? `<div class="rx-notes">${esc(fullPatient.remarks)}</div>` : ''
+        })()}
 
         <div class="doctor-signature-slot">
           <div class="signature-line">
-            हस्ताक्षर चिकित्सक (Consulting Vaidya / Doctor)
+            हस्ताक्षर चिकित्सक (Consulting Vaidya / Doctor)${fullPatient.doctor_assigned ? `<div style="font-size:9.5px;color:#0E4F7D;margin-top:2px;">${esc(fullPatient.doctor_assigned)}</div>` : ''}
           </div>
         </div>
       </div>
@@ -580,25 +676,42 @@ export function printPatientsList(patients: PatientSlipData[], filterQuery?: str
     .map((p, idx) => {
       const addr = [p.city, p.state].filter(Boolean).join(', ') || p.address || '—'
       const reg = p.created_at ? new Date(p.created_at).toLocaleDateString('en-IN') : '—'
-      const genderAge = [p.gender || '—', p.age ? `${p.age}y` : ''].filter(Boolean).join(' / ')
-      const blood = p.blood_group || '—'
-      const treatment = p.treatment_summary || p.chronic_diseases || 'General OPD'
+      const genderLabel = p.gender ? p.gender.charAt(0).toUpperCase() + p.gender.slice(1).toLowerCase() : '—'
+      const ageLabel = p.age ? `${p.age} yrs` : '—'
+      const treatment = p.diagnosis || p.treatment_summary || p.chronic_diseases || 'General OPD'
       const doctor = p.doctor_assigned || p.referred_by || '—'
+      const encType = (p.encounter_type || 'OPD').toUpperCase()
+      const isRepeat = (p.visit_type || '').toUpperCase() === 'REPEAT' || (p.visit_type || '').toUpperCase() === 'FOLLOW_UP'
+      const visitTag = `${p.referred_ipd ? 'Refer IPD' : encType} · ${isRepeat ? 'Repeat' : 'New'}`
 
       return `<tr>
         <td style="text-align: center; color: #64748B;">${idx + 1}</td>
-        <td style="font-weight: 700; color: #0F766E;">${esc(p.uhid)}</td>
+        <td style="text-align: center; color: #475569; font-size: 10px;">${reg}</td>
+        <td style="font-weight: 700; color: #0F766E;">${esc(p.uhid)}${p.token_number ? ` <span style="color:#64748B;font-weight:500;">(#${p.token_number})</span>` : ''}</td>
         <td style="font-weight: 700; color: #0F172A;">${esc(p.full_name)}</td>
-        <td>${esc(genderAge)}</td>
-        <td style="text-align: center; font-weight: 700; color: #B91C1C;">${esc(blood)}</td>
+        <td style="text-align: center; font-weight: 600;">${esc(ageLabel)}</td>
+        <td style="text-align: center;">${esc(genderLabel)}</td>
         <td>${esc(p.mobile)}</td>
         <td>${esc(addr)}</td>
         <td>${esc(treatment)}</td>
         <td>${esc(doctor)}</td>
-        <td style="text-align: center; color: #475569; font-size: 10px;">${reg}</td>
+        <td style="text-align: center; font-weight: 600; color: #0F766E;">${esc(visitTag)}</td>
       </tr>`
     })
     .join('')
+
+  const isRepeatPatient = (p: PatientSlipData) => {
+    const vt = (p.visit_type || '').toUpperCase()
+    return vt === 'REPEAT' || vt === 'FOLLOW_UP'
+  }
+  const newPatients = patients.filter((p) => !isRepeatPatient(p))
+  const repeatPatients = patients.filter((p) => isRepeatPatient(p))
+  const newMale = newPatients.filter((p) => (p.gender || '').toLowerCase() === 'male').length
+  const newFemale = newPatients.filter((p) => (p.gender || '').toLowerCase() === 'female').length
+  const repeatMale = repeatPatients.filter((p) => (p.gender || '').toLowerCase() === 'male').length
+  const repeatFemale = repeatPatients.filter((p) => (p.gender || '').toLowerCase() === 'female').length
+  const ipdCount = patients.filter((p) => p.referred_ipd || (p.encounter_type || '').toUpperCase() === 'IPD').length
+  const opdCount = patients.length - ipdCount
 
   const html = `<!doctype html>
 <html lang="en">
@@ -711,20 +824,48 @@ export function printPatientsList(patients: PatientSlipData[], filterQuery?: str
     <thead>
       <tr>
         <th style="width: 3%; text-align: center;">#</th>
-        <th style="width: 11%;">UHID</th>
-        <th style="width: 14%;">Patient Name</th>
-        <th style="width: 9%;">Gender / Age</th>
-        <th style="width: 6%; text-align: center;">Blood</th>
-        <th style="width: 11%;">Mobile</th>
-        <th style="width: 15%;">Address / City</th>
-        <th style="width: 13%;">Treatment / Complaint</th>
-        <th style="width: 11%;">Doctor Assigned</th>
-        <th style="width: 7%; text-align: center;">Reg. Date</th>
+        <th style="width: 7%; text-align: center;">Date</th>
+        <th style="width: 9%;">OPD / UHID</th>
+        <th style="width: 13%;">Patient Name</th>
+        <th style="width: 6%; text-align: center;">Age</th>
+        <th style="width: 7%; text-align: center;">Gender</th>
+        <th style="width: 10%;">Mobile</th>
+        <th style="width: 13%;">Address</th>
+        <th style="width: 13%;">Diagnosis / Treatment</th>
+        <th style="width: 10%;">Doctor Assigned</th>
+        <th style="width: 9%; text-align: center;">Visit Type</th>
       </tr>
     </thead>
     <tbody>
       ${rowsHtml}
     </tbody>
+    <tfoot>
+      <tr style="background: #F0FDFA; border-top: 2px solid #0F766E;">
+        <td colspan="3" rowspan="2" style="font-weight: 800; color: #0F766E; padding: 8px; vertical-align: middle; font-size: 12px;">
+          Total: ${patients.length}
+        </td>
+        <td colspan="3" style="font-weight: 700; color: #0F172A; padding: 6px 8px;">
+          New Patients: ${newPatients.length}
+        </td>
+        <td colspan="3" style="font-size: 10px; color: #334155; padding: 6px 8px;">
+          Male: <strong>${newMale}</strong> &nbsp;&nbsp; Female: <strong>${newFemale}</strong>
+        </td>
+        <td colspan="2" style="font-weight: 700; color: #0F766E; text-align: right; padding: 6px 8px;">
+          OPD Visits: ${opdCount}
+        </td>
+      </tr>
+      <tr style="background: #F8FAFC; border-bottom: 2px solid #0F766E;">
+        <td colspan="3" style="font-weight: 700; color: #0F172A; padding: 6px 8px;">
+          Repeat Patients: ${repeatPatients.length}
+        </td>
+        <td colspan="3" style="font-size: 10px; color: #334155; padding: 6px 8px;">
+          Male: <strong>${repeatMale}</strong> &nbsp;&nbsp; Female: <strong>${repeatFemale}</strong>
+        </td>
+        <td colspan="2" style="font-weight: 700; color: #B45309; text-align: right; padding: 6px 8px;">
+          Refer IPD / IPD: ${ipdCount}
+        </td>
+      </tr>
+    </tfoot>
   </table>
 
   <div class="foot">
@@ -1304,118 +1445,38 @@ export function printAppointmentSlip(appt: AppointmentSlipData) {
           </div>` : ''}
           ${appt.patient_mobile ? `
           <div class="data-row">
-            <span class="data-key">Contact Mobile:</span>
+            <span class="data-key">Mobile:</span>
             <span class="data-val font-mono">+91 ${esc(appt.patient_mobile)}</span>
           </div>` : ''}
-          <div class="data-row">
-            <span class="data-key">Registration Type:</span>
-            <span class="data-val">Walk-In OPD Visit</span>
-          </div>
         </div>
 
         <!-- Doctor & Department Card -->
         <div class="info-card">
           <div class="info-card-header">
-            <span>🩺 परामर्शदाता चिकित्सक (Doctor & Wing)</span>
+            <span>🩺 Doctor & Department</span>
           </div>
           <div class="data-row">
-            <span class="data-key">Consulting Doctor:</span>
+            <span class="data-key">Doctor:</span>
             <span class="data-val data-val-highlight">${cleanDoc}</span>
           </div>
           <div class="data-row">
             <span class="data-key">Department:</span>
             <span class="data-val data-val-dept">${deptUpper}</span>
           </div>
-          ${appt.specialization ? `
           <div class="data-row">
-            <span class="data-key">Specialization:</span>
-            <span class="data-val">${esc(appt.specialization)}</span>
-          </div>` : ''}
-          <div class="data-row">
-            <span class="data-key">Room Number:</span>
+            <span class="data-key">Room No:</span>
             <span class="data-val data-val-highlight" style="color: #0F766E;">${esc(opdChamber)}</span>
           </div>
-          <div class="data-row">
-            <span class="data-key">Consultation Fee:</span>
-            <span class="data-val" style="color: #0B7336; font-weight: 800;">₹${appt.consultation_fee ?? 0} (Complimentary Visit)</span>
-          </div>
         </div>
       </div>
 
-      <!-- 5. Schedule & Chief Complaints Details -->
-      <div class="schedule-bar">
-        <div class="info-card-header" style="margin-bottom: 4px;">
-          <span>📋 परामर्श का कारण व लक्षण (Chief Complaints & Clinical Mode)</span>
-          <span style="font-size: 8.5px; color: #64748B; font-weight: 700;">IN-PERSON OPD CONSULTATION</span>
-        </div>
-        <div class="complaint-box">
-          ${appt.reason ? esc(appt.reason) : 'Routine Ayurveda OPD Consultation & Health Assessment'}
-        </div>
-      </div>
-
-      <!-- 6. Important Guidelines & Verification Barcode -->
-      <div class="security-bar">
-        <div class="instructions-list">
-          <strong>⚠️ मरीज़ों के लिए आवश्यक निर्देश (Patient Guidelines):</strong>
-          <div>1. कृपया अपने टोकन समय से <strong>15 मिनट पूर्व</strong> ओपीडी नर्सिंग डेस्क पर उपस्थित हों।</div>
-          <div>2. पुरानी जांच रिपोर्ट, एक्स-रे, रक्त परीक्षण एवं पिछली दवाइयों की पर्चियां डॉक्टर को अवश्य दिखाएं।</div>
-          <div>3. डॉक्टर परामर्श एवं अस्पताल फार्मेसी से औषधि प्राप्त होने तक यह टोकन पर्ची अपने पास रखें।</div>
-        </div>
-        <div class="barcode-block">
-          <svg class="barcode-svg" width="130" height="26" viewBox="0 0 130 26">
-            <rect x="0" y="0" width="2" height="24" fill="#0F172A"/>
-            <rect x="4" y="0" width="3" height="24" fill="#0F172A"/>
-            <rect x="9" y="0" width="1" height="24" fill="#0F172A"/>
-            <rect x="12" y="0" width="4" height="24" fill="#0F172A"/>
-            <rect x="18" y="0" width="2" height="24" fill="#0F172A"/>
-            <rect x="22" y="0" width="1" height="24" fill="#0F172A"/>
-            <rect x="25" y="0" width="3" height="24" fill="#0F172A"/>
-            <rect x="30" y="0" width="2" height="24" fill="#0F172A"/>
-            <rect x="34" y="0" width="1" height="24" fill="#0F172A"/>
-            <rect x="37" y="0" width="4" height="24" fill="#0F172A"/>
-            <rect x="43" y="0" width="2" height="24" fill="#0F172A"/>
-            <rect x="47" y="0" width="3" height="24" fill="#0F172A"/>
-            <rect x="52" y="0" width="1" height="24" fill="#0F172A"/>
-            <rect x="55" y="0" width="2" height="24" fill="#0F172A"/>
-            <rect x="59" y="0" width="4" height="24" fill="#0F172A"/>
-            <rect x="65" y="0" width="2" height="24" fill="#0F172A"/>
-            <rect x="69" y="0" width="1" height="24" fill="#0F172A"/>
-            <rect x="72" y="0" width="3" height="24" fill="#0F172A"/>
-            <rect x="77" y="0" width="2" height="24" fill="#0F172A"/>
-            <rect x="81" y="0" width="4" height="24" fill="#0F172A"/>
-            <rect x="87" y="0" width="1" height="24" fill="#0F172A"/>
-            <rect x="90" y="0" width="3" height="24" fill="#0F172A"/>
-            <rect x="95" y="0" width="2" height="24" fill="#0F172A"/>
-            <rect x="99" y="0" width="4" height="24" fill="#0F172A"/>
-            <rect x="105" y="0" width="1" height="24" fill="#0F172A"/>
-            <rect x="108" y="0" width="2" height="24" fill="#0F172A"/>
-            <rect x="112" y="0" width="3" height="24" fill="#0F172A"/>
-            <rect x="117" y="0" width="1" height="24" fill="#0F172A"/>
-            <rect x="120" y="0" width="4" height="24" fill="#0F172A"/>
-            <rect x="126" y="0" width="2" height="24" fill="#0F172A"/>
-          </svg>
-          <div class="barcode-code">${esc(appt.patient_uhid)}-TK${formattedToken}</div>
-        </div>
-      </div>
-
-      <!-- 7. Footer Signatures & Audit Information -->
+      <!-- Compact Token Footer -->
       <div class="slip-footer">
         <div class="footer-left">
-          <div><strong>Printed:</strong> ${generatedDate}</div>
-          <div><strong>System:</strong> AHMS Maitri Clinical EHR v2.4 • Verification ID: SEC-${shortApptId}</div>
-          <div><strong>Emergency Helpline:</strong> 0788-2991355 • Ambulance: 108</div>
-        </div>
-        <div class="footer-center">
-          <div class="stamp-box">
-            <span>MAITRI</span>
-            <span>HOSPITAL</span>
-            <span>★ OPD ★</span>
-            <span>VERIFIED</span>
-          </div>
+          <div><strong>Printed:</strong> ${generatedDate} &nbsp;•&nbsp; Ref: ${shortApptId}</div>
         </div>
         <div class="signature-box">
-          Receptionist / OPD Desk<br />
-          <span style="font-size: 7.5px; font-weight: normal; color: #64748B;">Maitri Hospital, Anjora</span>
+          Reception / OPD Desk
         </div>
       </div>
     </div>
@@ -1649,10 +1710,13 @@ export function printLabRequisitionSlip(order: LabOrderSlipData) {
 <body>
   <div class="card">
     <div class="header">
-      <div class="logo-title">
-        <h1>${esc(hospitalInfo.name)}</h1>
-        <p>${esc(hospitalInfo.address)} • Phone: ${esc(hospitalInfo.phone)}</p>
-        <p style="color: #0F766E; font-weight: 700; margin-top: 2px;">CENTRAL CLINICAL LABORATORY & DIAGNOSTICS</p>
+      <div style="display: flex; align-items: center; gap: 10px;">
+        <img src="${HOSPITAL_LOGO_LEFT}" alt="Logo" style="width: 48px; height: 48px; object-fit: contain;" />
+        <div class="logo-title">
+          <h1 style="font-size: 15px; color: #0E4F7D; margin: 0;">MAITRI AYURVEDIC MEDICAL COLLEGE &amp; HOSPITAL</h1>
+          <p>${esc(hospitalInfo.address)} • Phone: ${esc(hospitalInfo.phone)}</p>
+          <p style="color: #0F766E; font-weight: 700; margin-top: 2px;">CENTRAL CLINICAL LABORATORY & DIAGNOSTICS</p>
+        </div>
       </div>
       <div class="order-box">
         <div class="order-label">REQUISITION NO</div>
@@ -1664,7 +1728,7 @@ export function printLabRequisitionSlip(order: LabOrderSlipData) {
     <div class="patient-box">
       <div>
         <div class="field-label">Patient Name</div>
-        <div class="field-val" style="color: #0F766E;">${esc(order.patient_name)}</div>
+        <div class="field-val" style="color: #0F766E; font-size: 13px;">${esc(order.patient_name)}</div>
       </div>
       <div>
         <div class="field-label">UHID / MRN</div>
@@ -1818,8 +1882,8 @@ export async function printAdmissionSlip(admission: any) {
   <title>Indoor Case File - ${esc(ipdNo)}</title>
   <style>
     @page {
-      size: A4 portrait;
-      margin: 8mm 10mm;
+      size: A5 portrait;
+      margin: 6mm 8mm;
     }
     * {
       box-sizing: border-box;
@@ -2282,8 +2346,8 @@ export async function printDischargeSlip(admission: any) {
   <title>Discharge Slip - ${esc(indoorNo)}</title>
   <style>
     @page {
-      size: A4 portrait;
-      margin: 8mm 10mm;
+      size: A5 portrait;
+      margin: 6mm 8mm;
     }
     * {
       box-sizing: border-box;

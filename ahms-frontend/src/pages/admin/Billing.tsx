@@ -289,6 +289,53 @@ export default function Billing() {
           </button>
         ))}
       </div>
+      {bills && (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <Card className="flex items-center gap-3 border-l-4 border-l-blue-500 bg-blue-50/30 p-3.5 dark:bg-blue-950/15">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-300">
+              <Receipt className="h-4.5 w-4.5" />
+            </div>
+            <div>
+              <p className="text-xs font-medium text-slate-500">Total Invoices</p>
+              <p className="text-xl font-bold text-blue-700 dark:text-blue-300">{bills.length}</p>
+            </div>
+          </Card>
+          <Card className="flex items-center gap-3 border-l-4 border-l-indigo-500 bg-indigo-50/30 p-3.5 dark:bg-indigo-950/15">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-100 text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-300">
+              <Receipt className="h-4.5 w-4.5" />
+            </div>
+            <div>
+              <p className="text-xs font-medium text-slate-500">Net Billed</p>
+              <p className="text-xl font-bold text-indigo-700 dark:text-indigo-300">
+                ₹{bills.reduce((s, b) => s + Number(b.net_amount || 0), 0).toFixed(2)}
+              </p>
+            </div>
+          </Card>
+          <Card className="flex items-center gap-3 border-l-4 border-l-emerald-500 bg-emerald-50/30 p-3.5 dark:bg-emerald-950/15">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300">
+              <Receipt className="h-4.5 w-4.5" />
+            </div>
+            <div>
+              <p className="text-xs font-medium text-slate-500">Collected</p>
+              <p className="text-xl font-bold text-emerald-700 dark:text-emerald-300">
+                ₹{bills.reduce((s, b) => s + Number(b.paid_amount || 0), 0).toFixed(2)}
+              </p>
+            </div>
+          </Card>
+          <Card className="flex items-center gap-3 border-l-4 border-l-rose-500 bg-rose-50/30 p-3.5 dark:bg-rose-950/15">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-100 text-rose-700 dark:bg-rose-900/50 dark:text-rose-300">
+              <AlertTriangle className="h-4.5 w-4.5" />
+            </div>
+            <div>
+              <p className="text-xs font-medium text-slate-500">Due Balance</p>
+              <p className="text-xl font-bold text-rose-700 dark:text-rose-300">
+                ₹{bills.reduce((s, b) => s + Number(b.due_amount || 0), 0).toFixed(2)}
+              </p>
+            </div>
+          </Card>
+        </div>
+      )}
+
       {error && (
         <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:bg-red-950/20 dark:border-red-900/30 dark:text-red-400">
           {error}

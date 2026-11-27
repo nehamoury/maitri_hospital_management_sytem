@@ -9,15 +9,17 @@ export function ReportTable({ table }: ReportTableProps) {
   if (!table || !table.columns) return null
 
   return (
-    <Card className="shadow-sm border-border overflow-hidden">
-      <CardHeader title={table.title} />
+    <Card className="overflow-hidden border-teal-200/70 shadow-sm dark:border-slate-800">
+      <div className="border-b border-teal-100 bg-gradient-to-r from-teal-50/80 via-emerald-50/50 to-transparent px-5 py-3.5 dark:border-slate-800 dark:from-teal-950/30">
+        <CardHeader title={table.title} />
+      </div>
       <div className="p-0">
         <div className="overflow-x-auto touch-pan-x">
-          <table className="w-full text-sm text-left text-foreground">
-            <thead className="text-xs text-muted-foreground uppercase bg-muted/40 border-b border-border">
+          <table className="w-full text-left text-sm text-foreground">
+            <thead className="bg-gradient-to-r from-teal-700 to-emerald-600 text-[11px] uppercase tracking-wider text-white">
               <tr>
                 {table.columns.map((col, idx) => (
-                  <th key={idx} className="px-6 py-3 font-semibold whitespace-nowrap">
+                  <th key={idx} className="px-6 py-3 font-bold whitespace-nowrap">
                     {col}
                   </th>
                 ))}
@@ -29,15 +31,31 @@ export function ReportTable({ table }: ReportTableProps) {
                 return (
                   <tr
                     key={rowIdx}
-                    className={`border-b border-border hover:bg-muted/30 transition-colors ${
-                      isLast ? 'font-bold bg-muted/20 border-t-2 border-border' : 'bg-card'
+                    className={`border-b border-border transition-colors hover:bg-teal-50/40 dark:hover:bg-teal-950/20 ${
+                      isLast
+                        ? 'border-t-2 border-teal-500/40 bg-teal-50/60 font-bold dark:bg-teal-950/25'
+                        : rowIdx % 2 === 1
+                          ? 'bg-slate-50/70 dark:bg-slate-900/30'
+                          : 'bg-card'
                     }`}
                   >
-                    {row.map((cell, cellIdx) => (
-                      <td key={cellIdx} className="px-6 py-3.5 whitespace-nowrap text-xs">
-                        {cell}
-                      </td>
-                    ))}
+                    {row.map((cell, cellIdx) => {
+                      const num = typeof cell === 'number' ? cell : Number.NaN
+                      const highlightNum = cellIdx > 0 && !Number.isNaN(num) && num > 0 && !isLast
+                      return (
+                        <td key={cellIdx} className="px-6 py-3.5 whitespace-nowrap text-xs">
+                          {highlightNum ? (
+                            <span className="inline-flex min-w-[26px] items-center justify-center rounded-full bg-teal-100 px-2 py-0.5 font-bold text-teal-800 dark:bg-teal-950/60 dark:text-teal-300">
+                              {cell}
+                            </span>
+                          ) : (
+                            <span className={cellIdx === 0 ? 'font-semibold text-slate-800 dark:text-slate-100' : 'text-slate-600 dark:text-slate-300'}>
+                              {cell}
+                            </span>
+                          )}
+                        </td>
+                      )
+                    })}
                   </tr>
                 )
               })}

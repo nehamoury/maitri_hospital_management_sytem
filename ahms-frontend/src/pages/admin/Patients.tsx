@@ -879,12 +879,22 @@ export default function Patients() {
               <button
                 onClick={() =>
                   printPatientsList(
-                    filteredPatients.map((p) => ({
-                      ...p,
-                      treatment_summary: getTreatment(p),
-                      doctor_assigned: getAssignedDoctor(p),
-                      clinical_status: getPatientStatus(p).label,
-                    })),
+                    filteredPatients.map((p) => {
+                      const patEncs = encounters.filter((e) => e.patient_id === p.id && e.status !== 'CANCELLED')
+                      const latestEnc = patEncs[0]
+                      const isRepeat = patEncs.length > 1 || ['REPEAT', 'FOLLOW_UP'].includes((latestEnc?.visit_type || '').toUpperCase())
+                      const isIpd = patEncs.some((e) => e.encounter_type === 'IPD') || getPatientStatus(p).label === 'Admitted (IPD)'
+                      return {
+                        ...p,
+                        treatment_summary: getTreatment(p),
+                        doctor_assigned: getAssignedDoctor(p),
+                        clinical_status: getPatientStatus(p).label,
+                        encounter_type: latestEnc?.encounter_type || 'OPD',
+                        visit_type: isRepeat ? 'REPEAT' : 'NEW',
+                        referred_ipd: isIpd,
+                        token_number: latestEnc?.token_number,
+                      }
+                    }),
                     query
                   )
                 }
@@ -988,22 +998,22 @@ export default function Patients() {
           </div>
 
           {/* Table Body — fits the container width on desktop, no horizontal scrollbar */}
-          <div className="w-full overflow-x-auto touch-pan-x">
-            <table className="w-full text-left text-sm align-middle">
+          <div className="w-full overflow-x-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+            <table className="w-full text-left text-xs sm:text-sm align-middle">
               <thead>
                 <tr className="border-b border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0B1120] text-slate-800 dark:text-slate-100 font-bold text-xs tracking-wide">
-                  <th className="py-3.5 pl-4 pr-2 w-10 text-center whitespace-nowrap">No.</th>
-                  <th className="py-3.5 px-2.5 whitespace-nowrap">Patient ID</th>
-                  <th className="py-3.5 px-2.5 whitespace-nowrap">Name</th>
-                  <th className="py-3.5 px-2.5 whitespace-nowrap">Treatment</th>
-                  <th className="py-3.5 px-2.5 whitespace-nowrap">Gender</th>
-                  <th className="py-3.5 px-2.5 whitespace-nowrap">Mobile</th>
-                  <th className="py-3.5 px-2.5 whitespace-nowrap">Reg. Date</th>
-                  <th className="py-3.5 px-2.5 whitespace-nowrap">Doctor Assigned</th>
-                  <th className="py-3.5 px-2.5 hidden min-[1800px]:table-cell whitespace-nowrap">Address</th>
-                  <th className="py-3.5 px-2.5 whitespace-nowrap">Blood Group</th>
-                  <th className="py-3.5 px-2.5 whitespace-nowrap">Status</th>
-                  <th className="py-3.5 pl-2.5 pr-4 text-right whitespace-nowrap">Actions</th>
+                  <th className="py-3.5 pl-3 pr-1.5 w-9 text-center whitespace-nowrap">No.</th>
+                  <th className="py-3.5 px-2 whitespace-nowrap">Patient ID</th>
+                  <th className="py-3.5 pl-2 pr-4 whitespace-nowrap">Name</th>
+                  <th className="py-3.5 pl-3 pr-2 whitespace-nowrap">Treatment</th>
+                  <th className="py-3.5 px-2 whitespace-nowrap">Gender</th>
+                  <th className="py-3.5 px-2 whitespace-nowrap">Mobile</th>
+                  <th className="py-3.5 px-2 whitespace-nowrap">Reg. Date</th>
+                  <th className="py-3.5 px-2 whitespace-nowrap">Doctor Assigned</th>
+                  <th className="py-3.5 px-2 hidden min-[1800px]:table-cell whitespace-nowrap">Address</th>
+                  <th className="py-3.5 px-2 whitespace-nowrap">Blood</th>
+                  <th className="py-3.5 px-2 whitespace-nowrap">Status</th>
+                  <th className="py-3.5 pl-2 pr-3 text-right whitespace-nowrap">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
@@ -1065,18 +1075,18 @@ export default function Patients() {
                         className="group transition-colors cursor-pointer hover:bg-slate-50/90 dark:hover:bg-slate-800/50"
                       >
                         {/* Line-wise Serial Number */}
-                        <td className="py-3.5 pl-4 pr-2 text-center font-mono text-xs font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                        <td className="py-3 pl-3 pr-1.5 text-center font-mono text-xs font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap">
                           {rowNumber}
                         </td>
 
                         {/* Dedicated Patient ID (UHID) Column without # */}
-                        <td className="py-3.5 px-2.5 font-mono text-xs font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                        <td className="py-3 px-2 font-mono text-xs font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap">
                           {p.uhid ? p.uhid.replace(/^#/, '') : '—'}
                         </td>
 
                         {/* Name Column with Avatar Thumbnail + full-length name */}
-                        <td className="py-3.5 px-2.5 whitespace-nowrap">
-                          <div className="flex items-center gap-3">
+                        <td className="py-3 pl-2 pr-4 whitespace-nowrap">
+                          <div className="flex items-center gap-2.5">
                             <Link
                               to={`/admin/patients/${p.id}`}
                               onClick={(e) => e.stopPropagation()}
@@ -1098,12 +1108,12 @@ export default function Patients() {
                                     const fallback = img.nextElementSibling as HTMLElement | null
                                     if (fallback) fallback.style.display = 'flex'
                                   }}
-                                  className="h-10 w-10 rounded-full object-cover border border-slate-200 dark:border-slate-700 shadow-2xs"
+                                  className="h-8 w-8 rounded-full object-cover border border-slate-200 dark:border-slate-700 shadow-2xs"
                                 />
                               ) : null}
                               <div
                                 style={{ display: p.photo_url ? 'none' : 'flex' }}
-                                className="h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#25388c]/10 to-teal-500/20 text-[#25388c] dark:text-teal-400 text-xs font-bold border border-indigo-100 dark:border-slate-700 shadow-2xs"
+                                className="h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#25388c]/10 to-teal-500/20 text-[#25388c] dark:text-teal-400 text-xs font-bold border border-indigo-100 dark:border-slate-700 shadow-2xs"
                               >
                                 {getInitials(p.full_name)}
                               </div>
@@ -1120,7 +1130,7 @@ export default function Patients() {
                                     e.stopPropagation()
                                   }
                                 }}
-                                className="font-bold text-slate-900 dark:text-white text-[15px] hover:text-[#25388c] dark:hover:text-teal-400 hover:underline"
+                                className="font-semibold text-slate-900 dark:text-white text-sm hover:text-[#25388c] dark:hover:text-teal-400 hover:underline"
                                 title={currentTab === 'profile' ? 'View Patient Profile Overview' : 'View Patient Chart'}
                               >
                                 {p.full_name}
@@ -1144,47 +1154,51 @@ export default function Patients() {
                         </td>
 
                         {/* Treatment */}
-                        <td className="py-3.5 px-2.5 text-slate-800 dark:text-slate-200 font-medium whitespace-nowrap">
-                          {treatment}
+                        <td className="py-3 pl-3 pr-2 text-slate-800 dark:text-slate-200 font-medium max-w-[165px]">
+                          <span className="block truncate text-xs sm:text-sm" title={treatment}>
+                            {treatment}
+                          </span>
                         </td>
 
                         {/* Gender Pill Badge */}
-                        <td className="py-4 px-3 whitespace-nowrap">
+                        <td className="py-3 px-2 whitespace-nowrap">
                           {isFemale ? (
-                            <span className="inline-flex items-center px-3 py-1 rounded-md text-xs font-semibold bg-purple-50 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300 border border-purple-200/70 dark:border-purple-800/50">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-purple-50 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300 border border-purple-200/70 dark:border-purple-800/50">
                               female
                             </span>
                           ) : (
-                            <span className="inline-flex items-center px-3 py-1 rounded-md text-xs font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-800/50">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-800/50">
                               male
                             </span>
                           )}
                         </td>
 
                         {/* Mobile with Phone Icon */}
-                        <td className="py-4 px-3 whitespace-nowrap">
+                        <td className="py-3 px-2 whitespace-nowrap">
                           <Link
                             to={`/admin/patients/${p.id}`}
                             onClick={(e) => e.stopPropagation()}
-                            className="flex items-center gap-2 text-slate-800 dark:text-slate-200 hover:text-[#25388c] dark:hover:text-teal-400 transition-colors group/tel"
+                            className="flex items-center gap-1.5 text-slate-800 dark:text-slate-200 hover:text-[#25388c] dark:hover:text-teal-400 transition-colors group/tel"
                             title="View Patient Chart"
                           >
-                            <Phone className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                            <span className="font-semibold tracking-tight text-sm group-hover/tel:underline">{p.mobile}</span>
+                            <Phone className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                            <span className="font-semibold tracking-tight text-xs sm:text-sm group-hover/tel:underline">{p.mobile}</span>
                           </Link>
                         </td>
 
                         {/* Registration Date */}
-                        <td className="py-4 px-3 text-slate-700 dark:text-slate-300 font-mono text-xs font-medium whitespace-nowrap">
+                        <td className="py-3 px-2 text-slate-700 dark:text-slate-300 font-mono text-xs font-medium whitespace-nowrap">
                           {regDate}
                         </td>
 
                         {/* Doctor Assigned */}
-                        <td className="py-3.5 px-2.5 font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                        <td className="py-3 px-2 font-semibold text-slate-800 dark:text-slate-200 max-w-[165px]">
                           {doctorAssigned === '—' ? (
-                            <span className="text-slate-400 dark:text-slate-500 font-normal">Unassigned (—)</span>
+                            <span className="text-slate-400 dark:text-slate-500 font-normal text-xs">Unassigned (—)</span>
                           ) : (
-                            doctorAssigned
+                            <span className="block truncate text-xs sm:text-sm" title={doctorAssigned}>
+                              {doctorAssigned}
+                            </span>
                           )}
                         </td>
 

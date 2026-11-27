@@ -57,6 +57,7 @@ interface Encounter {
   doctor_name: string
   encounter_type: string
   visit_type: string
+  status?: string
 }
 
 interface Vitals {
@@ -224,6 +225,14 @@ export default function Consultation() {
     Promise.all([
       api.get<{ data: Encounter }>(`/encounters/${id}`).then(async res => {
         const enc = res.data.data
+        if (enc && (enc.status === 'REGISTERED' || enc.status === 'WAITING')) {
+          try {
+            await api.patch(`/encounters/${id}/status`, { status: 'IN_CONSULTATION' })
+            enc.status = 'IN_CONSULTATION'
+          } catch {
+            // Non-blocking: keep loading consultation even if status transition fails
+          }
+        }
         setEncounter(enc)
         if (enc?.patient_id) {
           try {
@@ -410,6 +419,11 @@ export default function Consultation() {
         ? await api.put<{ data: Consultation }>(`/consultations/${existing.id}`, payload)
         : await api.post<{ data: Consultation }>(`/encounters/${id}/consultation`, payload)
       setExisting(res.data.data)
+      const nextEncounterStatus = form.status === 'COMPLETED' ? 'COMPLETED' : 'IN_CONSULTATION'
+      if (id && encounter?.status !== nextEncounterStatus) {
+        await api.patch(`/encounters/${id}/status`, { status: nextEncounterStatus })
+        setEncounter(prev => (prev ? { ...prev, status: nextEncounterStatus } : prev))
+      }
       toast.success('Consultation saved & vitals updated!')
       if (proceedToRx) {
         navigate(`/admin/encounters/${id}/prescriptions`)
@@ -1228,6 +1242,19 @@ export default function Consultation() {
               className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50/30 dark:bg-slate-900/50 p-3 text-sm text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:border-teal-500 focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-4 focus:ring-teal-500/10 transition-all"
               placeholder="Treatment approach, therapeutic goals, medicines advised, planned sessions..."
             />
+            {encounter?.patient_id && (
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs text-slate-500">
+                  Need multi-day Panchakarma or therapy sessions for this patient?
+                </span>
+                <Link
+                  to={`/admin/treatment-plans?tab=create&patient_id=${encounter.patient_id}&indication=${encodeURIComponent(form.diagnoses[0]?.diagnosis || form.chief_complaints || '')}&notes=${encodeURIComponent(form.treatment_plan || '')}`}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
+                >
+                  + Create Treatment Plan (Auto-Filled)
+                </Link>
+              </div>
+            )}
           </Accordion>
 
           {/* Diet Advice */}

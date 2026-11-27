@@ -6,10 +6,20 @@ import { printLabRequisitionSlip } from '@/lib/patientPrint'
 import { toast } from 'sonner'
 import { X, Search, FlaskConical, Printer } from 'lucide-react'
 
+interface AdvisedPrefill {
+  encounter_id: string
+  patient_id: string
+  patient_name: string
+  uhid: string
+  doctor_name: string
+  investigations: string[]
+}
+
 interface Props {
   onClose: () => void
   onCreated: () => void
   initialTest?: LabTest | null
+  initialAdvised?: AdvisedPrefill | null
 }
 
 interface SelectedTest {
@@ -29,24 +39,46 @@ interface PatientSearchItem {
   age?: number
 }
 
-export function CreateOrderModal({ onClose, onCreated, initialTest }: Props) {
+export function CreateOrderModal({ onClose, onCreated, initialTest, initialAdvised }: Props) {
   const [categories, setCategories] = useState<LabCategory[]>([])
   const [tests, setTests] = useState<LabTest[]>([])
   const [selectedTests, setSelectedTests] = useState<SelectedTest[]>([])
   const [testSearch, setTestSearch] = useState('')
   const [selectedCat, setSelectedCat] = useState('')
   const [form, setForm] = useState({
-    patient_id: '',
-    encounter_id: '',
+    patient_id: initialAdvised?.patient_id || '',
+    encounter_id: initialAdvised?.encounter_id || '',
     admission_id: '',
     priority: 'ROUTINE',
-    clinical_notes: '',
+    clinical_notes: initialAdvised
+      ? `Advised by ${initialAdvised.doctor_name}: ${initialAdvised.investigations.join(', ')}`
+      : '',
   })
   const [patientSearch, setPatientSearch] = useState('')
   const [patients, setPatients] = useState<PatientSearchItem[]>([])
-  const [selectedPatient, setSelectedPatient] = useState<PatientSearchItem | null>(null)
+  const [selectedPatient, setSelectedPatient] = useState<PatientSearchItem | null>(
+    initialAdvised
+      ? {
+          id: initialAdvised.patient_id,
+          full_name: initialAdvised.patient_name,
+          uhid: initialAdvised.uhid,
+        }
+      : null,
+  )
   const [submitting, setSubmitting] = useState(false)
   const [autoPrintSlip, setAutoPrintSlip] = useState(true)
+
+  useEffect(() => {
+    if (initialAdvised?.patient_id) {
+      api.get<{ data: PatientSearchItem }>(`/patients/${initialAdvised.patient_id}`)
+        .then((r) => {
+          if (r.data?.data) {
+            setSelectedPatient(r.data.data)
+          }
+        })
+        .catch(() => { })
+    }
+  }, [initialAdvised?.patient_id])
 
   useEffect(() => {
     labApi.listCategories(true).then((r) => {
@@ -65,10 +97,37 @@ export function CreateOrderModal({ onClose, onCreated, initialTest }: Props) {
               cost: initialTest.cost,
             },
           ])
+        } else if (initialAdvised?.investigations?.length) {
+          const stopWords = new Set(['test', 'profile', 'routine', 'panel', 'scan', 'check'])
+          const normalize = (s: string) => s.toLowerCase().replace(/\burin\b/g, 'urine').trim()
+          const advisedPhrases = initialAdvised.investigations.map(normalize)
+          const advisedTokens = advisedPhrases.flatMap((p) =>
+            p.split(/[\s,/()-]+/).filter((w) => w.length >= 4 && !stopWords.has(w)),
+          )
+          const matched = (r.data.data || [])
+            .filter((t) => {
+              const nameL = t.name.toLowerCase()
+              const codeL = (t.code || '').toLowerCase()
+              return (
+                advisedPhrases.some(
+                  (adv) => nameL.includes(adv) || adv.includes(nameL) || (codeL && adv.includes(codeL)),
+                ) || advisedTokens.some((tok) => nameL.includes(tok) || (codeL && codeL.includes(tok)))
+              )
+            })
+            .map((t) => ({
+              id: t.id,
+              name: t.name,
+              code: t.code,
+              sample_type: t.sample_type,
+              cost: t.cost,
+            }))
+          if (matched.length > 0) {
+            setSelectedTests(matched)
+          }
         }
       }
     })
-  }, [initialTest])
+  }, [initialTest, initialAdvised])
 
   // Search patients from /patients or /search
   const searchPatients = async (q: string) => {
@@ -100,13 +159,19 @@ export function CreateOrderModal({ onClose, onCreated, initialTest }: Props) {
     }
   }
 
-  const filteredTests = tests.filter(
-    (t) =>
-      (!selectedCat || t.category_id === selectedCat) &&
-      (!testSearch ||
-        t.name.toLowerCase().includes(testSearch.toLowerCase()) ||
-        t.code.toLowerCase().includes(testSearch.toLowerCase()))
-  )
+  const filteredTests = tests
+    .filter(
+      (t) =>
+        (!selectedCat || t.category_id === selectedCat) &&
+        (!testSearch ||
+          t.name.toLowerCase().includes(testSearch.toLowerCase()) ||
+          t.code.toLowerCase().includes(testSearch.toLowerCase())),
+    )
+    .sort((a, b) => {
+      const aSel = selectedTests.some((s) => s.id === a.id) ? 0 : 1
+      const bSel = selectedTests.some((s) => s.id === b.id) ? 0 : 1
+      return aSel - bSel
+    })
 
   const toggleTest = (test: LabTest) => {
     setSelectedTests((prev) =>

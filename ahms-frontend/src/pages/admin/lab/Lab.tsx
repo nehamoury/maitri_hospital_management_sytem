@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../../lib/auth'
 import type { LabOrder, LabTest } from '@/lib/api'
-import { LabOrderList } from './components/LabOrderList'
+import { LabOrderList, type AdvisedLabItem } from './components/LabOrderList'
 import { LabOrderDetail } from './components/LabOrderDetail'
 import { TestMasterList } from './components/TestMasterList'
 import { CreateOrderModal } from './components/CreateOrderModal'
@@ -12,12 +12,6 @@ import { DoctorReviewModal } from './components/DoctorReviewModal'
 import {
   FlaskConical,
   Home,
-  TestTube,
-  ClipboardList,
-  FileText,
-  CalendarPlus,
-  BookOpen,
-  UserCheck
 } from 'lucide-react'
 
 export default function Lab() {
@@ -31,6 +25,7 @@ export default function Lab() {
   // Booking modal with optional preselected test
   const [showCreate, setShowCreate] = useState(false)
   const [preselectedTest, setPreselectedTest] = useState<LabTest | null>(null)
+  const [preselectedAdvised, setPreselectedAdvised] = useState<AdvisedLabItem | null>(null)
 
   // Workflow modals
   const [activeCollectId, setActiveCollectId] = useState<string | null>(null)
@@ -126,83 +121,6 @@ export default function Lab() {
         </div>
       </div>
 
-      {/* ─── Cliniva Submenu Navigation Pills ─────────────────────────────────── */}
-      {!selectedOrderId && (
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none border-b border-slate-200/80 dark:border-slate-800">
-          <button
-            onClick={() => handleTabChange('catalog')}
-            className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap cursor-pointer ${
-              activeTab === 'catalog'
-                ? 'bg-[#25388c] text-white shadow-xs'
-                : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60'
-            }`}
-          >
-            <BookOpen className="h-4 w-4" />
-            <span>Test Catalog</span>
-          </button>
-
-          <button
-            onClick={() => handleTabChange('requests')}
-            className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap cursor-pointer ${
-              activeTab === 'requests'
-                ? 'bg-[#25388c] text-white shadow-xs'
-                : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60'
-            }`}
-          >
-            <CalendarPlus className="h-4 w-4" />
-            <span>Test Requests</span>
-          </button>
-
-          <button
-            onClick={() => handleTabChange('collection')}
-            className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap cursor-pointer ${
-              activeTab === 'collection'
-                ? 'bg-[#25388c] text-white shadow-xs'
-                : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60'
-            }`}
-          >
-            <TestTube className="h-4 w-4" />
-            <span>Sample Collection</span>
-          </button>
-
-          <button
-            onClick={() => handleTabChange('assignment')}
-            className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap cursor-pointer ${
-              activeTab === 'assignment'
-                ? 'bg-[#25388c] text-white shadow-xs'
-                : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60'
-            }`}
-          >
-            <UserCheck className="h-4 w-4" />
-            <span>Technician Assignment</span>
-          </button>
-
-          <button
-            onClick={() => handleTabChange('results')}
-            className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap cursor-pointer ${
-              activeTab === 'results'
-                ? 'bg-[#25388c] text-white shadow-xs'
-                : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60'
-            }`}
-          >
-            <ClipboardList className="h-4 w-4" />
-            <span>Result Entry</span>
-          </button>
-
-          <button
-            onClick={() => handleTabChange('reports')}
-            className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap cursor-pointer ${
-              activeTab === 'reports'
-                ? 'bg-[#25388c] text-white shadow-xs'
-                : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60'
-            }`}
-          >
-            <FileText className="h-4 w-4" />
-            <span>Lab Reports</span>
-          </button>
-        </div>
-      )}
-
       {/* ─── Detail View vs Submenu Tabs ───────────────────────────────────────── */}
       {selectedOrderId ? (
         <LabOrderDetail
@@ -222,8 +140,9 @@ export default function Lab() {
         <LabOrderList
           tabFilter={activeTab as any}
           onSelect={handleSelectOrder}
-          onOpenCreate={() => {
+          onOpenCreate={(advised) => {
             setPreselectedTest(null)
+            setPreselectedAdvised(advised ?? null)
             setShowCreate(true)
           }}
           onOpenCollect={(id) => setActiveCollectId(id)}
@@ -240,13 +159,16 @@ export default function Lab() {
       {showCreate && (
         <CreateOrderModal
           initialTest={preselectedTest}
+          initialAdvised={preselectedAdvised}
           onClose={() => {
             setShowCreate(false)
             setPreselectedTest(null)
+            setPreselectedAdvised(null)
           }}
           onCreated={() => {
             setShowCreate(false)
             setPreselectedTest(null)
+            setPreselectedAdvised(null)
             // Switch to requests tab to see newly booked order
             handleTabChange('requests')
           }}

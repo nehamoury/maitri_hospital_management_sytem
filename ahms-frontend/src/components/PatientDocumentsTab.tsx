@@ -140,13 +140,18 @@ export function PatientDocumentsTab({
       const res = await api.get<{ data: PatientDocumentItem[] }>(`/patients/${patientId}/documents`)
       const list = res.data.data || []
       setDocs(list)
-      onCountChange?.(list.length)
     } catch (err) {
       setError(errorMessage(err, 'Failed to load patient documents'))
     } finally {
       setLoading(false)
     }
-  }, [patientId, onCountChange])
+  }, [patientId])
+
+  useEffect(() => {
+    if (!loading) {
+      onCountChange?.(docs.length)
+    }
+  }, [docs.length, loading, onCountChange])
 
   useEffect(() => {
     void loadDocs()
@@ -227,11 +232,7 @@ export function PatientDocumentsTab({
         }
       )
       const created = res.data.data
-      setDocs((prev) => {
-        const next = [created, ...prev]
-        onCountChange?.(next.length)
-        return next
-      })
+      setDocs((prev) => [created, ...prev])
       toast.success('Document uploaded successfully')
       setUploadOpen(false)
       setSelFile(null)
@@ -299,11 +300,7 @@ export function PatientDocumentsTab({
     setDeleting(true)
     try {
       await api.delete(`/patients/${patientId}/documents/${deleteTarget.id}`)
-      setDocs((prev) => {
-        const next = prev.filter((x) => x.id !== deleteTarget.id)
-        onCountChange?.(next.length)
-        return next
-      })
+      setDocs((prev) => prev.filter((x) => x.id !== deleteTarget.id))
       toast.success(`Deleted "${deleteTarget.file_name}"`)
       setDeleteTarget(null)
     } catch (err) {
@@ -473,32 +470,32 @@ export function PatientDocumentsTab({
                       <td className="px-4 py-3.5 text-right">
                         <div className="inline-flex items-center gap-1">
                           {(isImg || isPdf) && (
-                            <Button
-                              variant="ghost"
-                              className="h-8 w-8 p-0 text-slate-600 hover:text-teal-700"
+                            <button
+                              type="button"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-600 hover:bg-teal-50 hover:text-teal-700 dark:text-slate-300 dark:hover:bg-teal-950/50 transition-colors cursor-pointer"
                               onClick={() => handlePreview(doc)}
                               title="Preview"
                             >
                               <Eye className="h-4 w-4" />
-                            </Button>
+                            </button>
                           )}
-                          <Button
-                            variant="ghost"
-                            className="h-8 w-8 p-0 text-slate-600 hover:text-teal-700"
+                          <button
+                            type="button"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-600 hover:bg-teal-50 hover:text-teal-700 dark:text-slate-300 dark:hover:bg-teal-950/50 transition-colors cursor-pointer"
                             onClick={() => handleDownload(doc)}
                             title="Download"
                           >
                             <Download className="h-4 w-4" />
-                          </Button>
+                          </button>
                           {canDelete && (
-                            <Button
-                              variant="ghost"
-                              className="h-8 w-8 p-0 text-slate-400 hover:text-red-600"
+                            <button
+                              type="button"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-rose-500 hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-950/50 transition-colors cursor-pointer"
                               onClick={() => setDeleteTarget(doc)}
                               title="Delete"
                             >
                               <Trash2 className="h-4 w-4" />
-                            </Button>
+                            </button>
                           )}
                         </div>
                       </td>
