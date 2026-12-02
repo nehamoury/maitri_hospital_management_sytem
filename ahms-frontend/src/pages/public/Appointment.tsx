@@ -580,9 +580,9 @@ export default function Appointment() {
                       ['Patient Name', patientName],
                       ['Mobile Number', patientMobile],
                     ].map(([k, v]) => (
-                      <div key={k} className="flex justify-between border-b border-border pb-3">
+                      <div key={k} className="flex flex-wrap justify-between gap-2 border-b border-border pb-3">
                         <dt className="text-muted-foreground font-medium">{k}</dt>
-                        <dd className="font-semibold text-foreground">{v || '—'}</dd>
+                        <dd className="font-semibold text-foreground break-words text-right">{v || '—'}</dd>
                       </div>
                     ))}
                   </dl>

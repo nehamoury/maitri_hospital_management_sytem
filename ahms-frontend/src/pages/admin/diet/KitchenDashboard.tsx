@@ -318,7 +318,7 @@ export default function KitchenDashboard() {
             <p className="text-sm text-muted-foreground">Manage active IPD meals, schedules, and serving logs.</p>
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Can permission="diet.serve">
             <Button variant="secondary" onClick={openAddMeal}>
               <Plus size={14} className="mr-1.5 text-teal-600" />
@@ -380,7 +380,7 @@ export default function KitchenDashboard() {
                 Prescribe Ayurvedic diet regimens, configure day-wise meals (Breakfast, Lunch, Dinner with Group A/B/C/D), and monitor active patient nutrition.
               </p>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button variant="secondary" onClick={loadAdmissionsAndPlans} title="Refresh">
                 <RefreshCw size={14} />
               </Button>

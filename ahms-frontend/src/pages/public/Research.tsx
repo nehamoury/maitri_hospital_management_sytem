@@ -13,7 +13,7 @@ export default function Research() {
       title: 'Clinical Research',
       description: 'Conducting evidence-based trials to validate the efficacy of classical Ayurvedic formulations in modern contexts.',
       icon: '🔬',
-      iconBg: 'bg-teal-50',
+      iconBg: 'bg-teal-50 dark:bg-teal-950/50',
       isFeatured: false
     },
     {
@@ -21,7 +21,7 @@ export default function Research() {
       title: 'Publications',
       description: 'Publishing findings in peer-reviewed journals to contribute to the global understanding of Ayurvedic medicine.',
       icon: '📚',
-      iconBg: 'bg-orange-50',
+      iconBg: 'bg-orange-50 dark:bg-orange-950/50',
       isFeatured: false
     },
     {
@@ -29,7 +29,7 @@ export default function Research() {
       title: 'Ayurveda Studies',
       description: 'Deep textual research into ancient Samhitas to unearth forgotten therapies and drug formulations.',
       icon: '📜',
-      iconBg: 'bg-amber-50',
+      iconBg: 'bg-amber-50 dark:bg-amber-950/50',
       isFeatured: false
     },
     {
@@ -37,7 +37,7 @@ export default function Research() {
       title: 'Innovation',
       description: 'Developing standardized, high-quality herbal extracts and delivery mechanisms without compromising classical principles.',
       icon: '💡',
-      iconBg: 'bg-purple-50',
+      iconBg: 'bg-purple-50 dark:bg-purple-950/50',
       isFeatured: false
     },
     {
@@ -45,7 +45,7 @@ export default function Research() {
       title: 'Herbal Formulations',
       description: 'Researching and developing safe, effective, and standardized herbal formulations for various health conditions.',
       icon: '🌿',
-      iconBg: 'bg-rose-50',
+      iconBg: 'bg-rose-50 dark:bg-rose-950/50',
       isFeatured: false
     },
     {
@@ -53,7 +53,7 @@ export default function Research() {
       title: 'Global Collaboration',
       description: 'Building partnerships with institutions worldwide to advance Ayurvedic research and its global acceptance.',
       icon: '🌍',
-      iconBg: 'bg-blue-50',
+      iconBg: 'bg-blue-50 dark:bg-blue-950/50',
       isFeatured: false
     },
   ]
@@ -118,11 +118,11 @@ export default function Research() {
       />
 
       {/* Premium Research Areas Section */}
-      <section className="relative py-16 md:py-24 lg:py-32 bg-[#F7FBF9] overflow-hidden">
+      <section className="relative py-16 md:py-24 lg:py-32 bg-[#F7FBF9] dark:bg-slate-950/60 border-y border-transparent dark:border-slate-800/40 overflow-hidden">
         {/* Animated Botanical Background */}
-        <FloatingLeaf className="w-64 h-64 -top-12 -left-12 text-teal-900" duration={9} />
-        <FloatingLeaf className="w-96 h-96 top-1/4 -right-24 text-teal-800" delay={2} duration={11} />
-        <FloatingLeaf className="w-48 h-48 bottom-12 left-1/4 text-emerald-900" delay={1} duration={8} />
+        <FloatingLeaf className="w-64 h-64 -top-12 -left-12 text-teal-900 dark:text-teal-300" duration={9} />
+        <FloatingLeaf className="w-96 h-96 top-1/4 -right-24 text-teal-800 dark:text-teal-400" delay={2} duration={11} />
+        <FloatingLeaf className="w-48 h-48 bottom-12 left-1/4 text-emerald-900 dark:text-emerald-400" delay={1} duration={8} />
 
         <div className="container mx-auto px-4 sm:px-6 relative z-10 max-w-[1350px]">
           
@@ -131,29 +131,29 @@ export default function Research() {
             initial={{ opacity: 0, y: prefersReducedMotion ? 0 : 20 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={viewportOpts}
-            transition={{ duration: 0.5 }}
+            transition={{ duration: 0.45 }}
             className="flex flex-col items-center text-center mb-16 md:mb-20"
           >
             {/* Pill Badge */}
-            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-teal-50 border border-teal-100 text-teal-700 font-medium text-sm mb-6 shadow-sm">
+            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-teal-50 dark:bg-teal-950/60 border border-teal-100 dark:border-teal-800/50 text-teal-700 dark:text-teal-300 font-medium text-sm mb-6 shadow-sm">
               <span className="text-base">🌿</span> Our Research Areas
             </div>
             
             {/* Main Heading */}
-            <h2 className="font-bold text-slate-900 mb-6 tracking-tight leading-tight" style={{ fontSize: 'clamp(1.5rem, 2.5vw, 2.25rem)', fontFamily: "'Poppins', sans-serif" }}>
-              Our Research <span className="text-teal-700">Focus</span>
+            <h2 className="font-bold text-slate-900 dark:text-foreground mb-6 tracking-tight leading-tight" style={{ fontSize: 'clamp(1.5rem, 2.5vw, 2.25rem)', fontFamily: "'Poppins', sans-serif" }}>
+              Our Research <span className="text-teal-700 dark:text-teal-400">Focus</span>
             </h2>
             
             {/* Subtitle */}
-            <p className="text-lg md:text-xl text-slate-600 max-w-[700px] leading-relaxed mb-8">
+            <p className="text-lg md:text-xl text-slate-600 dark:text-muted-foreground max-w-[700px] leading-relaxed mb-8">
               Exploring traditional wisdom through modern science to create a healthier tomorrow.
             </p>
             
             {/* Elegant Divider */}
             <div className="flex items-center gap-4 opacity-70">
-              <div className="h-px w-16 bg-gradient-to-r from-transparent to-teal-600/40"></div>
-              <span className="text-teal-700 text-xl">🌿</span>
-              <div className="h-px w-16 bg-gradient-to-l from-transparent to-teal-600/40"></div>
+              <div className="h-px w-16 bg-gradient-to-r from-transparent to-teal-600/40 dark:to-teal-400/40"></div>
+              <span className="text-teal-700 dark:text-teal-400 text-xl">🌿</span>
+              <div className="h-px w-16 bg-gradient-to-l from-transparent to-teal-600/40 dark:to-teal-400/40"></div>
             </div>
           </motion.div>
 
@@ -172,7 +172,7 @@ export default function Research() {
                 className={`group relative flex flex-col p-6 sm:p-8 rounded-[24px] transition-all duration-300 border overflow-hidden
                   ${card.isFeatured 
                     ? 'border-transparent shadow-[0_15px_40px_rgba(0,134,111,0.2)] hover:shadow-[0_20px_50px_rgba(0,134,111,0.3)]' 
-                    : 'bg-white/90 backdrop-blur-sm border-slate-100 shadow-[0_10px_30px_rgba(0,0,0,0.03)] hover:shadow-[0_20px_50px_rgba(0,134,111,0.3)] hover:border-transparent'
+                    : 'bg-white/90 dark:bg-card/95 backdrop-blur-sm border-slate-100 dark:border-border shadow-[0_10px_30px_rgba(0,0,0,0.03)] hover:shadow-[0_20px_50px_rgba(0,134,111,0.3)] hover:border-transparent'
                   }
                   ${!prefersReducedMotion && 'hover:-translate-y-1.5'}
                 `}
@@ -197,7 +197,7 @@ export default function Research() {
                     {card.icon}
                   </div>
                   <span className={`text-sm font-semibold tracking-widest transition-colors duration-300
-                    ${card.isFeatured ? 'text-teal-100' : 'text-slate-400 group-hover:text-teal-100'}
+                    ${card.isFeatured ? 'text-teal-100' : 'text-slate-400 dark:text-muted-foreground group-hover:text-teal-100'}
                   `}>
                     {card.id} / 06
                   </span>
@@ -206,12 +206,12 @@ export default function Research() {
                 {/* Card Content */}
                 <div className="flex-1 relative z-10">
                   <h3 className={`text-xl sm:text-2xl font-bold mb-3 transition-colors duration-300
-                    ${card.isFeatured ? 'text-white' : 'text-slate-900 group-hover:text-white'}
+                    ${card.isFeatured ? 'text-white' : 'text-slate-900 dark:text-foreground group-hover:text-white'}
                   `} style={{ fontFamily: "'Poppins', sans-serif" }}>
                     {card.title}
                   </h3>
                   <p className={`text-sm sm:text-[15px] leading-[1.6] transition-colors duration-300
-                    ${card.isFeatured ? 'text-teal-50' : 'text-slate-600 group-hover:text-teal-50'}
+                    ${card.isFeatured ? 'text-teal-50' : 'text-slate-600 dark:text-muted-foreground group-hover:text-teal-50'}
                   `}>
                     {card.description}
                   </p>
@@ -219,10 +219,10 @@ export default function Research() {
 
                 {/* Card Footer (Learn More) */}
                 <div className="mt-8 relative z-10">
-                  <Link to="#" className={`inline-flex items-center gap-2 text-[15px] font-semibold transition-colors duration-300
-                    ${card.isFeatured ? 'text-white hover:text-teal-100' : 'text-teal-700 group-hover:text-white'}
+                  <Link to="/contact" className={`inline-flex items-center gap-2 text-[15px] font-semibold transition-colors duration-300
+                    ${card.isFeatured ? 'text-white hover:text-teal-100' : 'text-teal-700 dark:text-teal-400 group-hover:text-white'}
                   `}>
-                    Learn More 
+                    Collaborate / Inquire 
                     <span className={`text-lg transition-transform duration-300 ${!prefersReducedMotion && 'group-hover:translate-x-1.5'}`}>→</span>
                   </Link>
                 </div>
@@ -238,7 +238,7 @@ export default function Research() {
       >
         <Link
           to="/contact"
-          className="px-8 py-4 rounded-2xl font-semibold text-primary bg-card hover:bg-primary hover:text-white transition-colors shadow-lg"
+          className="inline-flex items-center justify-center px-8 py-4 rounded-2xl font-semibold text-teal-900 bg-white hover:bg-teal-50 transition-colors shadow-lg"
         >
           Contact Research Department
         </Link>

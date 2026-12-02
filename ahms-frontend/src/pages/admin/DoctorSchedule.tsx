@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useMemo, useCallback } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api, errorMessage } from '../../lib/api'
-import { useCan } from '../../lib/can'
+import { Can, useCan } from '../../lib/can'
 import {
   Card,
   Badge,
@@ -15,6 +15,7 @@ import {
   Plus,
   Trash2,
   Calendar,
+  CalendarPlus,
   User,
   Check,
   AlertCircle,
@@ -146,6 +147,7 @@ function getDoctorInitials(name?: string): string {
 export default function DoctorSchedule() {
   const { canAny } = useCan()
   const canEditSchedule = canAny(['doctor.update', 'doctor.schedule.self'])
+  const canViewAppointments = canAny(['appointment.view'])
   const [searchParams, setSearchParams] = useSearchParams()
   const initialDoctorId = searchParams.get('doctor_id') || ''
 
@@ -157,6 +159,12 @@ export default function DoctorSchedule() {
   const [leaves, setLeaves] = useState<LeaveRecord[]>([])
   const [stats, setStats] = useState<ScheduleStats | null>(null)
   const [affectedAppts, setAffectedAppts] = useState<AffectedAppointment[]>([])
+  const [appointments, setAppointments] = useState<Array<{
+    id: string
+    doctor_id?: string
+    appointment_date?: string
+    status?: string
+  }>>([])
 
   // UI state
   const [loadingDoctors, setLoadingDoctors] = useState(true)
@@ -226,6 +234,16 @@ export default function DoctorSchedule() {
     }
   }, [])
 
+  const loadAppointments = useCallback(async () => {
+    if (!canViewAppointments) return
+    try {
+      const res = await api.get<{ data: Array<{ id: string; doctor_id?: string; appointment_date?: string; status?: string }> }>('/appointments')
+      setAppointments(res.data?.data || [])
+    } catch {
+      setAppointments([])
+    }
+  }, [canViewAppointments])
+
   const loadDoctorData = useCallback(async (docId: string) => {
     if (!docId) return
     setLoadingSchedule(true)
@@ -268,7 +286,8 @@ export default function DoctorSchedule() {
   useEffect(() => {
     loadDoctors()
     loadStats()
-  }, [loadDoctors, loadStats])
+    loadAppointments()
+  }, [loadDoctors, loadStats, loadAppointments])
 
   useEffect(() => {
     if (selectedDoctorId) {
@@ -282,6 +301,25 @@ export default function DoctorSchedule() {
   const selectedDoctor = useMemo(() => {
     return doctors.find((d) => d.id === selectedDoctorId) || null
   }, [doctors, selectedDoctorId])
+
+  const appointmentCountsByDoctor = useMemo(() => {
+    const localToday = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+    const map: Record<string, { today: number; upcoming: number; total: number }> = {}
+    for (const appt of appointments) {
+      const status = String(appt.status || '').toUpperCase()
+      if (status === 'CANCELLED') continue
+      const docId = String(appt.doctor_id || '').trim()
+      if (!docId) continue
+      if (!map[docId]) map[docId] = { today: 0, upcoming: 0, total: 0 }
+      map[docId].total += 1
+      const d = String(appt.appointment_date || '').slice(0, 10)
+      if (d === localToday) map[docId].today += 1
+      if (d >= localToday) map[docId].upcoming += 1
+    }
+    return map
+  }, [appointments])
+
+  const selectedDocAppts = selectedDoctor ? appointmentCountsByDoctor[selectedDoctor.id] || { today: 0, upcoming: 0, total: 0 } : { today: 0, upcoming: 0, total: 0 }
 
   const departments = useMemo(() => {
     const set = new Set<string>()
@@ -388,14 +426,14 @@ export default function DoctorSchedule() {
         cached && cached.length > 0
           ? cached.map((s) => ({ ...s, doctor_id: selectedDoctorId, weekday, is_active: true }))
           : [
-              {
-                doctor_id: selectedDoctorId,
-                weekday,
-                start_time: '09:00',
-                end_time: '17:00',
-                is_active: true,
-              },
-            ]
+            {
+              doctor_id: selectedDoctorId,
+              weekday,
+              start_time: '09:00',
+              end_time: '17:00',
+              is_active: true,
+            },
+          ]
       setWorkingSchedules((prev) => [...prev, ...restored])
       toast.success(`${dayName}: Marked as Working`)
     } else {
@@ -686,7 +724,7 @@ export default function DoctorSchedule() {
         />
 
         {/* Workspace Metrics */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <div className="flex items-center gap-3 p-3.5 rounded-xl border border-border bg-card shadow-2xs">
             <div className="h-9 w-9 rounded-lg bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-400 flex items-center justify-center shrink-0">
               <User className="h-4 w-4" />
@@ -772,7 +810,7 @@ export default function DoctorSchedule() {
             <Spinner /> Loading doctors directory...
           </div>
         ) : selectedDoctor ? (
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             {/* Left: Doctor Identity */}
             <div className="flex items-center gap-4">
               <div className="relative shrink-0">
@@ -811,7 +849,7 @@ export default function DoctorSchedule() {
                   {selectedDoctor.specialization ? ` • ${selectedDoctor.specialization}` : ''}
                   {selectedDoctor.designation ? ` • ${selectedDoctor.designation}` : ''}
                 </p>
-                <div className="flex items-center gap-3 mt-1.5 text-xs text-slate-600 dark:text-slate-300">
+                <div className="flex flex-wrap items-center gap-2 sm:gap-3 mt-1.5 text-xs text-slate-600 dark:text-slate-300">
                   <span className="flex items-center gap-1">
                     <Calendar className="h-3.5 w-3.5 text-teal-600" />
                     <strong>
@@ -820,6 +858,17 @@ export default function DoctorSchedule() {
                         : 'No Active Schedule'}
                     </strong>
                   </span>
+                  {canViewAppointments && (
+                    <>
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 font-semibold border border-indigo-200/70 dark:border-indigo-800/50">
+                        <Clock className="h-3 w-3" />
+                        Today: {selectedDocAppts.today} Appt{selectedDocAppts.today === 1 ? '' : 's'}
+                      </span>
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 font-semibold border border-amber-200/70 dark:border-amber-800/50">
+                        Upcoming: {selectedDocAppts.upcoming}
+                      </span>
+                    </>
+                  )}
                 </div>
               </div>
             </div>
@@ -910,11 +959,10 @@ export default function DoctorSchedule() {
                                   setSelectedDoctorId(doc.id)
                                   setSelectorOpen(false)
                                 }}
-                                className={`w-full text-left flex items-center justify-between p-2.5 rounded-xl text-xs cursor-pointer transition-all ${
-                                  isSelected
-                                    ? 'bg-teal-50 dark:bg-teal-950/40 text-teal-900 dark:text-teal-100 border border-teal-300/70 dark:border-teal-700/60 shadow-2xs'
-                                    : 'border border-transparent hover:bg-muted/60 text-slate-700 dark:text-slate-300'
-                                }`}
+                                className={`w-full text-left flex items-center justify-between p-2.5 rounded-xl text-xs cursor-pointer transition-all ${isSelected
+                                  ? 'bg-teal-50 dark:bg-teal-950/40 text-teal-900 dark:text-teal-100 border border-teal-300/70 dark:border-teal-700/60 shadow-2xs'
+                                  : 'border border-transparent hover:bg-muted/60 text-slate-700 dark:text-slate-300'
+                                  }`}
                               >
                                 <div className="flex items-center gap-3 min-w-0">
                                   {doc.image_url ? (
@@ -925,11 +973,10 @@ export default function DoctorSchedule() {
                                     />
                                   ) : (
                                     <div
-                                      className={`h-8 w-8 rounded-full flex items-center justify-center font-bold text-[11px] shrink-0 ${
-                                        isSelected
-                                          ? 'bg-teal-700 text-white'
-                                          : 'bg-teal-800/90 text-white'
-                                      }`}
+                                      className={`h-8 w-8 rounded-full flex items-center justify-center font-bold text-[11px] shrink-0 ${isSelected
+                                        ? 'bg-teal-700 text-white'
+                                        : 'bg-teal-800/90 text-white'
+                                        }`}
                                     >
                                       {getDoctorInitials(doc.full_name)}
                                     </div>
@@ -946,7 +993,15 @@ export default function DoctorSchedule() {
                                     </p>
                                   </div>
                                 </div>
-                                <div className="flex items-center gap-2 shrink-0 ml-2">
+                                <div className="flex items-center gap-1.5 shrink-0 ml-2">
+                                  {canViewAppointments && (() => {
+                                    const counts = appointmentCountsByDoctor[doc.id] || { today: 0, upcoming: 0 }
+                                    return (
+                                      <span className="px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 text-[10px] font-semibold border border-indigo-200/60 dark:border-indigo-800/50 whitespace-nowrap">
+                                        {counts.today} Today · {counts.upcoming} Upc
+                                      </span>
+                                    )
+                                  })()}
                                   <Badge color={doc.is_active ? 'green' : 'slate'}>
                                     {doc.is_active ? 'Active' : 'Inactive'}
                                   </Badge>
@@ -961,6 +1016,15 @@ export default function DoctorSchedule() {
                   </>
                 )}
               </div>
+
+              <Can permission="appointment.create">
+                <Link to={`/admin/appointments/new?doctor_id=${selectedDoctor.id}`}>
+                  <Button variant="primary" className="text-xs h-9 px-3.5 font-semibold shadow-2xs">
+                    <CalendarPlus className="h-3.5 w-3.5 mr-1.5" />
+                    Book Appointment
+                  </Button>
+                </Link>
+              </Can>
 
               <Link to={`/admin/doctors/${selectedDoctor.id}`}>
                 <Button variant="ghost" className="text-xs h-9 px-2.5" title="View Full Doctor Profile">
@@ -1007,7 +1071,7 @@ export default function DoctorSchedule() {
       ) : selectedDoctor ? (
         <div className="space-y-4">
           {/* Action Toolbar & One-Click Presets */}
-          <div className="sticky top-2 z-20 flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-card/95 backdrop-blur-sm border border-border p-3.5 rounded-2xl shadow-sm">
+          <div className={`${canEditSchedule && hasUnsavedChanges ? 'sticky top-2 z-20 ' : ''}flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-card border border-border p-3.5 rounded-2xl shadow-sm`}>
             {canEditSchedule ? (
               <>
                 {/* Quick Fill Presets */}
@@ -1094,17 +1158,27 @@ export default function DoctorSchedule() {
                 </div>
               </>
             ) : (
-              <div className="flex items-center justify-between w-full gap-2">
+              <div className="flex flex-wrap items-center justify-between w-full gap-2">
                 <span className="text-xs text-muted-foreground">
-                  Viewing weekly OPD schedule and day-off configuration (Read-Only).
+                  Viewing weekly OPD schedule and appointment load (Read-Only).
                 </span>
-                <Badge color="blue">Read-Only Access</Badge>
+                <div className="flex items-center gap-2">
+                  <Can permission="appointment.create">
+                    <Link
+                      to={`/admin/appointments/new?doctor_id=${selectedDoctor.id}`}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-teal-600 text-white hover:bg-teal-700 text-xs font-semibold transition-colors"
+                    >
+                      <CalendarPlus className="h-3.5 w-3.5" /> Book Appointment
+                    </Link>
+                  </Can>
+                  <Badge color="blue">Read-Only Access</Badge>
+                </div>
               </div>
             )}
           </div>
 
           {/* Week-at-a-Glance Strip (Click any day to toggle Working / Day Off) */}
-          <div className="grid grid-cols-7 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
             {WEEKDAYS.map((w) => {
               const sessions = schedulesByDay.get(w.weekday) || []
               const isWorking = sessions.some((s) => s.is_active)
@@ -1133,24 +1207,21 @@ export default function DoctorSchedule() {
                     !canEditSchedule
                       ? `${w.name}: ${isWorking ? hrsLabel : 'Day Off'}`
                       : isWorking
-                      ? `Click to mark ${w.name} as Day Off`
-                      : `Click to enable ${w.name}`
+                        ? `Click to mark ${w.name} as Day Off`
+                        : `Click to enable ${w.name}`
                   }
-                  className={`group flex flex-col items-center justify-center py-2.5 px-2 rounded-xl border text-center transition-all ${
-                    canEditSchedule ? 'cursor-pointer' : 'cursor-default'
-                  } ${
-                    isWorking
+                  className={`group flex flex-col items-center justify-center py-2.5 px-2 rounded-xl border text-center transition-all ${canEditSchedule ? 'cursor-pointer' : 'cursor-default'
+                    } ${isWorking
                       ? 'border-teal-500/40 bg-teal-50/70 dark:bg-teal-950/30 text-teal-900 dark:text-teal-200'
                       : 'border-dashed border-border bg-muted/20 text-slate-400 dark:text-slate-500'
-                  } ${canEditSchedule ? 'hover:border-teal-400/70' : ''}`}
+                    } ${canEditSchedule ? 'hover:border-teal-400/70' : ''}`}
                 >
                   <span className="text-[11px] font-bold uppercase tracking-wider">{w.short}</span>
                   <span
-                    className={`mt-1 text-[11px] font-semibold px-2 py-0.5 rounded-full ${
-                      isWorking
-                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                        : 'bg-slate-200/70 dark:bg-slate-800 text-slate-500'
-                    }`}
+                    className={`mt-1 text-[11px] font-semibold px-2 py-0.5 rounded-full ${isWorking
+                      ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                      : 'bg-slate-200/70 dark:bg-slate-800 text-slate-500'
+                      }`}
                   >
                     {isWorking ? hrsLabel : 'Day Off'}
                   </span>
@@ -1183,11 +1254,10 @@ export default function DoctorSchedule() {
               return (
                 <div
                   key={w.weekday}
-                  className={`px-4 py-3.5 transition-colors ${
-                    isWorking ? 'bg-card' : 'bg-muted/20'
-                  }`}
+                  className={`px-4 py-3.5 transition-colors ${isWorking ? 'bg-card' : 'bg-muted/20'
+                    }`}
                 >
-                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                     {/* Left: Toggle Switch + Day Name + Status */}
                     <div className="flex items-center gap-3.5 md:w-56 shrink-0">
                       {canEditSchedule ? (
@@ -1197,32 +1267,28 @@ export default function DoctorSchedule() {
                           aria-checked={isWorking}
                           onClick={() => handleToggleDay(w.weekday)}
                           title={isWorking ? 'Switch to Day Off' : 'Switch to Working'}
-                          className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:ring-offset-1 ${
-                            isWorking ? 'bg-teal-600' : 'bg-slate-300 dark:bg-slate-700'
-                          }`}
+                          className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:ring-offset-1 ${isWorking ? 'bg-teal-600' : 'bg-slate-300 dark:bg-slate-700'
+                            }`}
                         >
                           <span
-                            className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ${
-                              isWorking ? 'translate-x-5' : 'translate-x-0'
-                            }`}
+                            className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ${isWorking ? 'translate-x-5' : 'translate-x-0'
+                              }`}
                           />
                         </button>
                       ) : (
                         <span
-                          className={`h-2.5 w-2.5 rounded-full shrink-0 ${
-                            isWorking ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'
-                          }`}
+                          className={`h-2.5 w-2.5 rounded-full shrink-0 ${isWorking ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'
+                            }`}
                         />
                       )}
 
                       <div>
                         <div className="flex items-center gap-2">
                           <span
-                            className={`font-bold text-sm ${
-                              isWorking
-                                ? 'text-slate-800 dark:text-slate-100'
-                                : 'text-slate-400 dark:text-slate-500'
-                            }`}
+                            className={`font-bold text-sm ${isWorking
+                              ? 'text-slate-800 dark:text-slate-100'
+                              : 'text-slate-400 dark:text-slate-500'
+                              }`}
                           >
                             {w.name}
                           </span>
@@ -1347,8 +1413,8 @@ export default function DoctorSchedule() {
 
       {/* ─── MODAL: Add / Edit Session Modal ─────────────────────────────────── */}
       {editSessionModal.open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-150">
+        <div role="dialog" aria-modal="true" aria-label={editSessionModal.sessionIndex === null ? 'Add Working Shift' : 'Edit Shift Timing'} className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl border border-border bg-card p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between border-b border-border pb-3">
               <div>
                 <h3 className="font-bold text-base text-slate-800 dark:text-slate-100">
@@ -1361,7 +1427,8 @@ export default function DoctorSchedule() {
               <button
                 type="button"
                 onClick={() => setEditSessionModal((prev) => ({ ...prev, open: false }))}
-                className="text-muted-foreground hover:text-foreground cursor-pointer"
+                aria-label="Close modal"
+                className="p-2 rounded-lg text-muted-foreground hover:text-foreground cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -1372,7 +1439,7 @@ export default function DoctorSchedule() {
               <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                 Shift Presets
               </label>
-              <div className="grid grid-cols-3 gap-2 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
                 <button
                   type="button"
                   onClick={() =>
@@ -1422,7 +1489,7 @@ export default function DoctorSchedule() {
             </div>
 
             {/* Time Pickers */}
-            <div className="grid grid-cols-2 gap-3 pt-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
               <div>
                 <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1 block">
                   Start Time
@@ -1481,8 +1548,8 @@ export default function DoctorSchedule() {
 
       {/* ─── MODAL: Copy Schedule to Other Days ─────────────────────────────── */}
       {copyModalOpen && copySourceDay !== null && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-150">
+        <div role="dialog" aria-modal="true" aria-label="Copy Schedule" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl border border-border bg-card p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between border-b border-border pb-3">
               <div>
                 <h3 className="font-bold text-base text-slate-800 dark:text-slate-100">
@@ -1585,8 +1652,8 @@ export default function DoctorSchedule() {
 
       {/* ─── MODAL: Appointment Impact Warning ──────────────────────────────── */}
       {showImpactModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-md rounded-2xl border border-amber-300 bg-card p-6 shadow-2xl space-y-4">
+        <div role="dialog" aria-modal="true" aria-label="Appointment Safety Guard" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl border border-amber-300 bg-card p-6 shadow-2xl space-y-4">
             <div className="flex items-start gap-3">
               <div className="h-10 w-10 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0">
                 <AlertTriangle className="h-5 w-5" />

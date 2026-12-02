@@ -2,6 +2,7 @@ import { useEffect, useState, useMemo } from 'react'
 import { Link, useSearchParams, useNavigate } from 'react-router-dom'
 import { api, errorMessage } from '../../lib/api'
 import { Can } from '../../lib/can'
+import { PatientProfileOverview } from '../../components/PatientProfileOverview'
 import { printPatientSlip, printPatientsList } from '../../lib/patientPrint'
 import {
   Search, X, User, Printer, Edit2, Eye, Trash2, Plus, RotateCw,
@@ -61,6 +62,97 @@ interface Doctor {
 
 const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']
 
+const normalizeId = (val: unknown) => String(val || '').toLowerCase().trim()
+
+const encounterCreatedTs = (enc: any) => {
+  const ts = enc?.created_at ? new Date(enc.created_at).getTime() : 0
+  return Number.isNaN(ts) ? 0 : ts
+}
+
+/**
+ * Resolves a patient's display status by separating confirmed active IPD
+ * admissions from OPD queue/consultation encounters.
+ */
+export function resolvePatientStatus(
+  p: Pick<Patient, 'id' | 'is_active'>,
+  encounters: any[],
+  appointments: any[],
+  admissions: any[],
+) {
+  if (!p.is_active) {
+    return {
+      label: 'Inactive',
+      className: 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400 border-rose-200/60',
+    }
+  }
+
+  const patId = normalizeId(p.id)
+
+  const activeAdmission = admissions.find(
+    (a) => normalizeId(a.patient_id) === patId && String(a.status || '').toUpperCase() === 'ADMITTED',
+  )
+  if (activeAdmission) {
+    return {
+      label: 'Admitted',
+      className: 'bg-purple-50 text-purple-700 dark:bg-purple-950/60 dark:text-purple-400 border-purple-200/60',
+    }
+  }
+
+  // Evaluate only non-cancelled OPD encounters; IPD encounters must not drive OPD queue status.
+  const opdEncounters = encounters
+    .filter((e) => {
+      if (normalizeId(e.patient_id) !== patId) return false
+      const status = String(e.status || '').toUpperCase()
+      const encType = String(e.encounter_type || 'OPD').toUpperCase()
+      return status !== 'CANCELLED' && encType !== 'IPD'
+    })
+    .sort((a, b) => {
+      const dateA = String(a?.visit_date || '').slice(0, 10)
+      const dateB = String(b?.visit_date || '').slice(0, 10)
+      if (dateB !== dateA) return dateB.localeCompare(dateA)
+      return encounterCreatedTs(b) - encounterCreatedTs(a)
+    })
+
+  if (opdEncounters.some((e) => String(e.status || '').toUpperCase() === 'IN_CONSULTATION')) {
+    return {
+      label: 'In Consultation',
+      className: 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-400 border-blue-200/60',
+    }
+  }
+
+  const latestOpdEnc = opdEncounters[0]
+  if (latestOpdEnc) {
+    const status = String(latestOpdEnc.status || '').toUpperCase()
+    if (status === 'WAITING' || status === 'REGISTERED') {
+      return {
+        label: 'In Queue',
+        className: 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-400 border-amber-200/60',
+      }
+    }
+    if (status === 'COMPLETED') {
+      return {
+        label: 'Consulted',
+        className: 'bg-teal-50 text-teal-700 dark:bg-teal-950/60 dark:text-teal-400 border-teal-200/60',
+      }
+    }
+  }
+
+  const appt = appointments.find(
+    (a) => normalizeId(a.patient_id) === patId && String(a.status || '').toUpperCase() === 'SCHEDULED',
+  )
+  if (appt) {
+    return {
+      label: 'Appointment Scheduled',
+      className: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-400 border-indigo-200/60',
+    }
+  }
+
+  return {
+    label: 'Registered',
+    className: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400 border-emerald-200/60',
+  }
+}
+
 export default function Patients() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -71,6 +163,7 @@ export default function Patients() {
   const [doctors, setDoctors] = useState<Doctor[]>([])
   const [encounters, setEncounters] = useState<any[]>([])
   const [appointments, setAppointments] = useState<any[]>([])
+  const [admissions, setAdmissions] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
@@ -119,11 +212,12 @@ export default function Patients() {
     setLoading(true)
     setError('')
     try {
-      const [pRes, dRes, eRes, aRes] = await Promise.allSettled([
+      const [pRes, dRes, eRes, aRes, admRes] = await Promise.allSettled([
         api.get<{ data: Patient[] }>('/patients', { params: { search: query || undefined } }),
         api.get<{ data: Doctor[] }>('/doctors'),
         api.get<{ data: any[] }>('/encounters'),
         api.get<{ data: any[] }>('/appointments'),
+        api.get<{ data: any[] }>('/admissions'),
       ])
 
       if (pRes.status === 'fulfilled') {
@@ -143,6 +237,10 @@ export default function Patients() {
 
       if (aRes.status === 'fulfilled') {
         setAppointments(aRes.value.data.data || [])
+      }
+
+      if (admRes.status === 'fulfilled') {
+        setAdmissions(admRes.value.data.data || [])
       }
     } catch (err) {
       setError(errorMessage(err, 'Failed to fetch patients'))
@@ -427,46 +525,7 @@ export default function Patients() {
   }
 
   // Helper for real patient status
-  const getPatientStatus = (p: Patient) => {
-    if (!p.is_active) {
-      return {
-        label: 'Inactive',
-        className: 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400 border-rose-200/60'
-      }
-    }
-    const enc = encounters.find((e) => e.patient_id === p.id && e.status !== 'CANCELLED')
-    if (enc) {
-      if (enc.status === 'IN_CONSULTATION') {
-        return {
-          label: 'In Consultation',
-          className: 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-400 border-blue-200/60'
-        }
-      }
-      if (enc.status === 'WAITING' || enc.status === 'REGISTERED') {
-        return {
-          label: 'In Queue',
-          className: 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-400 border-amber-200/60'
-        }
-      }
-      if (enc.status === 'COMPLETED') {
-        return {
-          label: 'Consulted',
-          className: 'bg-teal-50 text-teal-700 dark:bg-teal-950/60 dark:text-teal-400 border-teal-200/60'
-        }
-      }
-    }
-    const appt = appointments.find((a) => a.patient_id === p.id && a.status === 'SCHEDULED')
-    if (appt) {
-      return {
-        label: 'Appointment Scheduled',
-        className: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-400 border-indigo-200/60'
-      }
-    }
-    return {
-      label: 'Registered',
-      className: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400 border-emerald-200/60'
-    }
-  }
+  const getPatientStatus = (p: Patient) => resolvePatientStatus(p, encounters, appointments, admissions)
 
   // Helper for avatar initials
   const getInitials = (name: string) => {
@@ -610,195 +669,283 @@ export default function Patients() {
       )}
 
       {/* ─── TAB: Patient Journey Timeline (?tab=journey) ────────────────── */}
-      {currentTab === 'journey' && (
-        <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-6 shadow-xs space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            <div>
-              <h2 className="text-base sm:text-lg font-semibold text-slate-800 dark:text-slate-100">Ayurvedic Clinical Healing Journey</h2>
-              <p className="text-xs text-slate-500 mt-0.5">End-to-end holistic progress from Prakriti diagnosis to Rasayana rejuvenation.</p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {patients && patients.length > 0 && (
-                <select
-                  value={selectedPatientForView?.id || ''}
-                  onChange={(e) => {
-                    const match = patients.find(p => p.id === e.target.value)
-                    if (match) setSelectedPatientForView(match)
-                  }}
-                  className="text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-slate-800 dark:text-slate-200"
-                >
-                  {patients.map(p => (
-                    <option key={p.id} value={p.id}>
-                      {p.full_name} ({p.uhid})
-                    </option>
-                  ))}
-                </select>
-              )}
-              {selectedPatientForView && (
-                <Link
-                  to={`/admin/patients/${selectedPatientForView.id}`}
-                  className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-[#25388c] hover:bg-[#1d2d70] text-white inline-flex items-center gap-1.5"
-                >
-                  <Eye className="h-3.5 w-3.5" /> Open Full Chart
-                </Link>
-              )}
-              <button
-                onClick={() => setTab(null)}
-                className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300"
-              >
-                ← All Patients
-              </button>
-            </div>
-          </div>
+      {currentTab === 'journey' && (() => {
+        const journeyPatient = selectedPatientForView || patients?.[0] || null
+        const patEncounters = journeyPatient
+          ? encounters
+              .filter((e) => normalizeId(e.patient_id) === normalizeId(journeyPatient.id) && e.status !== 'CANCELLED')
+              .sort((a, b) => encounterCreatedTs(b) - encounterCreatedTs(a))
+          : []
+        const patAdmissions = journeyPatient
+          ? admissions.filter((a) => normalizeId(a.patient_id) === normalizeId(journeyPatient.id))
+          : []
+        const activeAdm = patAdmissions.find((a) => String(a.status || '').toUpperCase() === 'ADMITTED')
+        const patStatus = journeyPatient ? getPatientStatus(journeyPatient) : null
+        const patTreatment = journeyPatient ? getTreatment(journeyPatient) : 'General OPD'
+        const patDoctor = patEncounters[0]?.doctor_name || activeAdm?.doctor_name || journeyPatient?.referred_by || 'Not assigned yet'
+        const isAdmitted = patStatus?.label === 'Admitted'
+        const isConsulted = patStatus?.label === 'Consulted'
+        const hasTreatment = patTreatment !== 'General OPD'
+        const currentStage = isAdmitted ? 3 : isConsulted ? (hasTreatment ? 4 : 2) : 1
 
-          {(() => {
-            const journeyPatient = selectedPatientForView || patients?.[0] || null
-            if (!journeyPatient) return null
-            const patEncounters = encounters.filter((e) => e.patient_id === journeyPatient.id && e.status !== 'CANCELLED')
-            const patStatus = getPatientStatus(journeyPatient)
-            const patTreatment = getTreatment(journeyPatient)
-            const patDoctor = patEncounters[0]?.doctor_name || journeyPatient.referred_by || 'Not assigned yet'
-            const isConsulted = patStatus.label === 'Consulted'
-            const hasTreatment = patTreatment !== 'General OPD'
-            const currentStage = isConsulted ? (hasTreatment ? 4 : 2) : 1
+        return (
+          <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-4 sm:p-6 shadow-xs space-y-6">
+            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-4">
+              <div>
+                <h2 className="text-base sm:text-lg font-semibold text-slate-800 dark:text-slate-100">
+                  Ayurvedic Clinical Healing Journey
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Select a patient to view their care stage, clinical summary, vitals, and visit timeline.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {patients && patients.length > 0 && (
+                  <select
+                    value={journeyPatient?.id || ''}
+                    onChange={(e) => {
+                      const match = patients.find((p) => p.id === e.target.value)
+                      if (match) setSelectedPatientForView(match)
+                    }}
+                    className="text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-slate-800 dark:text-slate-200 max-w-full"
+                  >
+                    {patients.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.full_name} ({p.uhid})
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {journeyPatient && (
+                  <Link
+                    to={`/admin/patients/${journeyPatient.id}`}
+                    className="text-xs font-semibold px-3 py-2 rounded-xl bg-[#25388c] hover:bg-[#1d2d70] text-white inline-flex items-center gap-1.5"
+                  >
+                    <Eye className="h-3.5 w-3.5" /> Open Full Chart
+                  </Link>
+                )}
+                <button
+                  onClick={() => setTab(null)}
+                  className="text-xs font-semibold px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300"
+                >
+                  ← All Patients
+                </button>
+              </div>
+            </div>
 
-            return (
+            {!journeyPatient ? (
+              <div className="py-12 text-center text-sm text-slate-500">No patients found.</div>
+            ) : (
               <>
-                <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800 text-xs">
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#25388c] to-teal-500 text-white font-bold">
-                      {getInitials(journeyPatient.full_name)}
+                {/* Patient Clinical Snapshot */}
+                <div className="rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800 p-4 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#25388c] to-teal-500 text-white font-bold text-sm">
+                        {getInitials(journeyPatient.full_name)}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-slate-900 dark:text-white text-sm sm:text-base">
+                            {journeyPatient.full_name}
+                          </span>
+                          {patStatus && (
+                            <span className={`px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${patStatus.className}`}>
+                              {patStatus.label}
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-xs text-slate-500 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                          <span className="font-mono font-medium text-slate-700 dark:text-slate-300">UHID: {journeyPatient.uhid}</span>
+                          <span>•</span>
+                          <span>{journeyPatient.gender || 'N/A'}, {journeyPatient.age ? `${journeyPatient.age} yrs` : 'Age N/A'}</span>
+                          {journeyPatient.blood_group && (
+                            <>
+                              <span>•</span>
+                              <span>Blood: {journeyPatient.blood_group}</span>
+                            </>
+                          )}
+                          {journeyPatient.mobile && (
+                            <>
+                              <span>•</span>
+                              <span>Ph: {journeyPatient.mobile}</span>
+                            </>
+                          )}
+                        </div>
+                      </div>
                     </div>
-                    <div>
-                      <div className="font-semibold text-slate-900 dark:text-white text-sm">{journeyPatient.full_name}</div>
-                      <div className="text-slate-500 font-mono">
-                        {journeyPatient.uhid} • {patTreatment} • Visits: {patEncounters.length}
+
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs shrink-0">
+                      <div>
+                        <span className="text-slate-400">Primary Care: </span>
+                        <span className="font-semibold text-slate-800 dark:text-slate-200">{patTreatment}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400">Doctor: </span>
+                        <span className="font-semibold text-slate-800 dark:text-slate-200">{patDoctor}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400">Total Visits: </span>
+                        <span className="font-semibold text-slate-800 dark:text-slate-200">{patEncounters.length}</span>
                       </div>
                     </div>
                   </div>
-                  <div className="flex items-center gap-3">
-                    <span className={`px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${patStatus.className}`}>
-                      {patStatus.label}
-                    </span>
-                    <span className="text-slate-500">Doctor:</span>
-                    <span className="font-semibold text-slate-800 dark:text-slate-200">
-                      {patDoctor}
-                    </span>
+
+                  {(journeyPatient.chronic_diseases || journeyPatient.allergies || journeyPatient.blood_pressure || activeAdm) && (
+                    <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-200/70 dark:border-slate-800 text-[11px]">
+                      {activeAdm && (
+                        <Link
+                          to={`/admin/admissions/${activeAdm.id}`}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-purple-100/80 dark:bg-purple-950/40 text-purple-800 dark:text-purple-300 font-medium hover:underline"
+                        >
+                          IPD Admission #{activeAdm.admission_number || activeAdm.id.slice(0, 6)} {activeAdm.ward_name ? `• ${activeAdm.ward_name}` : ''} →
+                        </Link>
+                      )}
+                      {journeyPatient.blood_pressure && (
+                        <span className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">
+                          BP: {journeyPatient.blood_pressure}
+                        </span>
+                      )}
+                      {journeyPatient.chronic_diseases && (
+                        <span className="px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-800/40 text-amber-800 dark:text-amber-300">
+                          Condition: {journeyPatient.chronic_diseases}
+                        </span>
+                      )}
+                      {journeyPatient.allergies && (
+                        <span className="px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/30 border border-rose-200/70 dark:border-rose-800/40 text-rose-700 dark:text-rose-300">
+                          Allergies: {journeyPatient.allergies}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* 5-Stage Ayurvedic Healing Progress */}
+                <div>
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">
+                    Care Stage Progress (Stage {currentStage} of 5)
+                  </h3>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                    {[
+                      { step: 1, title: 'Prakriti Assessment', desc: 'Registration, Nadi & Astavidha Pariksha, Dosha check', icon: Sparkles },
+                      { step: 2, title: 'Nidan Parivarjan', desc: 'Initial consultation, diet & lifestyle guidance', icon: Clock },
+                      { step: 3, title: 'Shodhana / IPD Care', desc: 'Panchakarma detox, Snehana & inpatient care', icon: HeartPulse },
+                      { step: 4, title: 'Shamana Chikitsa', desc: 'Targeted Kashayam, Vati & Churna treatment', icon: Activity },
+                      { step: 5, title: 'Rasayana & Discharge', desc: 'Rejuvenation, recovery & follow-up check', icon: CheckCircle2 },
+                    ].map((st) => {
+                      const Icon = st.icon
+                      const isDone = st.step < currentStage
+                      const isActive = st.step === currentStage
+                      return (
+                        <div
+                          key={st.step}
+                          className={`p-4 rounded-xl border transition-all space-y-2 ${
+                            isActive
+                              ? 'border-teal-500 bg-teal-50/70 dark:bg-teal-950/25 ring-1 ring-teal-500/40 shadow-xs'
+                              : isDone
+                                ? 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/40 dark:bg-emerald-950/10'
+                                : 'border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-900/30 opacity-75'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span
+                              className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
+                                isActive
+                                  ? 'bg-teal-600 text-white'
+                                  : isDone
+                                    ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
+                                    : 'bg-slate-200/70 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
+                              }`}
+                            >
+                              Stage {st.step} • {isActive ? 'Current' : isDone ? 'Completed' : 'Upcoming'}
+                            </span>
+                            <Icon
+                              className={`h-4 w-4 shrink-0 ${
+                                isActive ? 'text-teal-600' : isDone ? 'text-emerald-600' : 'text-slate-400'
+                              }`}
+                            />
+                          </div>
+                          <h4 className="text-sm font-bold text-slate-900 dark:text-white leading-tight">{st.title}</h4>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">{st.desc}</p>
+                        </div>
+                      )
+                    })}
                   </div>
                 </div>
 
-                {/* Dynamic Journey Steps based on selected patient's progress */}
-                <div className="grid grid-cols-1 md:grid-cols-5 gap-3 pt-2">
-                  {[
-                    { step: 1, title: 'Prakriti Assessment', desc: 'Nadi & Astavidha Pariksha, Dosha analysis', color: 'border-emerald-500 text-emerald-600', icon: Sparkles },
-                    { step: 2, title: 'Nidan Parivarjan', desc: 'Dietary elimination & lifestyle adaptation', color: 'border-blue-500 text-blue-600', icon: Clock },
-                    { step: 3, title: 'Shodhana (Panchakarma)', desc: 'Purvakarma (Snehana) & Pradhana Karma', color: 'border-indigo-500 text-indigo-600', icon: HeartPulse },
-                    { step: 4, title: 'Shamana Chikitsa', desc: 'Kashayam, Vati & Churna herbology', color: 'border-purple-500 text-purple-600', icon: Activity },
-                    { step: 5, title: 'Rasayana & Discharge', desc: 'Immunity rejuvenators & wellness check', color: 'border-teal-500 text-teal-600', icon: CheckCircle2 },
-                  ].map((st) => {
-                    const Icon = st.icon
-                    const isDone = st.step < currentStage
-                    const isActive = st.step === currentStage
-                    return (
-                      <div
-                        key={st.step}
-                        className={`p-4 rounded-xl border-t-4 ${st.color} border border-slate-200 dark:border-slate-800 shadow-2xs space-y-2 transition-all ${isActive
-                          ? 'bg-emerald-50/70 dark:bg-emerald-950/20 ring-1 ring-emerald-400/50'
-                          : isDone
-                            ? 'bg-slate-50/90 dark:bg-slate-900/70'
-                            : 'bg-slate-50/40 dark:bg-slate-900/30 opacity-75'
-                          }`}
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                            Stage {st.step} {isActive ? '• Current' : isDone ? '• Done' : ''}
-                          </span>
-                          <Icon className="h-4 w-4" />
+                {/* Actual Patient Visit & Encounter Timeline */}
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                      Visit &amp; Clinical Timeline ({patEncounters.length})
+                    </h3>
+                    <Link
+                      to={`/admin/patients/${journeyPatient.id}`}
+                      className="text-xs font-semibold text-teal-700 dark:text-teal-400 hover:underline"
+                    >
+                      View Prescriptions, Bills &amp; Labs →
+                    </Link>
+                  </div>
+
+                  {patEncounters.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-slate-200 dark:border-slate-800 p-6 text-center text-xs text-slate-500">
+                      No OPD visits recorded for this patient yet.
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {patEncounters.slice(0, 6).map((enc) => (
+                        <div
+                          key={enc.id}
+                          className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40 p-3.5 text-xs"
+                        >
+                          <div className="space-y-1 min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
+                                {enc.token_number ? `Token #${enc.token_number}` : 'OPD Visit'}
+                              </span>
+                              <span className="px-2 py-0.5 rounded-full bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold text-[10px]">
+                                {enc.status || 'RECORDED'}
+                              </span>
+                              <span className="text-slate-400">
+                                {enc.created_at ? new Date(enc.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : ''}
+                              </span>
+                            </div>
+                            <p className="text-slate-700 dark:text-slate-300 font-medium">
+                              {enc.chief_complaint || enc.notes || 'General Ayurvedic Consultation'}
+                            </p>
+                            <p className="text-slate-500">
+                              Doctor: {enc.doctor_name || 'Assigned Doctor'} {enc.department_name ? `• ${enc.department_name}` : ''}
+                            </p>
+                          </div>
+                          <Link
+                            to={`/admin/encounters/${enc.id}/consultation`}
+                            className="shrink-0 self-start sm:self-center px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 font-semibold text-slate-700 dark:text-slate-200"
+                          >
+                            View Consultation
+                          </Link>
                         </div>
-                        <h4 className="text-sm font-bold text-slate-900 dark:text-white leading-tight">{st.title}</h4>
-                        <p className="text-xs text-slate-500 leading-relaxed">{st.desc}</p>
-                      </div>
-                    )
-                  })}
+                      ))}
+                    </div>
+                  )}
                 </div>
               </>
-            )
-          })()}
-        </div>
-      )}
+            )}
+          </div>
+        )
+      })()}
 
       {/* ─── TAB: Patient Profile Card (?tab=profile) ───────────────────── */}
       {currentTab === 'profile' && selectedPatientForView && (
-        <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-6 shadow-xs space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-4">
-            <div className="flex items-center gap-4">
-              <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-[#25388c] to-teal-500 text-white text-xl font-bold shadow-md">
-                {getInitials(selectedPatientForView.full_name)}
-              </div>
-              <div>
-                <div className="flex items-center gap-3">
-                  <h2 className="text-xl font-semibold text-slate-900 dark:text-white">{selectedPatientForView.full_name}</h2>
-                  <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200">
-                    {selectedPatientForView.is_active ? 'ACTIVE' : 'INACTIVE'}
-                  </span>
-                </div>
-                <p className="text-xs text-slate-500 mt-1 font-mono">
-                  {selectedPatientForView.uhid} • {selectedPatientForView.gender} • Age {selectedPatientForView.age || 'N/A'} • Blood: {selectedPatientForView.blood_group || 'N/A'}
-                </p>
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                onClick={() => setSelectedPatientForView(null)}
-                className="px-3.5 py-1.5 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 text-xs font-semibold cursor-pointer"
-              >
-                ← Back to List
-              </button>
-              <button
-                onClick={() => handleOpenEdit(selectedPatientForView)}
-                className="px-3.5 py-1.5 rounded-xl bg-blue-50 text-blue-700 hover:bg-blue-100 dark:bg-blue-950 dark:text-blue-300 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-              >
-                <Edit2 className="h-3.5 w-3.5" /> Edit Profile
-              </button>
-              <button
-                onClick={() => printPatientSlip(selectedPatientForView)}
-                className="px-3.5 py-1.5 rounded-xl bg-teal-50 text-teal-700 hover:bg-teal-100 dark:bg-teal-950 dark:text-teal-300 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-              >
-                <Printer className="h-3.5 w-3.5" /> Print Slip
-              </button>
-              <Link
-                to={`/admin/patients/${selectedPatientForView.id}`}
-                className="px-3.5 py-1.5 rounded-xl bg-[#25388c] text-white hover:bg-[#1d2d70] text-xs font-semibold flex items-center gap-1.5 shadow-xs"
-              >
-                <Eye className="h-3.5 w-3.5" /> Full Chart
-              </Link>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-xs">
-            <div className="space-y-2">
-              <span className="font-bold text-slate-400 uppercase tracking-wider text-[10px]">Contact Info</span>
-              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2 text-slate-700 dark:text-slate-300">
-                <div className="flex items-center gap-2"><Phone className="h-3.5 w-3.5 text-emerald-600" /> {selectedPatientForView.mobile}</div>
-                <div className="flex items-center gap-2"><MapPin className="h-3.5 w-3.5 text-blue-600" /> {selectedPatientForView.address || 'Address not listed'}, {selectedPatientForView.city || ''}</div>
-              </div>
-            </div>
-            <div className="space-y-2">
-              <span className="font-bold text-slate-400 uppercase tracking-wider text-[10px]">Emergency Contact</span>
-              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2 text-slate-700 dark:text-slate-300">
-                <div className="font-semibold text-slate-900 dark:text-white">{selectedPatientForView.emergency_contact_name || 'None listed'}</div>
-                <div>{selectedPatientForView.emergency_contact || 'No emergency phone'}</div>
-              </div>
-            </div>
-            <div className="space-y-2">
-              <span className="font-bold text-slate-400 uppercase tracking-wider text-[10px]">Clinical Alerts & History</span>
-              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2 text-slate-700 dark:text-slate-300">
-                <div><span className="font-semibold text-rose-600">Allergies:</span> {selectedPatientForView.allergies || 'None declared'}</div>
-                <div><span className="font-semibold text-amber-600">Chronic Illness:</span> {selectedPatientForView.chronic_diseases || 'None'}</div>
-              </div>
-            </div>
-          </div>
-        </div>
+        <PatientProfileOverview
+          patient={selectedPatientForView}
+          encounters={encounters}
+          appointments={appointments}
+          admissions={admissions}
+          doctors={doctors}
+          statusBadge={getPatientStatus(selectedPatientForView)}
+          onBack={() => setSelectedPatientForView(null)}
+          onEdit={handleOpenEdit}
+        />
       )}
 
       {/* ─── MAIN CLINIVA-STYLE PATIENTS TABLE CONTAINER (Hidden on Journey view or when a Profile is selected) ──── */}
@@ -883,7 +1030,7 @@ export default function Patients() {
                       const patEncs = encounters.filter((e) => e.patient_id === p.id && e.status !== 'CANCELLED')
                       const latestEnc = patEncs[0]
                       const isRepeat = patEncs.length > 1 || ['REPEAT', 'FOLLOW_UP'].includes((latestEnc?.visit_type || '').toUpperCase())
-                      const isIpd = patEncs.some((e) => e.encounter_type === 'IPD') || getPatientStatus(p).label === 'Admitted (IPD)'
+                      const isIpd = patEncs.some((e) => e.encounter_type === 'IPD') || getPatientStatus(p).label === 'Admitted'
                       return {
                         ...p,
                         treatment_summary: getTreatment(p),

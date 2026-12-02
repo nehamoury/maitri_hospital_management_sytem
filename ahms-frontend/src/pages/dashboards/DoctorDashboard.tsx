@@ -140,7 +140,7 @@ export default function DoctorDashboard() {
         />
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <CompactMetricCard label="Completed Today" value={completedEncounters.length} icon={Stethoscope} iconWrapClass="bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300" to="/admin/encounters" />
         <CompactMetricCard label="Incoming Referrals" value={pendingReferrals.length} icon={ArrowLeftRight} iconWrapClass="bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300" to="/admin/referrals" />
         <CompactMetricCard label="My IPD Patients" value={activeAdmissions.length} icon={BedDouble} iconWrapClass="bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300" to="/admin/admissions" />

@@ -20,10 +20,9 @@ export function FloatingInput({ label, error, icon, id, className = '', ...props
         <input
           id={inputId}
           placeholder=" "
-          className={`peer w-full rounded-2xl border px-4 pt-5 pb-2 text-sm outline-none transition-all bg-white ${icon ? 'pl-11' : ''} ${className}`}
+          className={`peer w-full rounded-2xl border px-4 pt-5 pb-2 text-base md:text-sm outline-none transition-all bg-white dark:bg-card text-slate-900 dark:text-foreground ${icon ? 'pl-11' : ''} ${className}`}
           style={{
             borderColor: error ? '#DC2626' : '#E2E8F0',
-            color: '#0F172A',
           }}
           onFocus={(e) => { e.currentTarget.style.borderColor = error ? '#DC2626' : '#0F766E'; e.currentTarget.style.boxShadow = error ? '0 0 0 3px rgba(220,38,38,0.12)' : '0 0 0 3px rgba(15,118,110,0.12)' }}
           onBlur={(e)  => { e.currentTarget.style.borderColor = error ? '#DC2626' : '#E2E8F0'; e.currentTarget.style.boxShadow = 'none' }}
@@ -58,10 +57,9 @@ export function FloatingSelect({ label, error, children, id, className = '', ...
       <div className="relative">
         <select
           id={inputId}
-          className={`w-full rounded-2xl border px-4 pt-5 pb-2 text-sm outline-none transition-all bg-white appearance-none ${className}`}
+          className={`w-full rounded-2xl border px-4 pt-5 pb-2 text-base md:text-sm outline-none transition-all bg-white dark:bg-card text-slate-900 dark:text-foreground appearance-none ${className}`}
           style={{
             borderColor: error ? '#DC2626' : '#E2E8F0',
-            color: '#0F172A',
           }}
           onFocus={(e) => { e.currentTarget.style.borderColor = '#0F766E'; e.currentTarget.style.boxShadow = '0 0 0 3px rgba(15,118,110,0.12)' }}
           onBlur={(e)  => { e.currentTarget.style.borderColor = error ? '#DC2626' : '#E2E8F0'; e.currentTarget.style.boxShadow = 'none' }}
@@ -102,10 +100,9 @@ export function FloatingTextarea({ label, error, id, className = '', ...props }:
       <textarea
         id={inputId}
         placeholder=" "
-        className={`peer w-full rounded-2xl border px-4 pt-6 pb-2 text-sm outline-none transition-all bg-white resize-none ${className}`}
+        className={`peer w-full rounded-2xl border px-4 pt-6 pb-2 text-base md:text-sm outline-none transition-all bg-white dark:bg-card text-slate-900 dark:text-foreground resize-none ${className}`}
         style={{
           borderColor: error ? '#DC2626' : '#E2E8F0',
-          color: '#0F172A',
         }}
         onFocus={(e) => { e.currentTarget.style.borderColor = '#0F766E'; e.currentTarget.style.boxShadow = '0 0 0 3px rgba(15,118,110,0.12)' }}
         onBlur={(e)  => { e.currentTarget.style.borderColor = error ? '#DC2626' : '#E2E8F0'; e.currentTarget.style.boxShadow = 'none' }}

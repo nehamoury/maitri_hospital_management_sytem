@@ -349,12 +349,16 @@ export function generateResponsiveCSS(settings: ResponsiveDesignSettings): strin
 
 /* Safe touch target standards and device-wide responsive styling */
 @media (max-width: ${breakpoints.mobileMax}px) {
-  /* Prevent horizontal layout spill & wobbly scrolling */
+  /* Prevent horizontal scrollbars safely without breaking position:sticky */
   html, body {
-    overflow-x: hidden !important;
-    width: 100% !important;
+    overflow-x: clip !important;
     max-width: 100vw !important;
     -webkit-text-size-adjust: 100%;
+  }
+
+  .public-site .container-page,
+  .rd-container {
+    width: 100%;
   }
 
   /* Responsive typography scaling */
@@ -409,11 +413,11 @@ export function generateResponsiveCSS(settings: ResponsiveDesignSettings): strin
     font-size: 16px !important;
   }
 
-  /* Touch targets minimum standard (42px) */
+  /* Touch targets minimum standard (44px WCAG 2.1 / Apple HIG) */
   .public-site button:not([data-compact="true"]),
-  .public-site nav a,
+  .public-site nav a:not([data-compact="true"]),
   .admin-portal button:not([data-compact="true"]) {
-    min-height: 42px;
+    min-height: 44px;
   }
 
   /* Tables horizontal scroll insurance */
@@ -426,6 +430,8 @@ export function generateResponsiveCSS(settings: ResponsiveDesignSettings): strin
   /* Modal/dialog constraints on phone */
   [role="dialog"] {
     max-width: calc(100vw - 1.5rem) !important;
+    max-height: calc(100dvh - 1.5rem) !important;
+    overflow-y: auto;
     margin: 0.75rem auto !important;
   }
 }

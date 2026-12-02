@@ -1,14 +1,17 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { PageHero, Section, CTASection } from '../../design-system/Layout'
 import { Link } from 'react-router-dom'
 import { SEO } from '../../components/SEO'
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
 import { X } from 'lucide-react'
+import herbsImg from '../../assets/herbs.jpg'
 
 export default function Gallery() {
   const [activeCategory, setActiveCategory] = useState('All')
   const [selectedImage, setSelectedImage] = useState<typeof images[0] | null>(null)
   const prefersReducedMotion = useReducedMotion()
+  const closeBtnRef = useRef<HTMLButtonElement>(null)
+  const prevFocusRef = useRef<HTMLElement | null>(null)
 
   const categories = ['All', 'Hospital', 'Treatments', 'Herbal Garden', 'Events']
 
@@ -16,7 +19,7 @@ export default function Gallery() {
     { id: 1, category: 'Hospital', src: 'https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?ixlib=rb-4.0.3&auto=format&fit=crop&w=1200&q=80', alt: 'Hospital Exterior' },
     { id: 2, category: 'Treatments', src: 'https://images.unsplash.com/photo-1544367567-0f2fcb009e0b?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80', alt: 'Panchakarma Therapy' },
     { id: 3, category: 'Hospital', src: 'https://images.unsplash.com/photo-1586773860418-d37222d8fce3?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80', alt: 'Consultation Room' },
-    { id: 4, category: 'Herbal Garden', src: 'https://images.unsplash.com/photo-1466692476877-361ad3532646?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80', alt: 'Medicinal Plants' },
+    { id: 4, category: 'Herbal Garden', src: herbsImg, alt: 'Medicinal Plants' },
     { id: 5, category: 'Events', src: 'https://images.unsplash.com/photo-1542840410-3092f99611a3?ixlib=rb-4.0.3&auto=format&fit=crop&w=1200&q=80', alt: 'Yoga Session' },
     { id: 6, category: 'Treatments', src: 'https://images.unsplash.com/photo-1600334089648-b0d9d3028eb2?ixlib=rb-4.0.3&auto=format&fit=crop&w=1600&q=80', alt: 'Herbal Medicine Preparation' },
   ]
@@ -30,12 +33,15 @@ export default function Gallery() {
     }
   }, [filteredImages, selectedImage])
 
-  // Body scroll lock
+  // Body scroll lock & focus management
   useEffect(() => {
     if (selectedImage) {
+      prevFocusRef.current = document.activeElement as HTMLElement | null
       document.body.style.overflow = 'hidden'
+      requestAnimationFrame(() => closeBtnRef.current?.focus())
     } else {
       document.body.style.overflow = ''
+      prevFocusRef.current?.focus?.()
     }
     return () => { document.body.style.overflow = '' }
   }, [selectedImage])
@@ -155,7 +161,12 @@ export default function Gallery() {
       {/* FLIP Image Modal */}
       <AnimatePresence>
         {selectedImage && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 md:p-12">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={selectedImage.alt}
+            className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 md:p-12 overflow-y-auto"
+          >
             {/* Backdrop */}
             <motion.div
               initial={{ opacity: 0 }}
@@ -168,19 +179,20 @@ export default function Gallery() {
             />
 
             {/* Modal Content Container */}
-            <div className="relative z-10 w-full max-w-6xl flex flex-col items-center pointer-events-none">
+            <div className="relative z-10 w-full max-w-6xl max-h-full flex flex-col items-center pointer-events-none my-auto">
 
               {/* Close Button */}
               <motion.button
+                ref={closeBtnRef}
                 initial={{ opacity: 0, scale: 0.8 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.8 }}
                 transition={{ delay: 0.1 }}
                 onClick={() => setSelectedImage(null)}
-                className="absolute -top-12 right-0 md:-right-12 md:top-0 text-white/70 hover:text-white p-2 rounded-full hover:bg-white/10 transition-colors pointer-events-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                className="self-end mb-2 sm:mb-0 sm:absolute sm:top-2 sm:right-2 md:-right-12 md:top-0 bg-black/50 sm:bg-transparent text-white/90 hover:text-white min-h-[44px] min-w-[44px] p-2 rounded-full hover:bg-white/15 transition-colors pointer-events-auto flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white cursor-pointer"
                 aria-label="Close modal"
               >
-                <X className="w-8 h-8" />
+                <X className="w-7 h-7 sm:w-8 sm:h-8" />
               </motion.button>
 
               {/* The FLIP Animated Image */}
@@ -188,7 +200,10 @@ export default function Gallery() {
                 layoutId={`gallery-img-${selectedImage.id}`}
                 src={selectedImage.src}
                 alt={selectedImage.alt}
-                className="w-full max-h-[80vh] object-contain rounded-2xl pointer-events-auto shadow-2xl"
+                onError={(e) => {
+                  if (e.currentTarget.src !== herbsImg) e.currentTarget.src = herbsImg
+                }}
+                className="w-full max-h-[70dvh] sm:max-h-[80dvh] object-contain rounded-2xl pointer-events-auto shadow-2xl"
                 // Ensure the modal image doesn't scale on hover by overriding any residual hover state
                 whileHover={{ scale: 1 }}
               />

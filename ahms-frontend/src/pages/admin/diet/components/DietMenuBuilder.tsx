@@ -21,6 +21,7 @@ import type { DietFoodGroup, DietPlan, DietPlanMenu } from '../types'
 interface Props {
   plan: DietPlan
   canEdit: boolean
+  onSaved?: () => void
 }
 
 interface Entry {
@@ -57,7 +58,7 @@ function emptyDay(): MealCell {
   return {}
 }
 
-export function DietMenuBuilder({ plan, canEdit }: Props) {
+export function DietMenuBuilder({ plan, canEdit, onSaved }: Props) {
   const [groups, setGroups] = useState<DietFoodGroup[]>([])
   const [menu, setMenu] = useState<DietPlanMenu | null>(null)
   const [days, setDays] = useState<DayCell>({})
@@ -285,6 +286,7 @@ export function DietMenuBuilder({ plan, canEdit }: Props) {
       if (res.data.success) {
         toast.success('Day-wise diet menu saved')
         setMenu(res.data.data)
+        onSaved?.()
       }
     } catch (err: any) {
       toast.error(err.response?.data?.error || 'Failed to save the day-wise menu')

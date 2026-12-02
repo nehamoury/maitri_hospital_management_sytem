@@ -78,17 +78,41 @@ export default function Referrals() {
     diagnosis: '',
   })
 
-  const loadIncoming = (deptId?: string) => {
-    const url = deptId ? `/referrals/incoming?department_id=${deptId}` : '/referrals/incoming'
-    api
-      .get<{ data: ReferralItem[] }>(url)
-      .then((res) => setIncoming(res.data.data))
-      .catch((err) => setError(errorMessage(err, 'Failed to load incoming referrals')))
+  const loadIncoming = async (deptId?: string, deptList: Department[] = departments) => {
+    try {
+      if (deptId) {
+        const res = await api.get<{ data: ReferralItem[] }>(`/referrals/incoming?department_id=${deptId}`)
+        setIncoming(res.data.data || [])
+        return
+      }
+      if (deptList.length > 0) {
+        const results = await Promise.allSettled(
+          deptList.map((d) => api.get<{ data: ReferralItem[] }>(`/referrals/incoming?department_id=${d.id}`))
+        )
+        const merged = new Map<string, ReferralItem>()
+        for (const r of results) {
+          if (r.status === 'fulfilled') {
+            for (const item of r.value.data?.data || []) {
+              merged.set(item.id, item)
+            }
+          }
+        }
+        const sorted = Array.from(merged.values()).sort(
+          (a, b) => new Date(b.referred_at || 0).getTime() - new Date(a.referred_at || 0).getTime()
+        )
+        setIncoming(sorted)
+        return
+      }
+      const res = await api.get<{ data: ReferralItem[] }>('/referrals/incoming')
+      setIncoming(res.data.data || [])
+    } catch (err) {
+      setError(errorMessage(err, 'Failed to load incoming referrals'))
+    }
   }
 
   useEffect(() => {
-    loadIncoming(selectedDeptId)
-  }, [selectedDeptId])
+    void loadIncoming(selectedDeptId, departments)
+  }, [selectedDeptId, departments])
 
   useEffect(() => {
     api.get<{ data: Patient[] }>('/patients').then((res) => setPatients(res.data.data)).catch(() => {})
@@ -140,7 +164,7 @@ export default function Referrals() {
   }
 
   return (
-    <div className={`mx-auto space-y-5 px-1 sm:px-2 ${tab === 'create' ? 'max-w-3xl' : 'max-w-6xl'}`}>
+    <div className="w-full space-y-5">
       <PageHeader
         title="Referrals"
         subtitle="Inter-department medical referrals & specialist transfers"
@@ -174,7 +198,7 @@ export default function Referrals() {
       />
 
       {/* ─── 4 Top KPI Summary Cards (Compact & Form-Width Aligned) ─── */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-2.5 shadow-2xs hover:border-slate-300 dark:hover:border-slate-700 transition-colors">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Total</span>
@@ -233,10 +257,10 @@ export default function Referrals() {
       {tab === 'incoming' && (
         <div className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex max-w-xs items-center gap-2">
+            <div className="flex w-full sm:w-auto sm:min-w-[280px] items-center gap-2">
               <span className="text-xs font-semibold text-slate-600 whitespace-nowrap">Department:</span>
               <Select value={selectedDeptId} onChange={(e) => setSelectedDeptId(e.target.value)}>
-                <option value="">My Department (Default)</option>
+                <option value="">All Departments</option>
                 {departments.map((d) => (
                   <option key={d.id} value={d.id}>
                     {d.name}
@@ -302,7 +326,7 @@ export default function Referrals() {
       {tab === 'create' && (
         <Card className="w-full">
           <CardHeader title="Create Department Referral" subtitle="Transfer patient care or request specialist opinion in another department." />
-          <form onSubmit={create} className="grid gap-4 p-5 sm:grid-cols-2">
+          <form onSubmit={create} className="grid grid-cols-1 gap-4 p-4 sm:p-6 md:grid-cols-2 lg:grid-cols-3">
             <Field label="Patient *">
               <Select value={form.patient_id} onChange={(e) => handlePatientSelect(e.target.value)} required>
                 <option value="">Select patient</option>
@@ -372,13 +396,13 @@ export default function Referrals() {
               </Select>
             </Field>
 
-            <div className="sm:col-span-2">
+            <div className="md:col-span-2 lg:col-span-3">
               <Field label="Reason for Referral *">
                 <Input value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} placeholder="e.g. For specialised Panchakarma Virechana evaluation" required />
               </Field>
             </div>
 
-            <div className="sm:col-span-2">
+            <div className="md:col-span-2 lg:col-span-3">
               <Field label="Clinical Notes / Findings">
                 <Input value={form.clinical_notes} onChange={(e) => setForm({ ...form, clinical_notes: e.target.value })} placeholder="Key observations, pulse diagnosis, dosha involvement" />
               </Field>
@@ -388,11 +412,13 @@ export default function Referrals() {
               <Input value={form.diagnosis} onChange={(e) => setForm({ ...form, diagnosis: e.target.value })} placeholder="e.g. Amavata / Rheumatoid condition" />
             </Field>
 
-            <Field label="Recommended Treatment">
-              <Input value={form.recommended_treatment} onChange={(e) => setForm({ ...form, recommended_treatment: e.target.value })} placeholder="e.g. Basti therapy / Shirodhara" />
-            </Field>
+            <div className="lg:col-span-2">
+              <Field label="Recommended Treatment">
+                <Input value={form.recommended_treatment} onChange={(e) => setForm({ ...form, recommended_treatment: e.target.value })} placeholder="e.g. Basti therapy / Shirodhara" />
+              </Field>
+            </div>
 
-            <div className="sm:col-span-2 flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+            <div className="md:col-span-2 lg:col-span-3 flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
               <Button type="button" variant="secondary" onClick={() => setTab('incoming')}>
                 Cancel
               </Button>

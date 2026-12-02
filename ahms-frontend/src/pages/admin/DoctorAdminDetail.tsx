@@ -105,7 +105,7 @@ export default function DoctorAdminDetail() {
   return (
     <div className="space-y-6 max-w-5xl mx-auto pb-12">
       {/* Breadcrumb & Navigation */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 text-xs text-muted-foreground mb-1.5">
             <Link to="/admin" className="hover:text-primary transition-colors">Admin</Link>

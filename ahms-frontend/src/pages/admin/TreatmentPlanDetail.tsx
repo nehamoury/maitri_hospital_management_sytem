@@ -70,8 +70,8 @@ export default function TreatmentPlanDetail() {
   const [expandedSession, setExpandedSession] = useState<string | null>(null)
 
   const [activeSession, setActiveSession] = useState<Session | null>(null)
-  const [sessionMode, setSessionMode] = useState<'start' | 'complete' | 'skip' | null>(null)
-  const [sessionForm, setSessionForm] = useState({ duration_minutes: '', materials_used: '', before_condition: '', after_condition: '', complications: '', observations: '', notes: '', reason: '' })
+  const [sessionMode, setSessionMode] = useState<'start' | 'complete' | 'skip' | 'reschedule' | null>(null)
+  const [sessionForm, setSessionForm] = useState({ duration_minutes: '', materials_used: '', before_condition: '', after_condition: '', complications: '', observations: '', notes: '', reason: '', reschedule_date: '', reschedule_start_time: '10:00' })
 
   const [reassignMode, setReassignMode] = useState<'plan' | 'session' | null>(null)
   const [reassignSessionId, setReassignSessionId] = useState<string | null>(null)
@@ -143,7 +143,7 @@ export default function TreatmentPlanDetail() {
     }
   }
 
-  const openSessionModal = (session: Session, mode: 'start' | 'complete' | 'skip') => {
+  const openSessionModal = (session: Session, mode: 'start' | 'complete' | 'skip' | 'reschedule') => {
     setActiveSession(session)
     setSessionMode(mode)
     setSessionForm({
@@ -155,6 +155,8 @@ export default function TreatmentPlanDetail() {
       observations: session.observations || '',
       notes: session.notes || '',
       reason: '',
+      reschedule_date: new Date().toISOString().slice(0, 10),
+      reschedule_start_time: '10:00',
     })
   }
 
@@ -206,6 +208,22 @@ export default function TreatmentPlanDetail() {
     }
   }
 
+  const rescheduleSession = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!activeSession) return
+    try {
+      await api.post(`/treatment-sessions/${activeSession.id}/reschedule`, {
+        date: sessionForm.reschedule_date,
+        start_time: sessionForm.reschedule_start_time,
+        reason: sessionForm.reason || 'Rescheduled after patient absence',
+      })
+      closeSessionModal()
+      load()
+    } catch (err) {
+      alert(errorMessage(err, 'Failed to reschedule session'))
+    }
+  }
+
   const handleReassignPlan = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!plan) return
@@ -253,7 +271,8 @@ export default function TreatmentPlanDetail() {
     )
   }
 
-  const totalSessions = plan.sessions.length
+  const activeSessions = plan.sessions.filter((s) => s.status !== 'RESCHEDULED')
+  const totalSessions = activeSessions.length
   const completedSessions = plan.sessions.filter((s) => s.status === 'COMPLETED').length
   const progressPercent = totalSessions > 0 ? (completedSessions / totalSessions) * 100 : 0
   const isOpen = plan.status === 'PLANNED' || plan.status === 'APPROVED' || plan.status === 'IN_PROGRESS'
@@ -324,7 +343,7 @@ export default function TreatmentPlanDetail() {
       </div>
 
       {/* Plan info */}
-      <div className="grid gap-4 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:grid-cols-4">
+      <div className="grid gap-4 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Frequency</p>
           <p className="mt-1 text-sm font-medium text-slate-800 dark:text-slate-100">{plan.frequency}</p>
@@ -343,7 +362,7 @@ export default function TreatmentPlanDetail() {
         </div>
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Assigned Therapist</p>
-          <div className="mt-1 flex items-center justify-between gap-2">
+          <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm font-medium text-slate-800 dark:text-slate-100">{plan.therapist_name || 'Unassigned'}</p>
             <Can permission="treatment.update">
               {isOpen && (
@@ -410,8 +429,8 @@ export default function TreatmentPlanDetail() {
                     <div className="mb-4 text-sm italic text-slate-500 dark:text-slate-400">No clinical notes recorded yet.</div>
                   )}
 
-                  <Can permission="treatment.session">
-                    <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Can permission="treatment.session">
                       {(s.status === 'SCHEDULED' || s.status === 'CONFIRMED') && (
                         <>
                           <Button onClick={() => openSessionModal(s, 'start')}>Start Session</Button>
@@ -424,8 +443,13 @@ export default function TreatmentPlanDetail() {
                       {s.status === 'IN_PROGRESS' && (
                         <Button onClick={() => openSessionModal(s, 'complete')} className="bg-emerald-600 hover:bg-emerald-700">Complete Session</Button>
                       )}
-                    </div>
-                  </Can>
+                    </Can>
+                    {s.status === 'NO_SHOW' && (
+                      <Can permission="treatment.reschedule">
+                        <Button onClick={() => openSessionModal(s, 'reschedule')}>Reschedule Session</Button>
+                      </Can>
+                    )}
+                  </div>
                 </div>
               )}
             </div>
@@ -470,16 +494,17 @@ export default function TreatmentPlanDetail() {
 
       {/* Session Action Modal (Start / Complete / Skip) */}
       {activeSession && sessionMode && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm" onClick={closeSessionModal}>
-          <div className="w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div role="dialog" aria-modal="true" aria-label="Session Action" className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm" onClick={closeSessionModal}>
+          <div className="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-2xl bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <div className="border-b border-slate-100 bg-slate-50 px-6 py-4">
               <h3 className="text-lg font-semibold text-slate-800">
                 {sessionMode === 'start' && `Start Session ${activeSession.session_number}`}
                 {sessionMode === 'complete' && `Complete Session ${activeSession.session_number}`}
                 {sessionMode === 'skip' && `Mark Absent ${activeSession.session_number}`}
+                {sessionMode === 'reschedule' && `Reschedule Session ${activeSession.session_number}`}
               </h3>
             </div>
-            <form onSubmit={sessionMode === 'start' ? startSession : sessionMode === 'complete' ? completeSession : noShowSession} className="grid gap-4 p-6">
+            <form onSubmit={sessionMode === 'start' ? startSession : sessionMode === 'complete' ? completeSession : sessionMode === 'reschedule' ? rescheduleSession : noShowSession} className="grid gap-4 p-6">
               {sessionMode === 'start' && (
                 <Field label="Before Condition (Optional)">
                   <Input value={sessionForm.before_condition} onChange={(e) => setSessionForm({ ...sessionForm, before_condition: e.target.value })} placeholder="Patient's condition before starting..." />
@@ -488,7 +513,7 @@ export default function TreatmentPlanDetail() {
 
               {sessionMode === 'complete' && (
                 <>
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <Field label="Duration (minutes)">
                       <Input type="number" min={1} value={sessionForm.duration_minutes} onChange={(e) => setSessionForm({ ...sessionForm, duration_minutes: e.target.value })} required />
                     </Field>
@@ -503,7 +528,10 @@ export default function TreatmentPlanDetail() {
                     <Input value={sessionForm.observations} onChange={(e) => setSessionForm({ ...sessionForm, observations: e.target.value })} />
                   </Field>
                   <Field label="Complications">
-                    <Input value={sessionForm.complications} onChange={(e) => setSessionForm({ ...sessionForm, complications: e.target.value })} placeholder="Any adverse reactions..." />
+                    <Input value={sessionForm.complications} onChange={(e) => setSessionForm({ ...sessionForm, complications: e.target.value })} placeholder="Any complications (if none, write 'none')" />
+                  </Field>
+                  <Field label="Notes">
+                    <Input value={sessionForm.notes} onChange={(e) => setSessionForm({ ...sessionForm, notes: e.target.value })} placeholder="Any notes..." />
                   </Field>
                 </>
               )}
@@ -514,12 +542,45 @@ export default function TreatmentPlanDetail() {
                 </Field>
               )}
 
+              {sessionMode === 'reschedule' && (
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <Field label="New Date *">
+                      <Input
+                        type="date"
+                        min={new Date().toISOString().slice(0, 10)}
+                        value={sessionForm.reschedule_date}
+                        onChange={(e) => setSessionForm({ ...sessionForm, reschedule_date: e.target.value })}
+                        required
+                      />
+                    </Field>
+                    <Field label="Start Time *">
+                      <Input
+                        type="time"
+                        value={sessionForm.reschedule_start_time}
+                        onChange={(e) => setSessionForm({ ...sessionForm, reschedule_start_time: e.target.value })}
+                        required
+                      />
+                    </Field>
+                  </div>
+                  <Field label="Reschedule Reason *">
+                    <Input
+                      value={sessionForm.reason}
+                      onChange={(e) => setSessionForm({ ...sessionForm, reason: e.target.value })}
+                      required
+                      placeholder="E.g., Patient absent on original date, rescheduled..."
+                    />
+                  </Field>
+                </>
+              )}
+
               <div className="mt-2 flex justify-end gap-3">
                 <Button variant="secondary" type="button" onClick={closeSessionModal}>Cancel</Button>
                 <Button type="submit" variant={sessionMode === 'skip' ? 'danger' : 'primary'}>
                   {sessionMode === 'start' && 'Start Session'}
                   {sessionMode === 'complete' && 'Complete Session'}
                   {sessionMode === 'skip' && 'Mark Absent'}
+                  {sessionMode === 'reschedule' && 'Confirm Reschedule'}
                 </Button>
               </div>
             </form>
@@ -529,8 +590,8 @@ export default function TreatmentPlanDetail() {
 
       {/* Therapist Reassignment Modal */}
       {reassignMode && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm" onClick={() => setReassignMode(null)}>
-          <div className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div role="dialog" aria-modal="true" aria-label={reassignMode === 'plan' ? 'Reassign Plan Therapist' : 'Reassign Session Therapist'} className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm" onClick={() => setReassignMode(null)}>
+          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <div className="border-b border-slate-100 bg-slate-50 px-6 py-4">
               <h3 className="text-lg font-semibold text-slate-800">
                 {reassignMode === 'plan' ? 'Reassign Plan Therapist' : 'Reassign Session Therapist'}

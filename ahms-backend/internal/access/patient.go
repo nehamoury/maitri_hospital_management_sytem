@@ -5,10 +5,14 @@
 //   A. an appointment assigned to that doctor (not CANCELLED), or
 //   B. an encounter linked to that doctor, or
 //   C. a referral whose PreferredDoctorID is that doctor and whose status is
-//      an authorized workflow state.
+//      an authorized workflow state, or
+//   D. an active department-only referral (PreferredDoctorID is NULL) addressed
+//      to that doctor's active department.
 //
-// Department membership alone never grants access. A referral to Doctor B
-// must never be readable by every doctor in Doctor B's department.
+// When a referral specifies a PreferredDoctorID, department membership alone
+// never grants access: a referral to Doctor B must never be readable by every
+// doctor in Doctor B's department. Department-only referral access also ends
+// immediately when the referral is REJECTED, CANCELLED, or COMPLETED.
 package access
 
 import (
@@ -30,6 +34,17 @@ var ReferralAccessStatuses = []string{
 	models.ReferralCompleted,
 }
 
+// DepartmentReferralActiveStatuses are the active states in which a
+// department-only referral (PreferredDoctorID == nil) grants receiving
+// department doctors review access. COMPLETED, REJECTED, and CANCELLED
+// revoke department-only referral access.
+var DepartmentReferralActiveStatuses = []string{
+	models.ReferralCreated,
+	models.ReferralReceived,
+	models.ReferralAccepted,
+	models.ReferralConsultationStarted,
+}
+
 // Appointment models the appointment relationship used by the policy
 // evaluator. It mirrors the columns checked by PatientAccessClause.
 type Appointment struct {
@@ -45,6 +60,7 @@ type Encounter struct {
 // Referral models the referral relationship used by the policy evaluator.
 type Referral struct {
 	PreferredDoctorID *uuid.UUID
+	ToDepartmentID    uuid.UUID
 	Status            string
 }
 
@@ -52,9 +68,19 @@ type Referral struct {
 // relationships. It is used by the policy evaluator in tests and documents
 // exactly which data the SQL predicate relies on.
 type PatientRelations struct {
-	Appointments []Appointment
-	Encounters   []Encounter
-	Referrals    []Referral
+	DoctorDepartmentID uuid.UUID
+	Appointments       []Appointment
+	Encounters         []Encounter
+	Referrals          []Referral
+}
+
+func containsStatus(list []string, target string) bool {
+	for _, s := range list {
+		if s == target {
+			return true
+		}
+	}
+	return false
 }
 
 // CanAccessPatient evaluates the same policy as PatientAccessClause against
@@ -75,13 +101,14 @@ func CanAccessPatient(doctorID uuid.UUID, rel PatientRelations) bool {
 		}
 	}
 	for _, ref := range rel.Referrals {
-		if ref.PreferredDoctorID == nil || *ref.PreferredDoctorID != doctorID {
-			continue
-		}
-		for _, status := range ReferralAccessStatuses {
-			if ref.Status == status {
+		if ref.PreferredDoctorID != nil {
+			if *ref.PreferredDoctorID == doctorID && containsStatus(ReferralAccessStatuses, ref.Status) {
 				return true
 			}
+			continue
+		}
+		if rel.DoctorDepartmentID != uuid.Nil && ref.ToDepartmentID == rel.DoctorDepartmentID && containsStatus(DepartmentReferralActiveStatuses, ref.Status) {
+			return true
 		}
 	}
 	return false
@@ -106,6 +133,13 @@ func PatientAccessClause(patientColumn string, doctorID uuid.UUID) (string, []in
 			WHERE ref.patient_id = ` + patientColumn + `
 			AND ref.preferred_doctor_id = ? AND ref.deleted_at IS NULL
 			AND ref.status IN (?, ?, ?, ?, ?))
+		OR EXISTS (SELECT 1 FROM referrals ref
+			JOIN doctors doc ON doc.id = ? AND doc.deleted_at IS NULL AND doc.is_active = true
+			WHERE ref.patient_id = ` + patientColumn + `
+			AND ref.preferred_doctor_id IS NULL
+			AND ref.to_department_id = doc.department_id
+			AND ref.deleted_at IS NULL
+			AND ref.status IN (?, ?, ?, ?))
 	)`
 
 	args := []interface{}{
@@ -118,6 +152,11 @@ func PatientAccessClause(patientColumn string, doctorID uuid.UUID) (string, []in
 		models.ReferralAccepted,
 		models.ReferralConsultationStarted,
 		models.ReferralCompleted,
+		doctorID,
+		models.ReferralCreated,
+		models.ReferralReceived,
+		models.ReferralAccepted,
+		models.ReferralConsultationStarted,
 	}
 	return clause, args
 }

@@ -315,7 +315,11 @@ func (h *Handler) TodaySessions(c *gin.Context) {
 		utils.Fail(c, http.StatusUnauthorized, "invalid user identity")
 		return
 	}
-	plans, err := h.service.TodaySessions(userID)
+	var filter *uuid.UUID
+	if !h.isPrivilegedRole(c) {
+		filter = &userID
+	}
+	plans, err := h.service.TodaySessions(filter)
 	if err != nil {
 		utils.Fail(c, http.StatusInternalServerError, "failed to fetch today's sessions")
 		return

@@ -10,11 +10,13 @@ import (
 )
 
 type fakeRepo struct {
-	encounter *models.Encounter
-	doctor    *models.Doctor
-	saved     *models.Referral
-	byID      *models.Referral
-	encErr    error
+	encounter      *models.Encounter
+	doctor         *models.Doctor
+	saved          *models.Referral
+	byID           *models.Referral
+	encErr         error
+	docUsers       map[uuid.UUID]uuid.UUID
+	deptDocUsers   map[uuid.UUID][]uuid.UUID
 }
 
 func (f *fakeRepo) CreateWithNumber(r *models.Referral) error {
@@ -60,6 +62,17 @@ func (f *fakeRepo) FindEncounterWithHistory(id uuid.UUID) (*models.Encounter, er
 
 func (f *fakeRepo) FindDoctorByUserID(userID uuid.UUID) (*models.Doctor, error) {
 	return f.doctor, nil
+}
+
+func (f *fakeRepo) FindDoctorUserID(doctorID uuid.UUID) (uuid.UUID, error) {
+	if uid, ok := f.docUsers[doctorID]; ok {
+		return uid, nil
+	}
+	return uuid.Nil, ErrNotFound
+}
+
+func (f *fakeRepo) FindActiveDoctorUserIDsByDepartment(deptID uuid.UUID) ([]uuid.UUID, error) {
+	return f.deptDocUsers[deptID], nil
 }
 
 func (f *fakeRepo) AttachFile(att *models.ReferralAttachment) error {
@@ -225,5 +238,49 @@ func TestReferralIncomingUsesCallerDepartment(t *testing.T) {
 	}
 	if list == nil {
 		t.Fatal("expected an empty (non-nil) incoming list")
+	}
+}
+
+func TestNotificationRecipientResolution(t *testing.T) {
+	prefDocID := uuid.New()
+	prefUserID := uuid.New()
+	deptID := uuid.New()
+	deptUser1 := uuid.New()
+	deptUser2 := uuid.New()
+	actorUserID := uuid.New()
+
+	repo := &fakeRepo{
+		docUsers: map[uuid.UUID]uuid.UUID{prefDocID: prefUserID},
+		deptDocUsers: map[uuid.UUID][]uuid.UUID{
+			deptID: {deptUser1, deptUser2, actorUserID},
+		},
+	}
+	svc := newTestService(repo)
+
+	// 1. Assigned doctor -> only preferred doctor notified.
+	assignedRef := &models.Referral{
+		ToDepartmentID:    deptID,
+		PreferredDoctorID: &prefDocID,
+		ReferredByUserID:  actorUserID,
+	}
+	gotAssigned := svc.NotificationRecipientUserIDs(assignedRef, "REFERRAL_CREATED", actorUserID)
+	if len(gotAssigned) != 1 || gotAssigned[0] != prefUserID {
+		t.Fatalf("assigned referral recipients = %v, want [%s]", gotAssigned, prefUserID)
+	}
+
+	// 2. Department-only -> active doctors in destination department (excluding actor).
+	deptRef := &models.Referral{
+		ToDepartmentID:   deptID,
+		ReferredByUserID: actorUserID,
+	}
+	gotDept := svc.NotificationRecipientUserIDs(deptRef, "REFERRAL_CREATED", actorUserID)
+	if len(gotDept) != 2 || gotDept[0] != deptUser1 || gotDept[1] != deptUser2 {
+		t.Fatalf("department-only referral recipients = %v, want [%s, %s]", gotDept, deptUser1, deptUser2)
+	}
+
+	// 3. Status update by prefUserID -> notifies referring user (excludes actor prefUserID).
+	gotStatus := svc.NotificationRecipientUserIDs(assignedRef, "REFERRAL_STATUS_UPDATED", prefUserID)
+	if len(gotStatus) != 1 || gotStatus[0] != actorUserID {
+		t.Fatalf("status update recipients = %v, want [%s]", gotStatus, actorUserID)
 	}
 }

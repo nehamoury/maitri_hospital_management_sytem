@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '@/lib/api'
 import { scrollToTop } from '@/lib/smoothScroll'
-import { ArrowUp, Leaf } from 'lucide-react'
+import { hospitalInfo } from '@/design-system/tokens'
+import { ArrowUp, Phone, Clock, MapPin, CheckCircle2 } from 'lucide-react'
+import maitriLogo from '@/assets/maitri-logo.png'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 
@@ -31,24 +33,26 @@ const groups = [
       { to: '/facilities', label: 'Facilities' },
       { to: '/research', label: 'Research & Education' },
       { to: '/careers', label: 'Careers' },
+      { to: '/gallery', label: 'Campus Gallery' },
     ],
   },
   {
-    title: 'Care',
+    title: 'Care & Specialties',
     links: [
       { to: '/departments', label: 'Departments' },
       { to: '/doctors', label: 'Find a Doctor' },
       { to: '/treatments', label: 'Treatments' },
       { to: '/panchakarma', label: 'Panchakarma' },
+      { to: '/blog', label: 'Health Articles' },
     ],
   },
   {
-    title: 'Patients',
+    title: 'Patients & Visit',
     links: [
       { to: '/appointment', label: 'Book Appointment' },
       { to: '/portal/login', label: 'Patient Portal' },
       { to: '/faq', label: 'FAQ' },
-      { to: '/contact', label: 'Contact' },
+      { to: '/contact', label: 'Contact & Directions' },
     ],
   },
 ] as const
@@ -56,6 +60,7 @@ const groups = [
 export function Footer() {
   const [portalEnabled, setPortalEnabled] = useState(true)
   const [appointmentsEnabled, setAppointmentsEnabled] = useState(true)
+  const [subscribed, setSubscribed] = useState(false)
   useEffect(() => {
     let cancelled = false
     api.get<{ data: { pages: Record<string, boolean> } }>('/page-settings/enabled')
@@ -70,59 +75,75 @@ export function Footer() {
   }, [])
 
   return (
-    <footer className="bg-foreground text-background/80 relative mt-0 overflow-hidden">
+    <footer className="bg-[#071E18] text-slate-300 dark:bg-[#051410] relative mt-0 overflow-hidden">
       <svg
         aria-hidden
-        viewBox="0 0 1440 120"
-        className="text-white block w-full"
+        viewBox="0 0 1440 80"
+        className="text-background block w-full h-8 sm:h-12 md:h-14 -mt-px"
         preserveAspectRatio="none"
       >
         <path
           fill="currentColor"
-          d="M0,64 C240,120 480,0 720,32 C960,64 1200,120 1440,72 L1440,0 L0,0 Z"
+          d="M0,44 C260,84 520,4 760,28 C1020,52 1240,84 1440,48 L1440,0 L0,0 Z"
         />
       </svg>
 
-      <div className="container-page pt-8 pb-12">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.4fr_repeat(3,1fr)] gap-8 lg:gap-12">
+      <div className="container-page pt-6 pb-10 sm:pt-8 sm:pb-12">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.45fr_1fr_1fr_1.15fr] gap-8 lg:gap-10">
           {/* Brand */}
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center gap-3">
-              <span className="bg-secondary text-foreground grid h-11 w-11 place-items-center rounded-2xl">
-                <Leaf className="h-6 w-6" />
-              </span>
-              <span className="text-background font-[family-name:var(--font-display)] text-xl font-semibold">
-                Maitri Ayurveda
-              </span>
+              <img
+                src={maitriLogo}
+                alt="Maitri Ayurveda Logo"
+                className="h-11 w-11 object-contain shrink-0 drop-shadow-xs"
+              />
+              <div>
+                <span className="text-white font-[family-name:var(--font-display)] text-xl font-semibold block leading-tight">
+                  Maitri Ayurveda
+                </span>
+                <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-emerald-300/80">
+                  Healing Through Nature
+                </span>
+              </div>
             </div>
-            <p className="mt-5 max-w-sm text-sm leading-relaxed">
+            <p className="mt-4 max-w-sm text-sm leading-relaxed text-slate-300/90">
               A NABH-accredited Ayurvedic hospital blending 5,000-year-old classical medicine with
               modern diagnostics, research and hospitality.
             </p>
-            <form
-              className="mt-6 flex max-w-[260px]"
-              onSubmit={(e) => {
-                e.preventDefault()
-                  ; (e.currentTarget as HTMLFormElement).reset()
-              }}
-            >
-              <Input
-                type="email"
-                required
-                placeholder="Email for health letters"
-                className="border-background/20 text-background placeholder:text-background/50 bg-transparent rounded-r-none focus-visible:z-10"
-              />
-              <Button type="submit" variant="secondary" className="shrink-0 rounded-l-none">
-                Join
-              </Button>
-            </form>
-            <div className="mt-6 flex gap-3">
+            {subscribed ? (
+              <div className="mt-5 inline-flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-950/60 px-3.5 py-2.5 text-xs font-medium text-emerald-200">
+                <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+                <span>Thank you for subscribing to our health letters.</span>
+              </div>
+            ) : (
+              <form
+                className="mt-5 flex max-w-sm items-stretch"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  ;(e.currentTarget as HTMLFormElement).reset()
+                  setSubscribed(true)
+                }}
+              >
+                <Input
+                  type="email"
+                  required
+                  aria-label="Email for health letters"
+                  placeholder="Email for health letters"
+                  className="h-10 border-white/20 text-white placeholder:text-slate-400 bg-white/5 rounded-r-none focus-visible:z-10"
+                />
+                <Button type="submit" variant="secondary" className="h-10 shrink-0 rounded-l-none px-4 font-semibold">
+                  Join
+                </Button>
+              </form>
+            )}
+            <div className="mt-5 flex gap-3">
               {socialIcons.map((Icon, i) => (
                 <a
                   key={i}
                   href="#"
                   aria-label="Social link"
-                  className="border-background/20 hover:bg-background/10 grid h-9 w-9 place-items-center rounded-full border transition-colors"
+                  className="border-white/20 text-slate-200 hover:bg-white/10 hover:border-emerald-400/50 hover:text-emerald-300 grid h-11 w-11 sm:h-9 sm:w-9 place-items-center rounded-full border transition-colors"
                 >
                   <Icon />
                 </a>
@@ -131,39 +152,57 @@ export function Footer() {
           </div>
 
           {/* Link Groups */}
-          {groups.map((g) => (
-            <div key={g.title}>
-              <h3 className="text-background text-sm font-semibold tracking-[0.16em] uppercase">
+          {groups.map((g, gi) => (
+            <div key={g.title} className="min-w-0">
+              <h3 className="text-white text-xs sm:text-sm font-semibold tracking-[0.16em] uppercase">
                 {g.title}
               </h3>
-              <ul className="mt-5 space-y-3 text-sm">
+              <ul className="mt-4 space-y-1 sm:space-y-2.5 text-sm">
                 {g.links
                   .filter((l) => (l.to !== '/portal/login' || portalEnabled) && (l.to !== '/appointment' || appointmentsEnabled))
                   .map((l) => (
                   <li key={l.to}>
-                    <Link to={l.to} className="hover:text-secondary transition-colors">
+                    <Link to={l.to} className="inline-block py-1.5 sm:py-0 text-slate-300/90 hover:text-emerald-300 transition-colors">
                       {l.label}
                     </Link>
                   </li>
                 ))}
               </ul>
+              {gi === 2 && (
+                <div className="mt-5 rounded-xl border border-white/10 bg-white/5 p-3.5 text-xs space-y-2 text-slate-300">
+                  <div className="flex items-start gap-2">
+                    <MapPin className="h-3.5 w-3.5 text-emerald-400 shrink-0 mt-0.5" />
+                    <span className="leading-snug">{hospitalInfo.address}</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Clock className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                    <span>OPD: {hospitalInfo.opdHours}</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Phone className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                    <a href={`tel:${hospitalInfo.emergency}`} className="font-semibold text-white hover:text-emerald-300 transition-colors">
+                      {hospitalInfo.emergency}
+                    </a>
+                  </div>
+                </div>
+              )}
             </div>
           ))}
         </div>
 
         {/* Bottom Bar */}
-        <div className="border-background/15 mt-12 flex flex-col gap-4 border-t pt-6 text-xs sm:flex-row sm:items-center sm:justify-between">
+        <div className="border-white/15 mt-10 flex flex-col gap-4 border-t pt-6 text-xs text-slate-400 sm:flex-row sm:items-center sm:justify-between">
           <p>© {new Date().getFullYear()} Maitri Ayurveda Hospital. All rights reserved.</p>
-          <div className="flex flex-wrap items-center gap-5">
-            <Link to="/privacy" className="hover:text-secondary">
+          <div className="flex flex-wrap items-center gap-4 sm:gap-6">
+            <Link to="/privacy" className="inline-flex items-center py-2 sm:py-0 hover:text-emerald-300 transition-colors">
               Privacy Policy
             </Link>
-            <Link to="/terms" className="hover:text-secondary">
+            <Link to="/terms" className="inline-flex items-center py-2 sm:py-0 hover:text-emerald-300 transition-colors">
               Terms &amp; Conditions
             </Link>
             <button
               onClick={() => scrollToTop(false)}
-              className="hover:text-secondary inline-flex items-center gap-1.5"
+              className="hover:text-emerald-300 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <ArrowUp className="h-3.5 w-3.5" /> Back to top
             </button>

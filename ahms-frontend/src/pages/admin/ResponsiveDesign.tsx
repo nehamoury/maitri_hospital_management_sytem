@@ -166,7 +166,7 @@ export default function ResponsiveDesign() {
       {/* 2. Main Workspace: Split View (Settings on Left, Live Preview on Right) */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         {/* LEFT COLUMN: Controls & Settings (5 Cols on XL) */}
-        <div className="xl:col-span-5 space-y-5">
+        <div className="xl:col-span-5 min-w-0 space-y-5">
           {/* Device Selection Bar */}
           <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-2 shadow-xs">
             <div className="grid grid-cols-3 gap-1.5">
@@ -545,12 +545,12 @@ export default function ResponsiveDesign() {
         </div>
 
         {/* RIGHT COLUMN: Live Device Preview (7 Cols on XL) */}
-        <div className="xl:col-span-7 space-y-4">
+        <div className="xl:col-span-7 min-w-0 space-y-4">
           <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs">
             {/* Top Preview Controls */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
               {/* Preview Device Selector */}
-              <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800/70 p-1 rounded-xl">
+              <div className="flex flex-wrap items-center gap-1 bg-slate-100 dark:bg-slate-800/70 p-1 rounded-xl">
                 {[
                   { id: 'desktop', label: 'Desktop', icon: Monitor },
                   { id: 'tablet', label: 'Tablet', icon: Tablet },
@@ -619,7 +619,7 @@ export default function ResponsiveDesign() {
             </div>
 
             {/* Responsive Frame Container */}
-            <div className="mt-3 flex justify-center bg-slate-950/5 dark:bg-slate-950/40 rounded-2xl p-4 overflow-hidden border border-slate-200/50 dark:border-slate-800/50">
+            <div className="mt-3 flex justify-center bg-slate-950/5 dark:bg-slate-950/40 rounded-2xl p-2 sm:p-4 overflow-x-auto max-w-full border border-slate-200/50 dark:border-slate-800/50">
               <div
                 style={{
                   width: previewDim.width,

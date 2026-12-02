@@ -263,12 +263,12 @@ export default function Doctors() {
                     <Badge color={d.is_active ? 'green' : 'red'}>{d.is_active ? 'ACTIVE' : 'INACTIVE'}</Badge>
                   </td>
                   <td className="pl-2.5 pr-4 py-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                    <div className="inline-flex items-center gap-1 justify-end">
+                    <div className="inline-flex items-center gap-1.5 justify-end">
                       <Link
                         to={`/admin/doctors/${d.id}`}
                         title="View Doctor Details"
                         aria-label="View Details"
-                        className="w-7 h-7 rounded-lg bg-blue-100/90 hover:bg-blue-200 text-blue-600 dark:bg-blue-950/60 dark:hover:bg-blue-900/60 dark:text-blue-400 flex items-center justify-center transition-colors cursor-pointer border border-blue-200/70 dark:border-blue-800/50 shadow-xs active:scale-95"
+                        className="w-10 h-10 sm:w-8 sm:h-8 rounded-lg bg-blue-100/90 hover:bg-blue-200 text-blue-600 dark:bg-blue-950/60 dark:hover:bg-blue-900/60 dark:text-blue-400 flex items-center justify-center transition-colors cursor-pointer border border-blue-200/70 dark:border-blue-800/50 shadow-xs active:scale-95"
                       >
                         <Eye className="h-3.5 w-3.5" />
                       </Link>
@@ -277,7 +277,7 @@ export default function Doctors() {
                           to={`/admin/doctors/${d.id}/edit`}
                           title="Edit Doctor"
                           aria-label="Edit"
-                          className="w-7 h-7 rounded-lg bg-emerald-100/90 hover:bg-emerald-200 text-emerald-600 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 dark:text-emerald-400 flex items-center justify-center transition-colors cursor-pointer border border-emerald-200/70 dark:border-emerald-800/50 shadow-xs active:scale-95"
+                          className="w-10 h-10 sm:w-8 sm:h-8 rounded-lg bg-emerald-100/90 hover:bg-emerald-200 text-emerald-600 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 dark:text-emerald-400 flex items-center justify-center transition-colors cursor-pointer border border-emerald-200/70 dark:border-emerald-800/50 shadow-xs active:scale-95"
                         >
                           <Pencil className="h-3.5 w-3.5" />
                         </Link>
@@ -291,7 +291,7 @@ export default function Doctors() {
                           }}
                           title="Delete Doctor"
                           aria-label="Delete"
-                          className="w-8 h-8 rounded-lg bg-rose-100/90 hover:bg-rose-200 text-rose-500 dark:bg-rose-950/60 dark:hover:bg-rose-900/60 dark:text-rose-400 flex items-center justify-center transition-colors cursor-pointer border border-rose-200/70 dark:border-rose-800/50 shadow-xs active:scale-95"
+                          className="w-10 h-10 sm:w-8 sm:h-8 rounded-lg bg-rose-100/90 hover:bg-rose-200 text-rose-500 dark:bg-rose-950/60 dark:hover:bg-rose-900/60 dark:text-rose-400 flex items-center justify-center transition-colors cursor-pointer border border-rose-200/70 dark:border-rose-800/50 shadow-xs active:scale-95"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>

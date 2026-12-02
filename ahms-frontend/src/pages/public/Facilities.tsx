@@ -70,7 +70,7 @@ export default function Facilities() {
         {onlineBookingEnabled && (
           <Link
             to="/appointment"
-            className="px-8 py-4 rounded-2xl font-semibold text-primary bg-card hover:bg-primary hover:text-white transition-colors shadow-lg"
+            className="inline-flex items-center justify-center px-8 py-4 rounded-2xl font-semibold text-teal-900 bg-white hover:bg-teal-50 transition-colors shadow-lg"
           >
             Book Appointment
           </Link>

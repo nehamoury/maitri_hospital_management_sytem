@@ -139,12 +139,12 @@ export function ReportFilters({
         )}
 
         {showGroupBy && (
-          <div className="flex flex-col gap-1.5">
+          <div className="flex flex-col gap-1.5 w-full sm:w-auto">
             <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Group By</label>
             <Select
               value={filters.group_by || 'day'}
               onChange={(e) => setFilters({ ...filters, group_by: e.target.value })}
-              className="w-40"
+              className="w-full sm:w-40"
             >
               <option value="day">Day</option>
               <option value="department">Department</option>

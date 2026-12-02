@@ -21,6 +21,7 @@ type Service interface {
 	ListAttachments(referralID uuid.UUID, scope *models.DataScope) ([]models.ReferralAttachment, error)
 	GetAttachment(id uuid.UUID, scope *models.DataScope) (*models.ReferralAttachment, error)
 	DeleteAttachment(id uuid.UUID, scope *models.DataScope) error
+	NotificationRecipientUserIDs(referral *models.Referral, eventType string, actorUserID uuid.UUID) []uuid.UUID
 }
 
 type service struct {
@@ -157,4 +158,52 @@ func (s *service) DeleteAttachment(id uuid.UUID, scope *models.DataScope) error 
 
 func (s *service) GetAttachment(id uuid.UUID, scope *models.DataScope) (*models.ReferralAttachment, error) {
 	return s.repo.FindAttachmentByID(id, scope)
+}
+
+// NotificationRecipientUserIDs resolves the targeted user IDs for referral
+// notifications:
+//   - REFERRAL_CREATED: preferred doctor only when assigned, otherwise active doctors in destination department.
+//   - REFERRAL_STATUS_UPDATED: referring user + preferred doctor (excluding the actor updating status).
+func (s *service) NotificationRecipientUserIDs(referral *models.Referral, eventType string, actorUserID uuid.UUID) []uuid.UUID {
+	if referral == nil {
+		return nil
+	}
+	seen := make(map[uuid.UUID]struct{})
+	out := make([]uuid.UUID, 0, 4)
+	add := func(uid uuid.UUID, allowSelf bool) {
+		if uid == uuid.Nil {
+			return
+		}
+		if !allowSelf && uid == actorUserID {
+			return
+		}
+		if _, ok := seen[uid]; ok {
+			return
+		}
+		seen[uid] = struct{}{}
+		out = append(out, uid)
+	}
+
+	switch eventType {
+	case "REFERRAL_CREATED":
+		if referral.PreferredDoctorID != nil {
+			if uid, err := s.repo.FindDoctorUserID(*referral.PreferredDoctorID); err == nil {
+				add(uid, true)
+			}
+			return out
+		}
+		if userIDs, err := s.repo.FindActiveDoctorUserIDsByDepartment(referral.ToDepartmentID); err == nil {
+			for _, uid := range userIDs {
+				add(uid, false)
+			}
+		}
+	case "REFERRAL_STATUS_UPDATED":
+		add(referral.ReferredByUserID, false)
+		if referral.PreferredDoctorID != nil {
+			if uid, err := s.repo.FindDoctorUserID(*referral.PreferredDoctorID); err == nil {
+				add(uid, false)
+			}
+		}
+	}
+	return out
 }

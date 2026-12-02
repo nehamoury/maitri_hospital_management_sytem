@@ -1,6 +1,7 @@
-import { useEffect, useState, useMemo } from 'react'
+import { useEffect, useState, useMemo, useRef } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import { api, errorMessage, openDocPrint } from '../../lib/api'
+import { useAuth } from '../../lib/auth'
 import { Can } from '../../lib/can'
 import {
   AshtavidhaParikshaSection,
@@ -192,6 +193,11 @@ function Accordion({
 export default function Consultation() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const { user } = useAuth()
+  const draftKey = id ? `ahms_consult_draft_${user?.id || 'staff'}_${id}` : ''
+  const serverSnapshotRef = useRef<string>('')
+  const latestDraftRef = useRef<{ serializedForm: string; payload: string } | null>(null)
+  const [draftRestoredAt, setDraftRestoredAt] = useState<string | null>(null)
   const [existing, setExisting] = useState<Consultation | null>(null)
   const [encounter, setEncounter] = useState<Encounter | null>(null)
   const [patientInfo, setPatientInfo] = useState<{ age?: number | string; height?: string; weight?: string }>({})
@@ -303,10 +309,88 @@ export default function Consultation() {
           })
         })
         .catch(() => setExisting(null)),
-    ]).finally(() => setLoaded(true))
-  }, [id])
+    ]).finally(() => {
+      setForm((current) => {
+        serverSnapshotRef.current = JSON.stringify(current)
+        if (!draftKey) return current
+        try {
+          const raw = localStorage.getItem(draftKey)
+          if (!raw) return current
+          const parsed = JSON.parse(raw)
+          if (parsed?.form && JSON.stringify(parsed.form) !== serverSnapshotRef.current) {
+            if (parsed.dx) setDx(parsed.dx)
+            setDraftRestoredAt(parsed.savedAt || new Date().toISOString())
+            return {
+              ...current,
+              ...parsed.form,
+              vitals: { ...current.vitals, ...(parsed.form.vitals || {}) },
+              ayurveda: { ...current.ayurveda, ...(parsed.form.ayurveda || {}) },
+              gpe: { ...current.gpe, ...(parsed.form.gpe || {}) },
+            }
+          }
+        } catch {
+          // Ignore malformed draft
+        }
+        return current
+      })
+      setLoaded(true)
+    })
+  }, [id, draftKey])
 
   const [dx, setDx] = useState({ diagnosis: '', icd_code: '', diagnosis_type: 'PRIMARY', notes: '' })
+
+  const isDirty = loaded && serverSnapshotRef.current !== '' && JSON.stringify(form) !== serverSnapshotRef.current
+
+  useEffect(() => {
+    if (!loaded || !draftKey) return
+    if (!isDirty) {
+      latestDraftRef.current = null
+      try { localStorage.removeItem(draftKey) } catch {}
+      return
+    }
+    const serializedForm = JSON.stringify(form)
+    const payload = JSON.stringify({ form, dx, savedAt: new Date().toISOString() })
+    latestDraftRef.current = { serializedForm, payload }
+    const timer = window.setTimeout(() => {
+      try { localStorage.setItem(draftKey, payload) } catch {}
+    }, 300)
+    return () => window.clearTimeout(timer)
+  }, [form, dx, loaded, isDirty, draftKey])
+
+  useEffect(() => {
+    if (!draftKey) return
+    const flushDraft = () => {
+      if (latestDraftRef.current) {
+        try { localStorage.setItem(draftKey, latestDraftRef.current.payload) } catch {}
+      }
+    }
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (!latestDraftRef.current) return
+      flushDraft()
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => {
+      window.removeEventListener('beforeunload', onBeforeUnload)
+      flushDraft()
+    }
+  }, [draftKey])
+
+  const discardDraft = () => {
+    if (draftKey) {
+      try { localStorage.removeItem(draftKey) } catch {}
+    }
+    latestDraftRef.current = null
+    setDraftRestoredAt(null)
+    if (serverSnapshotRef.current) {
+      try {
+        setForm(JSON.parse(serverSnapshotRef.current))
+      } catch {}
+    }
+    setDx({ diagnosis: '', icd_code: '', diagnosis_type: 'PRIMARY', notes: '' })
+    toast.info('Unsaved draft discarded')
+  }
 
   const addDiagnosis = () => {
     if (!dx.diagnosis.trim()) return
@@ -419,6 +503,12 @@ export default function Consultation() {
         ? await api.put<{ data: Consultation }>(`/consultations/${existing.id}`, payload)
         : await api.post<{ data: Consultation }>(`/encounters/${id}/consultation`, payload)
       setExisting(res.data.data)
+      if (draftKey) {
+        try { localStorage.removeItem(draftKey) } catch {}
+      }
+      latestDraftRef.current = null
+      serverSnapshotRef.current = JSON.stringify(form)
+      setDraftRestoredAt(null)
       const nextEncounterStatus = form.status === 'COMPLETED' ? 'COMPLETED' : 'IN_CONSULTATION'
       if (id && encounter?.status !== nextEncounterStatus) {
         await api.patch(`/encounters/${id}/status`, { status: nextEncounterStatus })
@@ -540,6 +630,25 @@ export default function Consultation() {
       {error && (
         <div className="rounded-xl border border-red-200 bg-red-50 dark:bg-red-950/30 dark:border-red-800/50 p-4 text-sm text-red-700 dark:text-red-300">
           {error}
+        </div>
+      )}
+
+      {loaded && (isDirty || draftRestoredAt) && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-xl border border-amber-200/80 dark:border-amber-800/60 bg-amber-50/80 dark:bg-amber-950/30 px-4 py-2.5 text-xs text-amber-900 dark:text-amber-200">
+          <span>
+            <strong>Auto-saved draft active</strong>
+            {draftRestoredAt
+              ? ` (restored from ${new Date(draftRestoredAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})`
+              : ''}
+            {' '}— your unsaved entries stay safe even if you leave or refresh this page.
+          </span>
+          <button
+            type="button"
+            onClick={discardDraft}
+            className="self-start sm:self-center shrink-0 rounded-lg border border-amber-300/80 dark:border-amber-700 bg-white/80 dark:bg-amber-900/40 px-2.5 py-1 font-semibold text-amber-900 dark:text-amber-100 hover:bg-amber-100 dark:hover:bg-amber-900/70 transition-colors cursor-pointer"
+          >
+            Discard Draft
+          </button>
         </div>
       )}
 

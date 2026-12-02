@@ -107,8 +107,8 @@ export function PrescribeDietModal({ admissionId, patientId, plan, onClose, onDo
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
-      <div className={`bg-card rounded-2xl border border-border w-full ${activeTab === 'menu' ? 'max-w-5xl' : 'max-w-md'} shadow-2xl overflow-hidden flex max-h-[92vh] flex-col`}>
+    <div role="dialog" aria-modal="true" aria-label={isEdit ? 'Edit IPD Diet Plan' : 'Prescribe IPD Diet Plan'} className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
+      <div className={`bg-card rounded-2xl border border-border w-full ${activeTab === 'menu' ? 'max-w-5xl' : 'max-w-md'} shadow-2xl overflow-hidden flex max-h-[92dvh] flex-col`}>
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-gradient-to-r from-muted/30 via-muted/10 to-transparent">
           <div className="flex items-center gap-3">
@@ -122,11 +122,11 @@ export function PrescribeDietModal({ admissionId, patientId, plan, onClose, onDo
               <p className="text-xs text-muted-foreground">Ayurvedic Pathya-Apathya & daily meal regimen</p>
             </div>
           </div>
-          <button onClick={close} className="h-8 w-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"><X size={18} /></button>
+          <button onClick={close} aria-label="Close modal" className="h-10 w-10 sm:h-8 sm:w-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"><X size={18} /></button>
         </div>
 
         {/* Stepper / Tabs */}
-        <div className="flex items-center gap-2 border-b border-border px-6 pt-3 pb-2 bg-muted/10">
+        <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 sm:px-6 pt-3 pb-2 bg-muted/10">
           <button
             type="button"
             onClick={() => setActiveTab('details')}
@@ -203,7 +203,7 @@ export function PrescribeDietModal({ admissionId, patientId, plan, onClose, onDo
                 placeholder="e.g., Serve warm at 8 AM"
               />
             </Field>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Field label="Start Date">
                 <Input
                   type="date"
@@ -239,7 +239,7 @@ export function PrescribeDietModal({ admissionId, patientId, plan, onClose, onDo
           </form>
         ) : workingPlan ? (
           <div className="flex min-h-0 flex-1 flex-col px-6 py-4">
-            <DietMenuBuilder plan={workingPlan} canEdit />
+            <DietMenuBuilder plan={workingPlan} canEdit onSaved={onDone} />
             <div className="mt-3 flex justify-end border-t border-border pt-3">
               <Button variant="ghost" onClick={close}>Close</Button>
             </div>

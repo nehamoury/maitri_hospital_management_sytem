@@ -1,6 +1,7 @@
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useEffect, useRef, useState } from 'react'
-import { Menu, Phone, X, Leaf, ChevronDown, Stethoscope, Building2, FlaskConical, Image, BookOpen, Layers3, UserCircle2, Info, LogOut } from 'lucide-react'
+import { Menu, Phone, X, ChevronDown, Stethoscope, Building2, FlaskConical, Image, BookOpen, Layers3, UserCircle2, Info, LogOut } from 'lucide-react'
+import maitriLogo from '@/assets/maitri-logo.png'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { ThemeToggle } from '../ThemeToggle'
@@ -238,14 +239,21 @@ export function Navbar() {
     return () => window.removeEventListener('resize', onResize)
   }, [])
 
-  // Lock body scroll when mobile menu is open
+  // Lock body scroll & Escape handler when mobile menu is open
   useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
     if (open) {
       document.body.style.overflow = 'hidden'
+      window.addEventListener('keydown', onKeyDown)
     } else {
       document.body.style.overflow = ''
     }
-    return () => { document.body.style.overflow = '' }
+    return () => {
+      document.body.style.overflow = ''
+      window.removeEventListener('keydown', onKeyDown)
+    }
   }, [open])
 
   const aboutLinks = [
@@ -268,7 +276,7 @@ export function Navbar() {
   return (
     <header
       className={cn(
-        'fixed inset-x-0 top-0 z-50 transition-all duration-500',
+        'fixed inset-x-0 top-0 z-50 transition-all duration-500 safe-area-px',
         scrolled
           ? 'glass-panel shadow-soft py-2 bg-card/85 backdrop-blur-md'
           : 'border-b border-transparent py-3 bg-transparent',
@@ -278,9 +286,11 @@ export function Navbar() {
 
         {/* Logo */}
         <Link to="/" className="flex items-center gap-2.5 shrink-0" onClick={() => setOpen(false)}>
-          <span className="bg-primary text-primary-foreground grid h-8 w-8 place-items-center rounded-xl">
-            <Leaf className="h-4 w-4" />
-          </span>
+          <img
+            src={maitriLogo}
+            alt="Maitri Ayurveda Logo"
+            className="h-9 w-9 object-contain shrink-0 drop-shadow-xs"
+          />
           <span className="leading-tight hidden sm:block">
             <span className={cn(
               "block font-[family-name:var(--font-display)] text-sm font-semibold transition-colors",
@@ -365,7 +375,7 @@ export function Navbar() {
               className={cn(
                 "flex items-center gap-1.5 rounded-full border px-4 py-1.5 text-xs font-semibold transition-colors shadow-sm backdrop-blur-sm",
                 scrolled
-                  ? "border-teal-600/30 text-teal-700 hover:bg-teal-50 bg-teal-50/50"
+                  ? "border-teal-600/30 text-teal-700 hover:bg-teal-50 bg-teal-50/50 dark:text-teal-300 dark:border-teal-700/40 dark:bg-teal-950/40 dark:hover:bg-teal-950/70"
                   : "border-white/40 text-white hover:bg-white/20 bg-white/10"
               )}
             >
@@ -396,7 +406,7 @@ export function Navbar() {
               className={cn(
                 "flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors shadow-sm",
                 scrolled
-                  ? "border-teal-600/30 text-teal-700 hover:bg-teal-50 bg-teal-50/50"
+                  ? "border-teal-600/30 text-teal-700 hover:bg-teal-50 bg-teal-50/50 dark:text-teal-300 dark:border-teal-700/40 dark:bg-teal-950/40"
                   : "border-white/40 text-white hover:bg-white/20 bg-white/10"
               )}
             >
@@ -412,10 +422,12 @@ export function Navbar() {
             variant="ghost"
             size="icon"
             className={cn(
-              "h-10 w-10 min-w-10 flex items-center justify-center p-2 rounded-xl",
+              "h-11 w-11 min-h-[44px] min-w-[44px] flex items-center justify-center p-2 rounded-xl",
               scrolled ? "text-foreground" : "text-white hover:bg-card/10"
             )}
             aria-label="Toggle menu"
+            aria-expanded={open}
+            aria-controls="mobile-nav-drawer"
             onClick={() => setOpen(v => !v)}
           >
             {open ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
@@ -423,7 +435,8 @@ export function Navbar() {
           <ThemeToggle />
           <a
             href="tel:+911800123456"
-            className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold tracking-wide uppercase transition-colors bg-red-600 text-white hover:bg-red-700 shadow-sm"
+            aria-label="Emergency call"
+            className="flex items-center justify-center gap-1.5 rounded-full h-11 w-11 min-h-[44px] min-w-[44px] sm:h-9 sm:w-auto sm:min-h-0 sm:min-w-0 px-3 py-1.5 text-xs font-semibold tracking-wide uppercase transition-colors bg-red-600 text-white hover:bg-red-700 shadow-sm"
           >
             <Phone className="h-3.5 w-3.5" />
           </a>
@@ -434,7 +447,7 @@ export function Navbar() {
           <a
             href="tel:+911800123456"
             aria-label="Emergency call"
-            className="p-2 transition-colors text-red-500 hover:text-red-600 flex items-center justify-center"
+            className="h-11 w-11 min-h-[44px] min-w-[44px] p-2 rounded-xl transition-colors text-red-500 hover:text-red-600 hover:bg-red-500/10 flex items-center justify-center"
           >
             <Phone className="h-4 w-4" />
           </a>
@@ -443,10 +456,12 @@ export function Navbar() {
             variant="ghost"
             size="icon"
             className={cn(
-              "h-10 w-10 min-w-10 flex items-center justify-center p-2 rounded-xl cursor-pointer",
+              "h-11 w-11 min-h-[44px] min-w-[44px] flex items-center justify-center p-2 rounded-xl cursor-pointer",
               scrolled ? "text-foreground" : "text-white hover:bg-card/10"
             )}
             aria-label="Toggle menu"
+            aria-expanded={open}
+            aria-controls="mobile-nav-drawer"
             onClick={() => setOpen(v => !v)}
           >
             {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
@@ -462,7 +477,10 @@ export function Navbar() {
 
       {/* Mobile + Tablet Drawer */}
       {open && (
-        <div className="lg:hidden glass-panel max-w-[96%] mx-auto mt-2 rounded-2xl p-3 grid gap-1.5 max-h-[calc(100vh-5rem)] overflow-y-auto shadow-2xl bg-card/95 backdrop-blur-xl">
+        <div
+          id="mobile-nav-drawer"
+          className="lg:hidden glass-panel max-w-[96%] mx-auto mt-2 rounded-2xl p-3 grid gap-1.5 max-h-[calc(100vh-5rem)] max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain safe-area-pb shadow-2xl bg-card/95 backdrop-blur-xl"
+        >
           {/* Book Appointment CTA */}
           {appointmentsEnabled && (
             <Link

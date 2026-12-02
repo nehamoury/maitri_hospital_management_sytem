@@ -596,8 +596,8 @@ export default function BirthRecords() {
 
       {/* ── Quick Edit Modal ── */}
       {editingRecord && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-card text-card-foreground rounded-2xl border border-border shadow-xl max-w-lg w-full p-6 space-y-4 animate-in fade-in zoom-in-95 duration-150">
+        <div role="dialog" aria-modal="true" aria-label={`Edit Birth Record #${editingRecord.case_number}`} className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-card text-card-foreground rounded-2xl border border-border shadow-xl max-w-lg w-full max-h-[90dvh] overflow-y-auto p-6 space-y-4 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between border-b border-border pb-3">
               <h3 className="text-base font-semibold text-slate-700 dark:text-slate-200">
                 Edit Birth Record #{editingRecord.case_number}
@@ -605,7 +605,8 @@ export default function BirthRecords() {
               <button
                 type="button"
                 onClick={() => setEditingRecord(null)}
-                className="p-1 rounded-lg hover:bg-muted text-muted-foreground"
+                aria-label="Close modal"
+                className="p-2 rounded-lg hover:bg-muted text-muted-foreground cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -623,7 +624,7 @@ export default function BirthRecords() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-medium text-muted-foreground mb-1">Gender</label>
                   <select
@@ -729,8 +730,8 @@ export default function BirthRecords() {
 
       {/* ── Delete Confirmation Modal ── */}
       {deletingRecord && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-card text-card-foreground rounded-2xl border border-border shadow-xl max-w-md w-full p-6 space-y-4 animate-in fade-in zoom-in-95 duration-150">
+        <div role="dialog" aria-modal="true" aria-label="Delete Birth Record" className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-card text-card-foreground rounded-2xl border border-border shadow-xl max-w-md w-full max-h-[90dvh] overflow-y-auto p-6 space-y-4 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center gap-3 text-rose-600">
               <div className="w-10 h-10 rounded-full bg-rose-100 dark:bg-rose-950/60 flex items-center justify-center shrink-0">
                 <AlertCircle className="h-5 w-5" />

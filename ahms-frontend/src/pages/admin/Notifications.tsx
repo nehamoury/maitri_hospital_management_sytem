@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import {
   Bell, CheckCheck, RefreshCw, Trash2, Calendar, Clock,
   Users, Receipt, AlertCircle, Search, Check,
-  ArrowRight, BedDouble, ChevronDown,
+  ArrowRight, ArrowLeftRight, BedDouble, ChevronDown,
 } from 'lucide-react'
 import type { SystemNotification } from '../../lib/notifications'
 import {
@@ -22,7 +22,7 @@ export default function Notifications() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [searchTerm, setSearchTerm] = useState('')
-  const [activeCategory, setActiveCategory] = useState<'all' | 'unread' | 'appointment' | 'queue' | 'patient' | 'billing' | 'admission'>('all')
+  const [activeCategory, setActiveCategory] = useState<'all' | 'unread' | 'appointment' | 'queue' | 'patient' | 'referral' | 'billing' | 'admission'>('all')
   const [visibleCount, setVisibleCount] = useState(20)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [markAllBusy, setMarkAllBusy] = useState(false)
@@ -95,6 +95,7 @@ export default function Notifications() {
   const appointmentCount = notifications.filter((n) => n.category === 'appointment').length
   const queueCount = notifications.filter((n) => n.category === 'queue').length
   const patientCount = notifications.filter((n) => n.category === 'patient').length
+  const referralCount = notifications.filter((n) => n.category === 'referral').length
   const billingCount = notifications.filter((n) => n.category === 'billing').length
   const admissionCount = notifications.filter((n) => n.category === 'admission').length
 
@@ -178,6 +179,13 @@ export default function Notifications() {
           icon: BedDouble,
           badgeBg: 'bg-violet-50 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300 border-violet-200/60 dark:border-violet-800',
           iconBg: 'bg-violet-100 dark:bg-violet-900/40 text-violet-700 dark:text-violet-300',
+        }
+      case 'referral':
+        return {
+          label: 'Referral',
+          icon: ArrowLeftRight,
+          badgeBg: 'bg-cyan-50 dark:bg-cyan-950/50 text-cyan-700 dark:text-cyan-300 border-cyan-200/60 dark:border-cyan-800',
+          iconBg: 'bg-cyan-100 dark:bg-cyan-900/40 text-cyan-700 dark:text-cyan-300',
         }
       default:
         return {
@@ -405,6 +413,7 @@ export default function Notifications() {
             { id: 'appointment', label: 'Appointments', count: appointmentCount },
             { id: 'queue', label: 'OPD Queue', count: queueCount },
             { id: 'patient', label: 'Patients', count: patientCount },
+            { id: 'referral', label: 'Referrals', count: referralCount },
             { id: 'admission', label: 'IPD', count: admissionCount },
             { id: 'billing', label: 'Billing', count: billingCount },
           ].map((tab) => (
@@ -546,7 +555,8 @@ export default function Notifications() {
                     <button
                       onClick={() => handleToggleRead(item.id, !item.read)}
                       disabled={busyId === item.id}
-                      className="rounded-lg p-1.5 text-slate-400 hover:text-teal-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-40"
+                      aria-label={item.read ? 'Mark as Unread' : 'Mark as Read'}
+                      className="rounded-lg p-2 sm:p-1.5 min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 flex items-center justify-center text-slate-400 hover:text-teal-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-40"
                       title={item.read ? 'Mark as Unread' : 'Mark as Read'}
                     >
                       <Check className={`h-4 w-4 ${item.read ? 'text-slate-300 dark:text-slate-600' : 'text-teal-600'}`} />
@@ -555,7 +565,8 @@ export default function Notifications() {
                     <button
                       onClick={() => handleDelete(item.id)}
                       disabled={busyId === item.id}
-                      className="rounded-lg p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer disabled:opacity-40"
+                      aria-label="Delete notification"
+                      className="rounded-lg p-2 sm:p-1.5 min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer disabled:opacity-40"
                       title="Delete notification"
                     >
                       <Trash2 className="h-4 w-4" />

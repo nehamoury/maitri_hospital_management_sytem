@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
 import { api, errorMessage } from '../../lib/api'
-import { Card, Badge, Table, EmptyState, Spinner, PageHeader, Button, Textarea, Field } from '../../components/ui'
+import { Card, Badge, Table, EmptyState, Spinner, PageHeader, Button, Textarea, Input, Field } from '../../components/ui'
 
 interface Session {
   id: string
   session_number: number
   session_date: string
   status: string
+  duration_minutes?: number
+  materials_used?: string
   before_condition?: string
   after_condition?: string
   complications?: string
@@ -34,7 +36,7 @@ export default function TreatmentSessions() {
   const [error, setError] = useState('')
   const [active, setActive] = useState<{ session: Session; plan: PlanSession } | null>(null)
   const [mode, setMode] = useState<'start' | 'complete'>('start')
-  const [form, setForm] = useState({ before_condition: '', after_condition: '', complications: '', observations: '', notes: '' })
+  const [form, setForm] = useState({ duration_minutes: '', materials_used: '', before_condition: '', after_condition: '', complications: '', observations: '', notes: '' })
 
   const load = () => {
     api
@@ -50,6 +52,8 @@ export default function TreatmentSessions() {
   const openAction = (session: Session, plan: PlanSession, m: 'start' | 'complete') => {
     setMode(m)
     setForm({
+      duration_minutes: session.duration_minutes?.toString() || '',
+      materials_used: session.materials_used || '',
       before_condition: session.before_condition || '',
       after_condition: session.after_condition || '',
       complications: session.complications || '',
@@ -71,6 +75,8 @@ export default function TreatmentSessions() {
         })
       } else {
         await api.post(`/treatment-sessions/${active.session.id}/complete`, {
+          duration_minutes: parseInt(form.duration_minutes || '0', 10) || undefined,
+          materials_used: form.materials_used,
           after_condition: form.after_condition,
           complications: form.complications,
           observations: form.observations,
@@ -201,13 +207,13 @@ export default function TreatmentSessions() {
 
       {active && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm" onClick={() => setActive(null)}>
-          <div className="w-full max-w-xl rounded-2xl bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-start justify-between border-b border-slate-100 px-6 py-5">
+          <div className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="flex shrink-0 items-start justify-between border-b border-slate-100 px-6 py-4">
               <div>
                 <h2 className="text-lg font-semibold text-slate-800" style={{ fontFamily: "'Poppins', sans-serif" }}>
                   {mode === 'start' ? 'Start Session' : 'Complete Session'}
                 </h2>
-                <p className="mt-1 text-sm text-slate-500">
+                <p className="mt-0.5 text-sm text-slate-500">
                   {active.plan.patient_name} · {active.plan.procedure_name} · Session #{active.session.session_number}
                 </p>
               </div>
@@ -215,7 +221,7 @@ export default function TreatmentSessions() {
                 ✕
               </button>
             </div>
-            <form onSubmit={submit} className="grid gap-4 p-6">
+            <form onSubmit={submit} className="grid gap-3 overflow-y-auto p-5">
               {mode === 'start' ? (
                 <>
                   <Field label="Before Condition">
@@ -231,33 +237,53 @@ export default function TreatmentSessions() {
                 </>
               ) : (
                 <>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <Field label="Duration (minutes)">
+                      <Input
+                        type="number"
+                        min={1}
+                        value={form.duration_minutes}
+                        onChange={(e) => setForm({ ...form, duration_minutes: e.target.value })}
+                        placeholder="e.g. 45"
+                      />
+                    </Field>
+                    <Field label="Materials Used">
+                      <Input
+                        value={form.materials_used}
+                        onChange={(e) => setForm({ ...form, materials_used: e.target.value })}
+                        placeholder="e.g. Mahanarayana Taila"
+                      />
+                    </Field>
+                  </div>
                   <Field label="After Condition">
-                    <Textarea
+                    <Input
                       value={form.after_condition}
                       onChange={(e) => setForm({ ...form, after_condition: e.target.value })}
                       placeholder="Patient's condition after the session"
                     />
                   </Field>
-                  <Field label="Complications">
-                    <Textarea
-                      value={form.complications}
-                      onChange={(e) => setForm({ ...form, complications: e.target.value })}
-                      placeholder="Any complications (if none, write 'none')"
-                    />
-                  </Field>
                   <Field label="Observations">
-                    <Textarea
+                    <Input
                       value={form.observations}
                       onChange={(e) => setForm({ ...form, observations: e.target.value })}
                       placeholder="Observations, tolerance, response"
                     />
                   </Field>
-                  <Field label="Notes">
-                    <Textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Any notes" />
-                  </Field>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <Field label="Complications">
+                      <Input
+                        value={form.complications}
+                        onChange={(e) => setForm({ ...form, complications: e.target.value })}
+                        placeholder="If none, write 'none'"
+                      />
+                    </Field>
+                    <Field label="Notes">
+                      <Input value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Any notes" />
+                    </Field>
+                  </div>
                 </>
               )}
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
                 <Button type="button" variant="secondary" onClick={() => setActive(null)}>
                   Cancel
                 </Button>

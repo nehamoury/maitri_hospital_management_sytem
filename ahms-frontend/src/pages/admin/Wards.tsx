@@ -581,7 +581,7 @@ export default function Wards() {
       )}
 
       {/* 3. Executive KPI Summary Cards (Actual Verified Calculations) */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         {/* Total Beds */}
         <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs hover:shadow-md transition-shadow">
           <div className="flex items-center justify-between">
@@ -639,7 +639,7 @@ export default function Wards() {
       <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           {/* Search Box */}
-          <div className="relative flex-1 min-w-[240px]">
+          <div className="relative flex-1 min-w-0 sm:min-w-[240px]">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
             <input
               type="text"
@@ -659,13 +659,13 @@ export default function Wards() {
           </div>
 
           {/* Dropdown Filters */}
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5 min-w-0 max-w-full">
             {/* Department Filter */}
-            <div className="relative">
+            <div className="relative w-full sm:w-auto max-w-full">
               <select
                 value={departmentFilter}
                 onChange={(e) => setDepartmentFilter(e.target.value)}
-                className="appearance-none text-xs sm:text-sm font-semibold rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/40 pl-3.5 pr-8 py-2 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-500/20 cursor-pointer"
+                className="w-full max-w-full appearance-none text-xs sm:text-sm font-semibold rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/40 pl-3.5 pr-8 py-2 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-500/20 cursor-pointer"
               >
                 <option value="ALL">All Departments</option>
                 {departments.map((d) => (
@@ -678,11 +678,11 @@ export default function Wards() {
             </div>
 
             {/* Status Filter */}
-            <div className="relative">
+            <div className="relative w-full xs:w-auto sm:w-auto max-w-full">
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="appearance-none text-xs sm:text-sm font-semibold rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/40 pl-3.5 pr-8 py-2 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-500/20 cursor-pointer"
+                className="w-full max-w-full appearance-none text-xs sm:text-sm font-semibold rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/40 pl-3.5 pr-8 py-2 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-500/20 cursor-pointer"
               >
                 <option value="ALL">All Statuses</option>
                 <option value="AVAILABLE">Available</option>
@@ -694,11 +694,11 @@ export default function Wards() {
             </div>
 
             {/* Bed Type Filter */}
-            <div className="relative">
+            <div className="relative w-full xs:w-auto sm:w-auto max-w-full">
               <select
                 value={typeFilter}
                 onChange={(e) => setTypeFilter(e.target.value)}
-                className="appearance-none text-xs sm:text-sm font-semibold rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/40 pl-3.5 pr-8 py-2 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-500/20 cursor-pointer"
+                className="w-full max-w-full appearance-none text-xs sm:text-sm font-semibold rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/40 pl-3.5 pr-8 py-2 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-500/20 cursor-pointer"
               >
                 <option value="ALL">All Bed Types</option>
                 {BED_TYPES.map((t) => (
@@ -973,7 +973,7 @@ export default function Wards() {
                       {wardBeds.length === 0 ? (
                         <p className="text-xs text-slate-400 italic">No beds in this ward yet</p>
                       ) : (
-                        <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
+                        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
                           {wardBeds.map((b) => (
                             <div
                               key={b.bedId}
@@ -1011,8 +1011,8 @@ export default function Wards() {
 
       {/* 7. MODAL: Create / Edit Ward */}
       {showWardModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-          <div className="relative w-full max-w-lg rounded-3xl bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-800 p-6">
+        <div role="dialog" aria-modal="true" aria-label="Ward details" className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+          <div className="relative w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-800 p-6">
             <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800 mb-5">
               <h3 className="text-lg font-bold text-slate-900 dark:text-white" style={{ fontFamily: "'Poppins', sans-serif" }}>
                 {editWard ? `Edit Ward: ${editWard.code}` : 'Add New Hospital Ward'}
@@ -1121,8 +1121,8 @@ export default function Wards() {
 
       {/* 8. MODAL: Create / Edit Bed */}
       {showBedModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-          <div className="relative w-full max-w-lg rounded-3xl bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-800 p-6">
+        <div role="dialog" aria-modal="true" aria-label={editBed ? `Edit Bed: ${editBed.bed_no}` : 'Add New Hospital Bed'} className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+          <div className="relative w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-800 p-6">
             <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800 mb-5">
               <h3 className="text-lg font-bold text-slate-900 dark:text-white" style={{ fontFamily: "'Poppins', sans-serif" }}>
                 {editBed ? `Edit Bed: ${editBed.bed_no}` : 'Add New Hospital Bed'}
@@ -1239,8 +1239,8 @@ export default function Wards() {
 
       {/* 9. MODAL: Safe Bed Status Change Dialog */}
       {statusChangeBed && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-          <div className="relative w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-800 p-6">
+        <div role="dialog" aria-modal="true" aria-label={`Update Status for Bed ${statusChangeBed.bedNo}`} className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+          <div className="relative w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-800 p-6">
             <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800 mb-4">
               <div>
                 <h3 className="text-base font-semibold text-slate-900 dark:text-white">

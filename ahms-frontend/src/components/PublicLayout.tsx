@@ -7,9 +7,9 @@ import type { ReactNode } from 'react'
 // This is the main layout wrapper. Outlet renders the matched child route.
 export default function PublicLayout() {
   return (
-    <div className="flex min-h-screen flex-col public-site">
+    <div className="flex min-h-screen min-h-[100dvh] flex-col public-site">
       <Navbar />
-      <main className="flex-1">
+      <main className="flex-1 min-w-0">
         <Outlet />
       </main>
       <Footer />
@@ -21,9 +21,9 @@ export default function PublicLayout() {
 // App.tsx uses <PublicPage><SomePage /></PublicPage> pattern
 export function PublicPage({ children }: { children: ReactNode }) {
   return (
-    <div className="flex min-h-screen flex-col public-site">
+    <div className="flex min-h-screen min-h-[100dvh] flex-col public-site">
       <Navbar />
-      <main className="flex-1">
+      <main className="flex-1 min-w-0">
         {children}
       </main>
       <Footer />
@@ -35,7 +35,7 @@ export function PublicPage({ children }: { children: ReactNode }) {
 // Portal routes use <PortalShell /> inside <PublicPage> with <Outlet />
 export function PortalShell() {
   return (
-    <div className="pt-20 pb-16 bg-muted/30/30 min-h-[75vh]">
+    <div className="pt-20 pb-16 bg-muted/30 min-h-[75vh] min-h-[75dvh]">
       <Outlet />
     </div>
   )

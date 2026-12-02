@@ -83,7 +83,7 @@ export default function Panchakarma() {
       >
         <Link
           to="/appointment"
-          className="px-8 py-4 rounded-full font-bold text-primary bg-background hover:scale-105 transition-transform shadow-xl"
+          className="inline-flex items-center justify-center px-8 py-4 rounded-2xl font-semibold text-teal-900 bg-white hover:bg-teal-50 transition-colors shadow-lg"
         >
           Book an Assessment
         </Link>

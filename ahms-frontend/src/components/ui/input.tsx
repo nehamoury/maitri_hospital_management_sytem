@@ -20,8 +20,10 @@ const Input = React.forwardRef<HTMLInputElement, React.ComponentProps<"input">>(
           />
           <button
             type="button"
+            data-compact="true"
+            aria-label={showPassword ? "Hide password" : "Show password"}
             onClick={() => setShowPassword(!showPassword)}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 focus:outline-none transition-colors"
+            className="absolute right-1.5 top-1/2 -translate-y-1/2 p-2 rounded-md text-slate-400 hover:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors cursor-pointer"
           >
             {showPassword ? (
               <EyeOff className="h-4 w-4" />

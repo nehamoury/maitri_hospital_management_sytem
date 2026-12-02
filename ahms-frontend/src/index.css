@@ -197,11 +197,13 @@
   html {
     scroll-behavior: smooth;
     height: 100%;
+    overflow-x: clip;
   }
 
   body {
     margin: 0;
     height: 100%;
+    overflow-x: clip;
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -212,6 +214,12 @@
 
   #root {
     height: 100%;
+  }
+
+  input,
+  select,
+  textarea {
+    max-width: 100%;
   }
 
   h1,
@@ -398,6 +406,13 @@ html.lenis {
   position: relative;
   overflow: hidden;
   white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .btn {
+    white-space: normal;
+    text-align: center;
+  }
 }
 
 .btn::after {
@@ -693,6 +708,44 @@ html.lenis {
 
 .reveal-delay-4 {
   transition-delay: 0.4s;
+}
+
+/* ─── Accessibility: Reduced Motion & Safe Areas ─────── */
+@supports (padding: max(0px)) {
+  .safe-area-px {
+    padding-left: max(0px, env(safe-area-inset-left));
+    padding-right: max(0px, env(safe-area-inset-right));
+  }
+  .safe-area-pb {
+    padding-bottom: max(0px, env(safe-area-inset-bottom));
+  }
+}
+
+@media (max-height: 700px), (max-width: 767px) {
+  [role="dialog"] > div {
+    max-height: calc(100dvh - 1.5rem);
+    overflow-y: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .reveal {
+    opacity: 1 !important;
+    transform: none !important;
+  }
 }
 
 /* ─── Print ──────────────────────────────────────────── */

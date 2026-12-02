@@ -44,6 +44,15 @@ export default function PortalBills() {
       .catch((err) => setError(errorMessage(err, 'Failed to load bills')))
   }, [])
 
+  useEffect(() => {
+    if (!expanded) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setExpanded(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [expanded])
+
   const statusColor = (s: string) =>
     s === 'PAID' ? 'green' : s === 'PARTIAL' ? 'amber' : s === 'UNPAID' ? 'red' : 'slate'
   
@@ -54,7 +63,7 @@ export default function PortalBills() {
       {/* Premium Hero Banner */}
       <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-emerald-800 to-teal-700 p-6 text-white shadow-lg mb-6">
         <div className="absolute right-0 top-0 h-32 w-32 rounded-full bg-white/5 blur-2xl"></div>
-        <div className="relative flex items-center justify-between">
+        <div className="relative flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-1">
             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-950/40 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-emerald-200 border border-emerald-700/20">
               Maitri Ayurveda Portal
@@ -102,7 +111,7 @@ export default function PortalBills() {
                     <span>{new Date(b.date).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}</span>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2 border-t border-slate-50 pt-3">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-2 border-t border-slate-50 pt-3">
                     <div>
                       <p className="text-[10px] uppercase font-bold text-slate-400">Net Amount</p>
                       <p className="text-sm font-semibold text-slate-800 mt-0.5">{fmt(b.net_amount)}</p>
@@ -136,14 +145,20 @@ export default function PortalBills() {
 
       {/* Invoice Details Modal */}
       {expanded && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm" onClick={() => setExpanded(null)}>
-          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-slate-100 bg-white shadow-2xl animate-in fade-in zoom-in-95 duration-200" onClick={(e) => e.stopPropagation()}>
-            <div className="p-6 space-y-6">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Invoice ${expanded.bill_no}`}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+          onClick={() => setExpanded(null)}
+        >
+          <div className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-3xl border border-slate-100 bg-white shadow-2xl animate-in fade-in zoom-in-95 duration-200" onClick={(e) => e.stopPropagation()}>
+            <div className="p-4 sm:p-6 space-y-6">
               
               {/* Modal Header */}
-              <div className="flex justify-between items-start border-b border-slate-100 pb-4">
-                <div>
-                  <div className="flex items-center gap-2">
+              <div className="flex justify-between items-start gap-3 border-b border-slate-100 pb-4">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
                     <h3 className="font-semibold text-slate-900 text-lg">{expanded.bill_no}</h3>
                     <Badge color={statusColor(expanded.payment_status)}>{expanded.payment_status}</Badge>
                   </div>
@@ -151,14 +166,20 @@ export default function PortalBills() {
                     Billed on {new Date(expanded.date).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
                   </p>
                 </div>
-                <button onClick={() => setExpanded(null)} className="text-slate-400 hover:text-slate-600 text-lg font-bold">×</button>
+                <button
+                  onClick={() => setExpanded(null)}
+                  aria-label="Close invoice details"
+                  className="min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] flex items-center justify-center rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 text-xl font-bold cursor-pointer shrink-0"
+                >
+                  ×
+                </button>
               </div>
 
               {/* Items Table */}
               <div>
                 <p className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-400">Bill Breakdown</p>
                 <div className="overflow-x-auto rounded-xl border border-slate-100">
-                  <table className="w-full text-sm text-left">
+                  <table className="w-full min-w-[460px] text-sm text-left">
                     <thead>
                       <tr className="bg-slate-50 text-xs font-bold uppercase tracking-wider text-slate-400 border-b border-slate-100">
                         <th className="px-4 py-2.5">Description</th>

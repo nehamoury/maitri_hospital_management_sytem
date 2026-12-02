@@ -19,13 +19,16 @@ export function DepartmentDistribution({ report }: DepartmentDistributionProps) 
   }
 
   // Format data for recharts
-  const data = report.rows.map((r) => ({
-    name: r.department_code || r.department_name.substring(0, 3).toUpperCase(),
-    fullName: r.department_name,
-    OPD: r.opd,
-    IPD: r.ipd,
-    Procedures: r.procedures,
-  }))
+  const data = report.rows.map((r) => {
+    const label = r.department_name || r.department_code || 'Other'
+    return {
+      name: r.department_code || label.substring(0, 3).toUpperCase(),
+      fullName: label,
+      OPD: r.opd ?? 0,
+      IPD: r.ipd ?? 0,
+      Procedures: r.procedures ?? 0,
+    }
+  })
 
   return (
     <Card className="shadow-sm border-slate-200 mt-6">

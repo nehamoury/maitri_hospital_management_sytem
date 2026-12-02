@@ -254,19 +254,6 @@ export default function Prescriptions() {
                 </Button>
               </Link>
             </Can>
-            {encounter?.status !== 'COMPLETED' && (
-              <Can permission="consultation.create">
-                <Button
-                  variant="primary"
-                  disabled={completing}
-                  onClick={completeConsultation}
-                  className="!gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs"
-                >
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>{completing ? 'Completing...' : 'Complete Consultation'}</span>
-                </Button>
-              </Can>
-            )}
             <Can permission="prescription.create">
               <Button
                 variant={showForm ? 'secondary' : 'primary'}
@@ -665,6 +652,26 @@ export default function Prescriptions() {
             </div>
           )}
         </div>
+      )}
+
+      {encounter?.status !== 'COMPLETED' && (
+        <Can permission="consultation.create">
+          <div className="print:hidden flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 px-5 sm:px-6 py-4 shadow-xs">
+            <div className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+              <span className="font-semibold text-slate-800 dark:text-slate-100">Finish Encounter:</span>{' '}
+              Mark this consultation as completed once prescriptions and advice are finalized.
+            </div>
+            <Button
+              variant="primary"
+              disabled={completing}
+              onClick={completeConsultation}
+              className="w-full sm:w-auto justify-center shrink-0 !gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs"
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              <span>{completing ? 'Completing...' : 'Complete Consultation'}</span>
+            </Button>
+          </div>
+        </Can>
       )}
     </div>
   )

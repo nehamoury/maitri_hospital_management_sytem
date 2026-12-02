@@ -315,8 +315,8 @@ export default function LeaveManagement() {
       )}
 
       {/* Filter & Tabs Bar */}
-      <Card className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="inline-flex rounded-xl border border-border bg-muted/30 p-1 self-start">
+      <Card className="p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="inline-flex flex-wrap rounded-xl border border-border bg-muted/30 p-1 self-start max-w-full">
           {(
             [
               { key: 'PENDING', label: 'Pending', count: counts.pending },
@@ -346,8 +346,8 @@ export default function LeaveManagement() {
           ))}
         </div>
 
-        <div className="flex items-center gap-2 w-full sm:w-auto">
-          <div className="relative flex-1 sm:w-64">
+        <div className="flex items-center gap-2 w-full lg:w-auto">
+          <div className="relative flex-1 lg:w-64">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
             <Input
               placeholder="Search doctor or reason..."

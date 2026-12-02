@@ -466,7 +466,7 @@ export default function PharmacyBilling() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => downloadBillPdf(b.id, b.bill_no).catch(() => { })}
+                            onClick={() => downloadBillPdf(b.id, b.bill_no).catch((err) => setError(errorMessage(err, 'Failed to download PDF')))}
                             className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:border-sky-300 hover:bg-sky-50 hover:text-sky-700 shadow-2xs transition-all cursor-pointer"
                             title="Download PDF"
                           >

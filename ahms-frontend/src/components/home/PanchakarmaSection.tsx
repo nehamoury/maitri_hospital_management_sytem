@@ -40,7 +40,7 @@ export function PanchakarmaSection() {
             Signature Programme
           </div>
           
-          <h2 className="text-xl sm:text-2xl md:text-[1.65rem] lg:text-[1.85rem] xl:text-[2.1rem] font-bold text-slate-900 dark:text-white mb-3 sm:mb-4 leading-snug tracking-tight sm:whitespace-nowrap" style={{ fontFamily: "'Poppins', sans-serif" }}>
+          <h2 className="text-xl sm:text-2xl md:text-[1.65rem] lg:text-[1.85rem] xl:text-[2.1rem] font-bold text-slate-900 dark:text-white mb-3 sm:mb-4 leading-snug tracking-tight" style={{ fontFamily: "'Poppins', sans-serif" }}>
             Panchakarma, supervised end to end
           </h2>
           

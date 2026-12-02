@@ -65,7 +65,7 @@ export default function PortalAppointments() {
       .then((res) => setDepartments(res.data.data.filter((d) => d.is_active)))
       .catch(() => {})
 
-    // Click outside handler
+    // Click outside & Escape handler
     const handleClickOutside = (event: MouseEvent) => {
       if (deptRef.current && !deptRef.current.contains(event.target as Node)) {
         setIsDeptOpen(false)
@@ -74,8 +74,18 @@ export default function PortalAppointments() {
         setIsDocOpen(false)
       }
     }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsDeptOpen(false)
+        setIsDocOpen(false)
+      }
+    }
     document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
+    window.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside)
+      window.removeEventListener('keydown', handleKeyDown)
+    }
   }, [])
 
   // Filter doctors based on selected department
@@ -123,7 +133,7 @@ export default function PortalAppointments() {
       {/* Premium Hero Banner */}
       <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-r from-emerald-800 to-teal-700 p-4 sm:p-6 text-white shadow-lg mb-4 sm:mb-6">
         <div className="absolute right-0 top-0 h-32 w-32 rounded-full bg-white/5 blur-2xl"></div>
-        <div className="relative flex items-center justify-between gap-3">
+        <div className="relative flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-1">
             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-950/40 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-emerald-200 border border-emerald-700/20">
               Maitri Ayurveda Portal
@@ -148,6 +158,7 @@ export default function PortalAppointments() {
               <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-400">Department</label>
               <button
                 type="button"
+                aria-expanded={isDeptOpen}
                 onClick={() => setIsDeptOpen(!isDeptOpen)}
                 className="flex h-10 w-full items-center justify-between rounded-xl border border-slate-200 bg-slate-50/50 px-4 text-sm text-slate-700 transition-all hover:bg-white focus:border-teal-500 focus:ring-4 focus:ring-teal-500/10"
               >
@@ -196,6 +207,7 @@ export default function PortalAppointments() {
               <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-400">Doctor *</label>
               <button
                 type="button"
+                aria-expanded={isDocOpen}
                 onClick={() => setIsDocOpen(!isDocOpen)}
                 className="flex h-10 w-full items-center justify-between rounded-xl border border-slate-200 bg-slate-50/50 px-4 text-sm text-slate-700 transition-all hover:bg-white focus:border-teal-500 focus:ring-4 focus:ring-teal-500/10"
               >

@@ -370,13 +370,13 @@ export default function UserNew() {
         <Card className="p-12 text-center text-sm text-muted-foreground">Loading staff details...</Card>
       ) : (
       <Card className="p-5 sm:p-7 space-y-7">
-        {/* 5-Step Horizontal Stepper (Full Width, No Scrollbar) */}
-        <div className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 pb-1">
+        {/* 5-Step Horizontal Stepper */}
+        <div className="flex items-center gap-2 overflow-x-auto lg:overflow-visible lg:justify-between pb-2">
           {STEPS.map((s, idx) => {
             const isCompleted = step > s.id
             const isActive = step === s.id
             return (
-              <div key={s.id} className="flex items-center flex-1 min-w-0">
+              <div key={s.id} className="flex items-center shrink-0 lg:flex-1 lg:min-w-0">
                 <button
                   type="button"
                   onClick={() => {

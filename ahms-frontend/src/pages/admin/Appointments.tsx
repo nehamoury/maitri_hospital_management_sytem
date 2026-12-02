@@ -279,7 +279,7 @@ export default function Appointments() {
       window.dispatchEvent(new Event('ahms:data-changed'))
       toast.success('Appointment booked successfully with generated Queue Token!')
       setIsBookingModalOpen(false)
-      
+
       // Reset form
       setForm({
         patient_id: '',
@@ -505,16 +505,16 @@ export default function Appointments() {
   return (
     <div className="space-y-6 pb-12">
       {/* ─── Breadcrumb & Title Bar (Matching Cliniva/PreClinic) ────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div>
           <h1 className="text-xl sm:text-2xl font-semibold text-slate-800 dark:text-slate-100 tracking-tight">
             {activeTab === 'calendar'
               ? 'Appointment Calendar'
               : activeTab === 'kanban'
-              ? 'Appointments Kanban View'
-              : activeTab === 'requests'
-              ? 'Appointment Requests'
-              : 'Appointments'}
+                ? 'Appointments Kanban View'
+                : activeTab === 'requests'
+                  ? 'Appointment Requests'
+                  : 'Appointments'}
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
             Maitri Ayurvedic Hospital OPD queue, doctor schedules & token management
@@ -595,7 +595,7 @@ export default function Appointments() {
       {/* ─── TAB: CALENDAR VIEW ──────────────────────────────────────────────── */}
       {activeTab === 'calendar' && (
         <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-6 shadow-xs space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-4">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-4">
             <div className="flex items-center gap-3">
               <button
                 onClick={() => setCalendarDate(new Date(calendarDate.getFullYear(), calendarDate.getMonth() - 1, 1))}
@@ -639,111 +639,110 @@ export default function Appointments() {
           </div>
 
           {/* Interactive Calendar Month Grid */}
-          <div className="grid grid-cols-7 gap-2">
-            {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
-              <div key={d} className="text-center font-bold text-xs uppercase text-slate-400 dark:text-slate-500 py-2">
-                {d}
-              </div>
-            ))}
+          <div className="overflow-x-auto pb-2">
+            <div className="grid grid-cols-7 gap-2 min-w-[640px]">
+              {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
+                <div key={d} className="text-center font-bold text-xs uppercase text-slate-400 dark:text-slate-500 py-2">
+                  {d}
+                </div>
+              ))}
 
-            {(() => {
-              const year = calendarDate.getFullYear()
-              const month = calendarDate.getMonth()
-              const firstDayIndex = new Date(year, month, 1).getDay()
-              const totalDaysInMonth = new Date(year, month + 1, 0).getDate()
-              const cells = []
+              {(() => {
+                const year = calendarDate.getFullYear()
+                const month = calendarDate.getMonth()
+                const firstDayIndex = new Date(year, month, 1).getDay()
+                const totalDaysInMonth = new Date(year, month + 1, 0).getDate()
+                const cells = []
 
-              for (let i = 0; i < firstDayIndex; i++) {
-                cells.push(<div key={`empty-${i}`} className="min-h-[100px] rounded-xl bg-slate-50/50 dark:bg-slate-900/30 border border-transparent" />)
-              }
+                for (let i = 0; i < firstDayIndex; i++) {
+                  cells.push(<div key={`empty-${i}`} className="min-h-[100px] rounded-xl bg-slate-50/50 dark:bg-slate-900/30 border border-transparent" />)
+                }
 
-              for (let day = 1; day <= totalDaysInMonth; day++) {
-                const dateKey = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
-                const todayKey = new Date().toISOString().slice(0, 10)
-                const isToday = todayKey === dateKey
-                const isPast = dateKey < todayKey
+                for (let day = 1; day <= totalDaysInMonth; day++) {
+                  const dateKey = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+                  const todayKey = new Date().toISOString().slice(0, 10)
+                  const isToday = todayKey === dateKey
+                  const isPast = dateKey < todayKey
 
-                // Calendar shows ALL appointments for that date (including past ones for history)
-                const dayAppts = (appointments || []).filter((a) => a.appointment_date.startsWith(dateKey))
-                // For past days: only show if they were actually visited (not missed scheduled)
-                const scheduledAppts = dayAppts.filter((a) => a.status === 'SCHEDULED')
-                const completedAppts = dayAppts.filter((a) => a.status === 'COMPLETED')
+                  // Calendar shows ALL appointments for that date (including past ones for history)
+                  const dayAppts = (appointments || []).filter((a) => a.appointment_date.startsWith(dateKey))
+                  // For past days: only show if they were actually visited (not missed scheduled)
+                  const scheduledAppts = dayAppts.filter((a) => a.status === 'SCHEDULED')
+                  const completedAppts = dayAppts.filter((a) => a.status === 'COMPLETED')
 
-                // For past days, show completed + "X missed" badge instead of showing old scheduled
-                const displayAppts = isPast && !isToday
-                  ? completedAppts  // past days: only show completed
-                  : dayAppts        // today & future: show all
+                  // For past days, show completed + "X missed" badge instead of showing old scheduled
+                  const displayAppts = isPast && !isToday
+                    ? completedAppts  // past days: only show completed
+                    : dayAppts        // today & future: show all
 
-                cells.push(
-                  <div
-                    key={day}
-                    onClick={() => {
-                      setDateFilter(dateKey)
-                      handleTabChange('all')
-                    }}
-                    className={`min-h-[100px] rounded-xl border p-2 transition-all cursor-pointer hover:shadow-xs ${
-                      isToday
-                        ? 'border-teal-500 bg-teal-50/20 dark:bg-teal-950/20'
-                        : isPast
-                        ? 'border-slate-200/50 dark:border-slate-800/50 bg-slate-50/40 dark:bg-slate-900/20 opacity-70'
-                        : 'border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#111C44] hover:border-slate-300 dark:hover:border-slate-700'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between mb-1.5">
-                      <span className={`text-xs font-bold ${isToday ? 'text-teal-600 dark:text-teal-400' : isPast ? 'text-slate-400 dark:text-slate-500' : 'text-slate-700 dark:text-slate-300'}`}>
-                        {day}
-                      </span>
-                      {dayAppts.length > 0 && (
-                        <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${
-                          isPast && !isToday
-                            ? 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
-                            : 'bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300'
-                        }`}>
-                          {dayAppts.length}
+                  cells.push(
+                    <div
+                      key={day}
+                      onClick={() => {
+                        setDateFilter(dateKey)
+                        handleTabChange('all')
+                      }}
+                      className={`min-h-[100px] rounded-xl border p-2 transition-all cursor-pointer hover:shadow-xs ${isToday
+                          ? 'border-teal-500 bg-teal-50/20 dark:bg-teal-950/20'
+                          : isPast
+                            ? 'border-slate-200/50 dark:border-slate-800/50 bg-slate-50/40 dark:bg-slate-900/20 opacity-70'
+                            : 'border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#111C44] hover:border-slate-300 dark:hover:border-slate-700'
+                        }`}
+                    >
+                      <div className="flex items-center justify-between mb-1.5">
+                        <span className={`text-xs font-bold ${isToday ? 'text-teal-600 dark:text-teal-400' : isPast ? 'text-slate-400 dark:text-slate-500' : 'text-slate-700 dark:text-slate-300'}`}>
+                          {day}
                         </span>
-                      )}
+                        {dayAppts.length > 0 && (
+                          <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${isPast && !isToday
+                              ? 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                              : 'bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300'
+                            }`}>
+                            {dayAppts.length}
+                          </span>
+                        )}
+                      </div>
+                      <div className="space-y-1 overflow-hidden">
+                        {displayAppts.slice(0, 2).map((a) => (
+                          <div
+                            key={a.id}
+                            className={`text-[10px] truncate px-1.5 py-0.5 rounded font-medium ${a.status === 'COMPLETED'
+                                ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300'
+                                : a.status === 'CANCELLED'
+                                  ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400'
+                                  : 'bg-slate-100 dark:bg-slate-800/80 text-slate-800 dark:text-slate-200'
+                              }`}
+                          >
+                            <span className="font-bold">#{a.token_number}</span> {a.patient_name}
+                          </div>
+                        ))}
+                        {/* Past day: show how many were missed */}
+                        {isPast && !isToday && scheduledAppts.length > 0 && (
+                          <span className="text-[9px] text-amber-500 font-semibold pl-1">
+                            {scheduledAppts.length} missed
+                          </span>
+                        )}
+                        {displayAppts.length > 2 && (
+                          <span className="text-[9px] text-slate-400 font-semibold pl-1">
+                            +{displayAppts.length - 2} more
+                          </span>
+                        )}
+                      </div>
                     </div>
-                    <div className="space-y-1 overflow-hidden">
-                      {displayAppts.slice(0, 2).map((a) => (
-                        <div
-                          key={a.id}
-                          className={`text-[10px] truncate px-1.5 py-0.5 rounded font-medium ${
-                            a.status === 'COMPLETED'
-                              ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300'
-                              : a.status === 'CANCELLED'
-                              ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400'
-                              : 'bg-slate-100 dark:bg-slate-800/80 text-slate-800 dark:text-slate-200'
-                          }`}
-                        >
-                          <span className="font-bold">#{a.token_number}</span> {a.patient_name}
-                        </div>
-                      ))}
-                      {/* Past day: show how many were missed */}
-                      {isPast && !isToday && scheduledAppts.length > 0 && (
-                        <span className="text-[9px] text-amber-500 font-semibold pl-1">
-                          {scheduledAppts.length} missed
-                        </span>
-                      )}
-                      {displayAppts.length > 2 && (
-                        <span className="text-[9px] text-slate-400 font-semibold pl-1">
-                          +{displayAppts.length - 2} more
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                )
-              }
+                  )
+                }
 
-              return cells
-            })()}
+                return cells
+              })()}
+            </div>
           </div>
         </div>
       )}
 
       {/* ─── TAB: KANBAN VIEW ────────────────────────────────────────────────── */}
       {activeTab === 'kanban' && (
-        <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-6 shadow-xs space-y-6">
-          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
+        <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-4 sm:p-6 shadow-xs space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
             <div>
               <h2 className="text-lg font-semibold text-slate-900 dark:text-white">OPD Appointments Board</h2>
               <p className="text-xs text-slate-500">
@@ -758,7 +757,7 @@ export default function Appointments() {
             </button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             {/* Column 1: SCHEDULED TODAY */}
             <div className="rounded-2xl bg-slate-50/70 dark:bg-slate-900/50 border border-slate-200/80 dark:border-slate-800 p-4 space-y-3">
               <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2.5">
@@ -921,7 +920,7 @@ export default function Appointments() {
 
         return (
           <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-5 sm:p-6 shadow-xs space-y-5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
               <div>
                 <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
                   Upcoming &amp; Portal Appointments ({upcomingRequests.length})
@@ -930,7 +929,7 @@ export default function Appointments() {
                   Today &amp; upcoming scheduled OPD bookings (including online / portal bookings)
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   onClick={() => handleTabChange('all')}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
@@ -1029,11 +1028,10 @@ export default function Appointments() {
                           </td>
                           <td className="py-3 px-2.5">
                             <span
-                              className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-                                isOnline
+                              className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${isOnline
                                   ? 'bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300'
                                   : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                              }`}
+                                }`}
                             >
                               {isOnline ? 'Online / Portal' : 'OPD Walk-in'}
                             </span>
@@ -1084,7 +1082,7 @@ export default function Appointments() {
           <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex flex-col gap-3 bg-slate-50/50 dark:bg-slate-900/40">
             {/* Row 1: Search + Date + Primary Actions */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex flex-1 flex-wrap sm:flex-nowrap items-center gap-2.5 min-w-0">
+              <div className="flex flex-1 flex-wrap lg:flex-nowrap items-center gap-2.5 min-w-0">
                 <div className="relative flex-1 min-w-[220px] max-w-md">
                   <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
                   <input
@@ -1647,11 +1645,10 @@ export default function Appointments() {
                         type="button"
                         key={slot}
                         onClick={() => setForm({ ...form, time_slot: slot })}
-                        className={`py-2 px-3 rounded-xl text-xs font-semibold border transition-all text-center cursor-pointer ${
-                          form.time_slot === slot
+                        className={`py-2 px-3 rounded-xl text-xs font-semibold border transition-all text-center cursor-pointer ${form.time_slot === slot
                             ? 'bg-[#25388c] text-white border-[#25388c] shadow-xs'
                             : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#111C44] text-slate-700 dark:text-slate-300 hover:border-slate-300'
-                        }`}
+                          }`}
                       >
                         {slot}
                       </button>
@@ -1716,18 +1713,18 @@ export default function Appointments() {
         const doc = doctorsMap.get(viewingAppt.doctor_id)
         const pat = patientsMap.get(viewingAppt.patient_id)
         return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
-            <div className="w-full max-w-lg rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-6 shadow-xl space-y-4">
+          <div role="dialog" aria-modal="true" aria-label="Appointment Details" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+            <div className="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-4 sm:p-6 shadow-xl space-y-4">
               <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
                 <div>
                   <h3 className="text-base font-semibold text-slate-900 dark:text-white">Appointment Details</h3>
                   <p className="text-xs text-slate-500">Token #{viewingAppt.token_number} • {formatDate(viewingAppt.appointment_date)}</p>
                 </div>
-                <button onClick={() => setViewingAppt(null)} className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer">
+                <button onClick={() => setViewingAppt(null)} aria-label="Close modal" className="p-2 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer">
                   <X className="h-4 w-4" />
                 </button>
               </div>
-              <div className="grid grid-cols-2 gap-3 text-sm">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
                 <div>
                   <span className="text-[11px] text-slate-400 uppercase font-semibold block">Patient</span>
                   <span className="font-semibold text-slate-900 dark:text-white">{viewingAppt.patient_name || pat?.full_name}</span>
@@ -1757,7 +1754,7 @@ export default function Appointments() {
                   </div>
                 )}
               </div>
-              <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800">
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
                 <Link
                   to={`/admin/patients/${viewingAppt.patient_id}`}
                   className="text-xs font-semibold text-[#25388c] dark:text-teal-400 hover:underline"
@@ -1788,14 +1785,14 @@ export default function Appointments() {
 
       {/* ─── EDIT APPOINTMENT MODAL ───────────────────────────────────────── */}
       {editingAppt && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
-          <div className="w-full max-w-lg rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-6 shadow-xl space-y-4">
+        <div role="dialog" aria-modal="true" aria-label="Edit / Reschedule Appointment" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+          <div className="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-4 sm:p-6 shadow-xl space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
               <div>
                 <h3 className="text-base font-semibold text-slate-900 dark:text-white">Edit / Reschedule Appointment</h3>
                 <p className="text-xs text-slate-500">{editingAppt.patient_name} • Token #{editingAppt.token_number}</p>
               </div>
-              <button onClick={() => setEditingAppt(null)} className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer">
+              <button onClick={() => setEditingAppt(null)} aria-label="Close modal" className="p-2 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer">
                 <X className="h-4 w-4" />
               </button>
             </div>
@@ -1815,7 +1812,7 @@ export default function Appointments() {
                   ))}
                 </select>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Date</label>
                   <input

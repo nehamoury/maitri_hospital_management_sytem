@@ -219,7 +219,7 @@ func main() {
 			log.Printf("websocket: could not load permissions for user %s: %v (live stream disabled for this session)", claims.UserID, err)
 		}
 
-		websocket.ServeWs(wsHub, c.Writer, c.Request, allowed)
+		websocket.ServeWsWithUser(wsHub, c.Writer, c.Request, allowed, claims.UserID)
 	})
 
 	apiV1 := router.Group("/api/v1")
@@ -363,6 +363,8 @@ func main() {
 			referralHandler := referrals.NewHandler(referralService)
 			referralHandler.SetAuditRecorder(auditRecorder)
 			referralHandler.SetUploadDir(uploadDir)
+			referralHandler.SetWebSocketHub(wsHub)
+			referralHandler.SetNotificationService(notifService)
 			referrals.RegisterRoutes(moduleGroup(pagesettings.PageReferrals), referralHandler, authMiddleware, permissionMiddleware, dataScopeMiddleware)
 
 			treatmentRepo := treatments.NewRepository(db)

@@ -163,9 +163,9 @@ export default function Departments() {
 
       {/* Edit / Create Modal Popup Dialog */}
       {showForm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-200">
+        <div role="dialog" aria-modal="true" aria-label={editingId ? 'Edit Department Record' : 'Create Hospital Department'} className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-200">
           <div 
-            className="relative w-full max-w-xl rounded-2xl border border-border bg-card shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200"
+            className="relative w-full max-w-xl max-h-[90dvh] overflow-y-auto rounded-2xl border border-border bg-card shadow-2xl animate-in zoom-in-95 duration-200"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
@@ -326,17 +326,17 @@ export default function Departments() {
                   <Badge color={d.is_active ? 'green' : 'red'}>{d.is_active ? 'ACTIVE' : 'INACTIVE'}</Badge>
                 </td>
                 <td className="px-4 py-3 text-right">
-                  <div className="flex gap-2 justify-end">
-                    <button onClick={() => navigate(`/admin/departments/${d.id}`)} className="text-xs font-bold text-primary hover:underline cursor-pointer" title="View details">
+                  <div className="flex gap-1.5 justify-end">
+                    <button onClick={() => navigate(`/admin/departments/${d.id}`)} aria-label={`View ${d.name} details`} className="min-h-[40px] min-w-[40px] sm:min-h-[32px] sm:min-w-[32px] flex items-center justify-center rounded-lg text-xs font-bold text-primary hover:bg-muted cursor-pointer" title="View details">
                       <Eye className="h-4.5 w-4.5" />
                     </button>
                     <Can permission="department.update">
-                      <button onClick={() => startEdit(d)} className="text-xs font-bold text-primary hover:underline cursor-pointer" title="Edit department">
+                      <button onClick={() => startEdit(d)} aria-label={`Edit ${d.name}`} className="min-h-[40px] min-w-[40px] sm:min-h-[32px] sm:min-w-[32px] flex items-center justify-center rounded-lg text-xs font-bold text-primary hover:bg-muted cursor-pointer" title="Edit department">
                         <Edit className="h-4.5 w-4.5" />
                       </button>
                     </Can>
                     <Can permission="department.delete">
-                      <button onClick={() => remove(d.id)} className="text-xs font-bold text-destructive hover:underline cursor-pointer" title="Delete department">
+                      <button onClick={() => remove(d.id)} aria-label={`Delete ${d.name}`} className="min-h-[40px] min-w-[40px] sm:min-h-[32px] sm:min-w-[32px] flex items-center justify-center rounded-lg text-xs font-bold text-destructive hover:bg-destructive/10 cursor-pointer" title="Delete department">
                         <Trash2 className="h-4.5 w-4.5" />
                       </button>
                     </Can>

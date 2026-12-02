@@ -813,23 +813,27 @@ export default function Doctors() {
                 <div className="flex items-center gap-1 bg-white dark:bg-card border border-slate-200/80 dark:border-border rounded-xl p-1 shadow-2xs">
                   <button
                     onClick={() => setViewMode('grid')}
-                    className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                    className={`p-2 min-h-[40px] min-w-[40px] sm:min-h-[36px] sm:min-w-[36px] flex items-center justify-center rounded-lg transition-colors cursor-pointer ${
                       viewMode === 'grid'
                         ? 'bg-[#0A382C] text-white shadow-2xs'
                         : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
                     }`}
                     title="Grid View"
+                    aria-label="Grid View"
+                    aria-pressed={viewMode === 'grid'}
                   >
                     <LayoutGrid className="h-4 w-4" />
                   </button>
                   <button
                     onClick={() => setViewMode('list')}
-                    className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                    className={`p-2 min-h-[40px] min-w-[40px] sm:min-h-[36px] sm:min-w-[36px] flex items-center justify-center rounded-lg transition-colors cursor-pointer ${
                       viewMode === 'list'
                         ? 'bg-[#0A382C] text-white shadow-2xs'
                         : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
                     }`}
                     title="List View"
+                    aria-label="List View"
+                    aria-pressed={viewMode === 'list'}
                   >
                     <List className="h-4 w-4" />
                   </button>
@@ -880,9 +884,10 @@ export default function Doctors() {
                         {/* Bookmark Ribbon Button in Top-Right */}
                         <button
                           onClick={() => toggleSaveDoctor(doc.slug)}
-                          className="absolute top-4 right-4 p-2 rounded-xl text-slate-400 hover:text-[#0A382C] dark:hover:text-emerald-400 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer z-10"
+                          className="absolute top-3 right-3 p-2.5 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-400 hover:text-[#0A382C] dark:hover:text-emerald-400 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer z-10"
                           title={isSaved ? 'Saved to Bookmarks' : 'Bookmark Doctor'}
                           aria-label={`Bookmark ${doc.name}`}
+                          aria-pressed={isSaved}
                         >
                           <Bookmark
                             className={`h-4.5 w-4.5 transition-transform active:scale-125 ${
@@ -911,7 +916,7 @@ export default function Doctors() {
 
                             {/* Doctor Name, Specialty Badge & Qualification */}
                             <div className="flex-1 min-w-0">
-                              <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white leading-snug truncate group-hover:text-[#0A382C] dark:group-hover:text-emerald-400 transition-colors">
+                              <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white leading-snug line-clamp-2 group-hover:text-[#0A382C] dark:group-hover:text-emerald-400 transition-colors">
                                 {doc.name}
                               </h2>
 

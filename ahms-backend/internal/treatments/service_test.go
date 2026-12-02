@@ -211,7 +211,7 @@ func (f *fakeRepo) CreateRescheduleRequest(request *models.TreatmentSessionResch
 	return nil
 }
 
-func (f *fakeRepo) TodaySessions(therapistUserID uuid.UUID) ([]models.TreatmentPlan, error) {
+func (f *fakeRepo) TodaySessions(therapistUserID *uuid.UUID) ([]models.TreatmentPlan, error) {
 	return []models.TreatmentPlan{}, nil
 }
 

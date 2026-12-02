@@ -243,9 +243,12 @@ func hardenConstraints(db *gorm.DB) error {
 			ON appointments (doctor_id, appointment_date, token_number)
 			WHERE token_number > 0`,
 
-		// Treatment plans may never have duplicate clinical session numbers.
+		// Treatment plans may never have duplicate active clinical session numbers;
+		// rescheduled originals retain their history with status = 'RESCHEDULED'.
+		`DROP INDEX IF EXISTS idx_treatment_sessions_plan_number`,
 		`CREATE UNIQUE INDEX IF NOT EXISTS idx_treatment_sessions_plan_number
-			ON treatment_sessions (plan_id, session_number)`,
+			ON treatment_sessions (plan_id, session_number)
+			WHERE status != 'RESCHEDULED' AND deleted_at IS NULL`,
 
 		// Wards may never host two beds with the same number.
 		`CREATE UNIQUE INDEX IF NOT EXISTS idx_beds_ward_bed_no

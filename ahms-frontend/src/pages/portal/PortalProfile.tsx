@@ -47,7 +47,7 @@ export default function PortalProfile() {
       {/* Premium Hero Banner */}
       <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-emerald-800 to-teal-700 p-6 text-white shadow-lg mb-6">
         <div className="absolute right-0 top-0 h-32 w-32 rounded-full bg-white/5 blur-2xl"></div>
-        <div className="relative flex items-center justify-between">
+        <div className="relative flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-1">
             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-950/40 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-emerald-200 border border-emerald-700/20">
               Maitri Ayurveda Portal
@@ -62,11 +62,11 @@ export default function PortalProfile() {
       </div>
       <Card>
         <CardHeader title="Personal Information" />
-        <div className="divide-y divide-slate-100 p-2">
+        <div className="divide-y divide-slate-100 dark:divide-border p-2">
           {rows.map(([k, v]) => (
-            <div key={k} className="flex justify-between px-3 py-3">
-              <span className="text-sm text-slate-500">{k}</span>
-              <span className="text-sm font-medium text-slate-800">{v}</span>
+            <div key={k} className="flex flex-col sm:flex-row sm:justify-between gap-1 sm:gap-4 px-3 py-3">
+              <span className="text-sm text-slate-500 dark:text-muted-foreground shrink-0">{k}</span>
+              <span className="text-sm font-medium text-slate-800 dark:text-foreground break-words sm:text-right">{v}</span>
             </div>
           ))}
         </div>

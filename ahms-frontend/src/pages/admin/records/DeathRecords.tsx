@@ -48,8 +48,6 @@ export default function DeathRecords() {
   const [total, setTotal] = useState(0)
   const [limit] = useState(15)
 
-  const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({})
-
   // Quick edit modal state
   const [editingRecord, setEditingRecord] = useState<DeathRecord | null>(null)
   const [editForm, setEditForm] = useState({
@@ -98,22 +96,6 @@ export default function DeathRecords() {
     setPage(1)
     fetchRecords()
   }
-
-  const handleSelectAll = (checked: boolean) => {
-    const updated: Record<string, boolean> = {}
-    if (checked) {
-      records.forEach((r) => {
-        updated[r.id] = true
-      })
-    }
-    setSelectedIds(updated)
-  }
-
-  const handleSelectRow = (id: string, checked: boolean) => {
-    setSelectedIds((prev) => ({ ...prev, [id]: checked }))
-  }
-
-  const allSelected = records.length > 0 && records.every((r) => selectedIds[r.id])
 
   const openEditModal = (rec: DeathRecord) => {
     setEditingRecord(rec)
@@ -357,31 +339,23 @@ export default function DeathRecords() {
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-border bg-muted/40 text-[11px] font-semibold text-muted-foreground tracking-wider uppercase">
-                <th className="px-4 py-3.5 w-10 text-center">
-                  <input
-                    type="checkbox"
-                    checked={allSelected}
-                    onChange={(e) => handleSelectAll(e.target.checked)}
-                    className="rounded border-input text-primary focus:ring-primary h-3.5 w-3.5 cursor-pointer"
-                  />
-                </th>
-                <th className="px-4 py-3.5">Case Number</th>
-                <th className="px-4 py-3.5">Patient Details</th>
-                <th className="px-4 py-3.5">Gender / Age</th>
-                <th className="px-4 py-3.5">Date & Time</th>
-                <th className="px-4 py-3.5">Place of Death</th>
-                <th className="px-4 py-3.5">Primary Cause</th>
-                <th className="px-4 py-3.5">Certifying Doctor</th>
-                <th className="px-4 py-3.5">Informant / Relative</th>
-                <th className="px-4 py-3.5">Contact</th>
-                <th className="px-4 py-3.5 text-right">Actions</th>
+              <tr className="border-b border-border bg-muted/40 text-[10.5px] font-semibold text-muted-foreground tracking-wider uppercase">
+                <th className="px-3 py-3.5 whitespace-nowrap">Case No.</th>
+                <th className="px-3 py-3.5">Patient</th>
+                <th className="px-3 py-3.5 whitespace-nowrap">Gender / Age</th>
+                <th className="px-3 py-3.5 whitespace-nowrap">Date &amp; Time</th>
+                <th className="px-3 py-3.5">Place of Death</th>
+                <th className="px-3 py-3.5">Primary Cause</th>
+                <th className="px-3 py-3.5">Doctor</th>
+                <th className="px-3 py-3.5">Informant</th>
+                <th className="px-3 py-3.5 whitespace-nowrap">Contact</th>
+                <th className="px-3 py-3.5 text-right whitespace-nowrap">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border text-xs">
               {loading ? (
                 <tr>
-                  <td colSpan={11} className="px-4 py-12 text-center text-muted-foreground">
+                  <td colSpan={10} className="px-4 py-12 text-center text-muted-foreground">
                     <div className="inline-flex items-center gap-2">
                       <div className="h-4 w-4 rounded-full border-2 border-primary border-t-transparent animate-spin" />
                       <span>Loading death records...</span>
@@ -390,7 +364,7 @@ export default function DeathRecords() {
                 </tr>
               ) : records.length === 0 ? (
                 <tr>
-                  <td colSpan={11} className="px-4 py-12 text-center text-muted-foreground">
+                  <td colSpan={10} className="px-4 py-12 text-center text-muted-foreground">
                     <div className="flex flex-col items-center justify-center gap-2">
                       <AlertCircle className="h-8 w-8 text-muted-foreground/50" />
                       <p className="font-medium">No death records found</p>
@@ -399,77 +373,63 @@ export default function DeathRecords() {
                   </td>
                 </tr>
               ) : (
-                records.map((r) => {
-                  const isChecked = !!selectedIds[r.id]
-                  return (
+                records.map((r) => (
                     <tr
                       key={r.id}
                       onClick={() => navigate(`/admin/records/death/${r.id}`)}
-                      className={`hover:bg-muted/40 transition-colors cursor-pointer ${
-                        isChecked ? 'bg-primary/5' : ''
-                      }`}
+                      className="hover:bg-muted/40 transition-colors cursor-pointer"
                     >
-                      {/* Checkbox */}
-                      <td className="px-4 py-3 text-center" onClick={(e) => e.stopPropagation()}>
-                        <input
-                          type="checkbox"
-                          checked={isChecked}
-                          onChange={(e) => handleSelectRow(r.id, e.target.checked)}
-                          className="rounded border-input text-primary focus:ring-primary h-3.5 w-3.5 cursor-pointer"
-                        />
-                      </td>
-
                       {/* Case Number */}
-                      <td className="px-4 py-3 font-semibold text-foreground">
+                      <td className="px-3 py-3.5 font-semibold text-foreground whitespace-nowrap">
                         <span className="font-mono text-primary hover:underline">{r.case_number}</span>
                       </td>
 
                       {/* Patient Name & UHID */}
-                      <td className="px-4 py-3 font-medium text-foreground">
+                      <td className="px-3 py-3.5 font-medium text-foreground">
                         <div>{r.patient_name}</div>
                         {r.patient_uhid && (
-                          <div className="text-[10px] text-muted-foreground font-mono">{r.patient_uhid}</div>
+                          <div className="text-[10px] text-muted-foreground font-mono mt-0.5">{r.patient_uhid}</div>
                         )}
                       </td>
 
                       {/* Gender / Age */}
-                      <td className="px-4 py-3 whitespace-nowrap">
+                      <td className="px-3 py-3.5 whitespace-nowrap">
                         <span className="text-muted-foreground">
                           {r.gender}, {r.age ? `${r.age} yrs` : '—'}
                         </span>
                       </td>
 
                       {/* Date & Time */}
-                      <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">
+                      <td className="px-3 py-3.5 text-muted-foreground whitespace-nowrap">
                         <div>{r.death_date ? new Date(r.death_date).toLocaleDateString() : '—'}</div>
-                        <div className="text-[10px] text-muted-foreground">{r.death_time}</div>
+                        <div className="text-[10px] text-muted-foreground mt-0.5">{r.death_time}</div>
                       </td>
 
                       {/* Place of Death */}
-                      <td className="px-4 py-3">
+                      <td className="px-3 py-3.5">
                         <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
                           {r.place_of_death?.replace('_', ' ')}
                         </span>
                       </td>
 
                       {/* Primary Cause */}
-                      <td className="px-4 py-3 max-w-[200px] truncate font-medium text-foreground">
+                      <td className="px-3 py-3.5 max-w-[160px] truncate font-medium text-foreground">
                         <span title={r.cause_of_death_primary}>{r.cause_of_death_primary}</span>
                       </td>
 
                       {/* Doctor */}
-                      <td className="px-4 py-3 text-muted-foreground">
+                      <td className="px-3 py-3.5 text-muted-foreground">
                         {r.doctor_name}
                       </td>
 
                       {/* Informant / Relative */}
-                      <td className="px-4 py-3 text-muted-foreground">
+                      <td className="px-3 py-3.5 text-muted-foreground">
                         <div>{r.guardian_name}</div>
-                        <div className="text-[10px] text-muted-foreground">({r.guardian_relation})</div>
+                        <div className="text-[10px] text-muted-foreground mt-0.5">({r.guardian_relation})</div>
                       </td>
 
                       {/* Contact */}
-                      <td className="px-4 py-3 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                      <td className="px-3 py-3.5 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                         {r.contact_mobile ? (
                           <a
                             href={`tel:${r.contact_mobile}`}
@@ -484,13 +444,14 @@ export default function DeathRecords() {
                       </td>
 
                       {/* Actions */}
-                      <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+                      <td className="px-3 py-3.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-end gap-1.5">
                           {/* View Detail */}
                           <Link
                             to={`/admin/records/death/${r.id}`}
                             title="View Death Details"
-                            className="w-8 h-8 rounded-lg bg-blue-100/90 hover:bg-blue-200 text-blue-600 dark:bg-blue-950/60 dark:hover:bg-blue-900/60 dark:text-blue-400 flex items-center justify-center transition-colors cursor-pointer border border-blue-200/70 dark:border-blue-800/50 shadow-xs active:scale-95"
+                            aria-label="View Death Details"
+                            className="w-10 h-10 sm:w-8 sm:h-8 rounded-xl bg-blue-100/90 hover:bg-blue-200 text-blue-600 dark:bg-blue-950/60 dark:hover:bg-blue-900/60 dark:text-blue-400 flex items-center justify-center transition-colors cursor-pointer border border-blue-200/70 dark:border-blue-800/50 shadow-xs active:scale-95"
                           >
                             <Eye className="h-4 w-4" />
                           </Link>
@@ -499,7 +460,8 @@ export default function DeathRecords() {
                           <Link
                             to={`/admin/records/death/${r.id}?print=true`}
                             title="Print Death Intimation Slip"
-                            className="w-8 h-8 rounded-lg bg-amber-100/90 hover:bg-amber-200 text-amber-700 dark:bg-amber-950/60 dark:hover:bg-amber-900/60 dark:text-amber-400 flex items-center justify-center transition-colors cursor-pointer border border-amber-200/70 dark:border-amber-800/50 shadow-xs active:scale-95"
+                            aria-label="Print Death Intimation Slip"
+                            className="w-10 h-10 sm:w-8 sm:h-8 rounded-xl bg-amber-100/90 hover:bg-amber-200 text-amber-700 dark:bg-amber-950/60 dark:hover:bg-amber-900/60 dark:text-amber-400 flex items-center justify-center transition-colors cursor-pointer border border-amber-200/70 dark:border-amber-800/50 shadow-xs active:scale-95"
                           >
                             <Printer className="h-4 w-4" />
                           </Link>
@@ -510,7 +472,8 @@ export default function DeathRecords() {
                               type="button"
                               onClick={() => openEditModal(r)}
                               title="Edit Record"
-                              className="w-8 h-8 rounded-lg bg-emerald-100/90 hover:bg-emerald-200 text-emerald-600 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 dark:text-emerald-400 flex items-center justify-center transition-colors cursor-pointer border border-emerald-200/70 dark:border-emerald-800/50 shadow-xs active:scale-95"
+                              aria-label="Edit Record"
+                              className="w-10 h-10 sm:w-8 sm:h-8 rounded-xl bg-emerald-100/90 hover:bg-emerald-200 text-emerald-600 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 dark:text-emerald-400 flex items-center justify-center transition-colors cursor-pointer border border-emerald-200/70 dark:border-emerald-800/50 shadow-xs active:scale-95"
                             >
                               <Edit2 className="h-4 w-4" />
                             </button>
@@ -522,7 +485,8 @@ export default function DeathRecords() {
                               type="button"
                               onClick={() => setDeletingRecord(r)}
                               title="Delete Record"
-                              className="w-8 h-8 rounded-lg bg-rose-100/90 hover:bg-rose-200 text-rose-600 dark:bg-rose-950/60 dark:hover:bg-rose-900/60 dark:text-rose-400 flex items-center justify-center transition-colors cursor-pointer border border-rose-200/70 dark:border-rose-800/50 shadow-xs active:scale-95"
+                              aria-label="Delete Record"
+                              className="w-10 h-10 sm:w-8 sm:h-8 rounded-xl bg-rose-100/90 hover:bg-rose-200 text-rose-600 dark:bg-rose-950/60 dark:hover:bg-rose-900/60 dark:text-rose-400 flex items-center justify-center transition-colors cursor-pointer border border-rose-200/70 dark:border-rose-800/50 shadow-xs active:scale-95"
                             >
                               <Trash2 className="h-4 w-4" />
                             </button>
@@ -530,8 +494,7 @@ export default function DeathRecords() {
                         </div>
                       </td>
                     </tr>
-                  )
-                })
+                  ))
               )}
             </tbody>
           </table>
@@ -572,8 +535,8 @@ export default function DeathRecords() {
 
       {/* ── Quick Edit Modal ── */}
       {editingRecord && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-card text-card-foreground rounded-2xl border border-border shadow-xl max-w-lg w-full p-6 space-y-4 animate-in fade-in zoom-in-95 duration-150">
+        <div role="dialog" aria-modal="true" aria-label={`Edit Death Record #${editingRecord.case_number}`} className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-card text-card-foreground rounded-2xl border border-border shadow-xl max-w-lg w-full max-h-[90dvh] overflow-y-auto p-6 space-y-4 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between border-b border-border pb-3">
               <h3 className="text-base font-semibold text-slate-700 dark:text-slate-200">
                 Edit Death Record #{editingRecord.case_number}
@@ -581,7 +544,8 @@ export default function DeathRecords() {
               <button
                 type="button"
                 onClick={() => setEditingRecord(null)}
-                className="p-1 rounded-lg hover:bg-muted text-muted-foreground"
+                aria-label="Close modal"
+                className="p-2 rounded-lg hover:bg-muted text-muted-foreground cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -683,8 +647,8 @@ export default function DeathRecords() {
 
       {/* ── Delete Confirmation Modal ── */}
       {deletingRecord && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-card text-card-foreground rounded-2xl border border-border shadow-xl max-w-md w-full p-6 space-y-4 animate-in fade-in zoom-in-95 duration-150">
+        <div role="dialog" aria-modal="true" aria-label="Delete Death Record" className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-card text-card-foreground rounded-2xl border border-border shadow-xl max-w-md w-full max-h-[90dvh] overflow-y-auto p-6 space-y-4 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center gap-3 text-rose-600">
               <div className="w-10 h-10 rounded-full bg-rose-100 dark:bg-rose-950/60 flex items-center justify-center shrink-0">
                 <AlertCircle className="h-5 w-5" />

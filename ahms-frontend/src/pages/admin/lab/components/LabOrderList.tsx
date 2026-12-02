@@ -377,13 +377,13 @@ export function LabOrderList({
               <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
 
-            {tabFilter === 'requests' && canOrder && onOpenCreate && (
+            {(tabFilter === 'requests' || tabFilter === 'collection') && canOrder && onOpenCreate && (
               <button
                 onClick={() => onOpenCreate()}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#25388c] hover:bg-[#1b2b73] text-white text-xs font-bold shadow-xs cursor-pointer"
               >
                 <CalendarPlus className="h-4 w-4" />
-                <span>+ Book Lab Test</span>
+                <span>Book Lab Test</span>
               </button>
             )}
           </div>
@@ -421,7 +421,7 @@ export function LabOrderList({
                       <p className="text-sm font-semibold text-slate-800 dark:text-white">No Lab Orders Found</p>
                       <p className="text-xs text-slate-400">
                         {tabFilter === 'collection'
-                          ? 'No samples currently pending collection.'
+                          ? "No samples currently pending collection. Book a lab test or wait for a doctor's test request."
                           : tabFilter === 'assignment'
                           ? 'No collected samples awaiting technician or analyzer assignment.'
                           : tabFilter === 'results'
@@ -430,7 +430,7 @@ export function LabOrderList({
                           ? 'No completed reports in this view.'
                           : 'No test requests found matching the search criteria.'}
                       </p>
-                      {tabFilter === 'requests' && onOpenCreate && canOrder && (
+                      {(tabFilter === 'requests' || tabFilter === 'collection') && onOpenCreate && canOrder && (
                         <button
                           onClick={() => onOpenCreate()}
                           className="mt-3 px-4 py-2 text-xs font-bold rounded-xl bg-[#25388c] text-white cursor-pointer"

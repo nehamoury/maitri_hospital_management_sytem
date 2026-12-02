@@ -141,7 +141,7 @@ export default function LeaveHistory() {
       />
 
       {/* Summary KPI Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="flex items-center gap-3 p-3.5 rounded-2xl border border-border bg-card">
           <div className="h-9 w-9 rounded-xl bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-400 flex items-center justify-center shrink-0">
             <FileText className="h-4 w-4" />

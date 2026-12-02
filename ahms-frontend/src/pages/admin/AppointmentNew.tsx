@@ -126,6 +126,7 @@ export default function AppointmentNew() {
 
   // Live doctor availability & schedule state
   const [availability, setAvailability] = useState<AvailabilityInfo | null>(null)
+  const [allDoctorsAvailability, setAllDoctorsAvailability] = useState<Record<string, AvailabilityInfo>>({})
   const [doctorSchedules, setDoctorSchedules] = useState<DoctorScheduleItem[]>([])
   const [loadingAvailability, setLoadingAvailability] = useState(false)
 
@@ -201,6 +202,30 @@ export default function AppointmentNew() {
     if (!form.department_id) return doctors
     return doctors.filter((d) => d.department_id === form.department_id)
   }, [doctors, form.department_id])
+
+  // Fetch all doctors' availability for the selected date (for dropdown badges)
+  useEffect(() => {
+    if (!form.appointment_date) return
+    let cancelled = false
+    api
+      .get<{ data: AvailabilityInfo[] }>(
+        `/doctor-availability?from=${form.appointment_date}&to=${form.appointment_date}`
+      )
+      .then((res) => {
+        if (cancelled) return
+        const map: Record<string, AvailabilityInfo> = {}
+        for (const item of res.data?.data || []) {
+          if (item.doctor_id) map[item.doctor_id] = item
+        }
+        setAllDoctorsAvailability(map)
+      })
+      .catch(() => {
+        if (!cancelled) setAllDoctorsAvailability({})
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [form.appointment_date])
 
   // Fetch live availability and weekly shifts whenever doctor or date changes
   useEffect(() => {
@@ -742,11 +767,19 @@ export default function AppointmentNew() {
                   className="font-semibold text-slate-800 dark:text-slate-100"
                 >
                   <option value="">-- Select Consulting Doctor --</option>
-                  {filteredDoctors.map((doc) => (
-                    <option key={doc.id} value={doc.id}>
-                      {doc.full_name} {doc.specialization ? `(${doc.specialization})` : ''}
-                    </option>
-                  ))}
+                  {filteredDoctors.map((doc) => {
+                    const docAvail = allDoctorsAvailability[doc.id]
+                    const statusTag = docAvail
+                      ? docAvail.status === 'Not Scheduled'
+                        ? 'Day Off'
+                        : docAvail.status
+                      : ''
+                    return (
+                      <option key={doc.id} value={doc.id}>
+                        {doc.full_name} {doc.specialization ? `(${doc.specialization})` : ''}{statusTag ? ` — ${statusTag}` : ''}
+                      </option>
+                    )
+                  })}
                 </Select>
               </Field>
             </div>

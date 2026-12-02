@@ -121,6 +121,7 @@ interface TimelinePrescription {
 
 interface TimelineEncounter {
   encounter_id: string
+  encounter_type?: string
   visit_date: string
   department_name: string
   doctor_name: string
@@ -415,6 +416,7 @@ export default function PatientDetail() {
   const [expandedEncounterId, setExpandedEncounterId] = useState<string | null>(null)
   const [appointments, setAppointments] = useState<Appointment[]>([])
   const [doctors, setDoctors] = useState<DoctorInfo[]>([])
+  const [encounterTypes, setEncounterTypes] = useState<Record<string, string>>({})
   const [appointmentFilter, setAppointmentFilter] = useState<'ALL' | 'SCHEDULED' | 'PAST' | 'COMPLETED' | 'CANCELLED'>('ALL')
   const [updatingApptId, setUpdatingApptId] = useState<string | null>(null)
   const [prescriptions, setPrescriptions] = useState<PrescriptionBadge[]>([])
@@ -510,8 +512,11 @@ export default function PatientDetail() {
       const pharmacyPromise = canSeeDispensing
         ? api.get<{ data: PharmacyHistory }>(`/patients/${id}/pharmacy-history`).catch(() => null)
         : Promise.resolve(null)
+      const encountersPromise = canSeeTimeline
+        ? api.get<{ data: { id: string; encounter_type?: string }[] }>(`/encounters?patient_id=${id}`).catch(() => null)
+        : Promise.resolve(null)
 
-      const [tlRes, patRes, apptRes, rxRes, billRes, docRes, labRes, docLookupRes, pharmRes] = await Promise.all([
+      const [tlRes, patRes, apptRes, rxRes, billRes, docRes, labRes, docLookupRes, pharmRes, encRes] = await Promise.all([
         timelinePromise,
         patientPromise,
         appointmentsPromise,
@@ -521,6 +526,7 @@ export default function PatientDetail() {
         labPromise,
         doctorsPromise,
         pharmacyPromise,
+        encountersPromise,
       ])
 
       if (!patRes?.data?.data) {
@@ -559,6 +565,15 @@ export default function PatientDetail() {
       else setLabOrders([])
       if (docLookupRes?.data?.data) setDoctors(docLookupRes.data.data || [])
       else setDoctors([])
+      if (encRes?.data?.data) {
+        const typeMap: Record<string, string> = {}
+        for (const e of encRes.data.data) {
+          if (e.id && e.encounter_type) typeMap[e.id] = e.encounter_type.toUpperCase()
+        }
+        setEncounterTypes(typeMap)
+      } else {
+        setEncounterTypes({})
+      }
       if (pharmRes?.data?.data) setPharmacyHistory(pharmRes.data.data)
       else setPharmacyHistory(null)
 
@@ -1010,8 +1025,8 @@ export default function PatientDetail() {
         </div>
       )}
 
-      {/* 2. Horizontal Tab Navigation Bar (Full card coverage, evenly distributed) */}
-      <div className="w-full grid grid-flow-col auto-cols-fr gap-1 items-center rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-1 shadow-2xs overflow-x-auto scrollbar-none">
+      {/* 2. Horizontal Tab Navigation Bar */}
+      <div className="w-full flex items-center gap-1 lg:grid lg:grid-flow-col lg:auto-cols-fr rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-1 shadow-2xs overflow-x-auto scrollbar-none">
         {TABS.map((t) => {
           const Icon = t.icon
           const isActive = activeTab === t.key
@@ -1019,7 +1034,7 @@ export default function PatientDetail() {
             <button
               key={t.key}
               onClick={() => setActiveTab(t.key)}
-              className={`w-full inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1.5 text-xs font-semibold transition-all cursor-pointer ${isActive
+              className={`shrink-0 lg:w-full inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 lg:px-2 py-1.5 text-xs font-semibold transition-all cursor-pointer ${isActive
                 ? 'bg-teal-700 text-white shadow-xs'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/70 dark:hover:bg-slate-800/60'
                 }`}
@@ -1598,6 +1613,19 @@ export default function PatientDetail() {
                     {data.encounters.map((enc) => {
                       const isExpanded = expandedEncounterId === enc.encounter_id
                       const totalRxItems = (enc.prescriptions || []).reduce((acc, rx) => acc + (rx.items?.length || 0), 0)
+                      const visitDateKey = String(enc.visit_date || '').slice(0, 10)
+                      const matchedAdm = (data.admissions || []).find((adm) => {
+                        const admDateKey = String(adm.admission_date || '').slice(0, 10)
+                        const sameDept = String(adm.department_name || '').toLowerCase() === String(enc.department_name || '').toLowerCase()
+                        const sameDoc = String(adm.doctor_name || '').toLowerCase() === String(enc.doctor_name || '').toLowerCase()
+                        return admDateKey === visitDateKey && sameDept && sameDoc
+                      }) || (encounterTypes[enc.encounter_id] === 'IPD' && (data.admissions || []).length === 1 ? data.admissions[0] : undefined)
+                      const resolvedType = (enc.encounter_type || encounterTypes[enc.encounter_id] || (
+                        matchedAdm && enc.status === 'REGISTERED' && !(enc.consultations?.length) && !(enc.prescriptions?.length) && !(enc.diagnoses?.length)
+                          ? 'IPD'
+                          : 'OPD'
+                      )).toUpperCase()
+                      const isIpd = resolvedType === 'IPD'
                       const formattedDate = new Date(enc.visit_date).toLocaleDateString('en-IN', {
                         day: 'numeric',
                         month: 'short',
@@ -1616,13 +1644,30 @@ export default function PatientDetail() {
                               <div className="text-[11px] text-slate-400 dark:text-slate-500 font-mono">{formattedTime}</div>
                             </td>
                             <td className="py-3 px-4 whitespace-nowrap">
-                              <div className="flex items-center gap-1.5">
-                                <span className="px-2 py-0.5 rounded text-xs font-mono font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                                  #{enc.token_number}
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span
+                                  className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide border ${
+                                    isIpd
+                                      ? 'bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border-purple-200/60 dark:border-purple-800/60'
+                                      : 'bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 border-sky-200/60 dark:border-sky-800/60'
+                                  }`}
+                                >
+                                  {isIpd ? 'IPD' : 'OPD'}
                                 </span>
-                                <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300 border border-teal-200/50">
-                                  {enc.visit_type || 'OPD'}
-                                </span>
+                                {isIpd && matchedAdm?.admission_no ? (
+                                  <span className="px-2 py-0.5 rounded text-xs font-mono font-semibold bg-purple-50/60 dark:bg-purple-950/30 text-purple-800 dark:text-purple-200 border border-purple-200/40">
+                                    {matchedAdm.admission_no}
+                                  </span>
+                                ) : (
+                                  <>
+                                    <span className="px-2 py-0.5 rounded text-xs font-mono font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                                      #{enc.token_number}
+                                    </span>
+                                    <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300 border border-teal-200/50">
+                                      {enc.visit_type || 'NEW'}
+                                    </span>
+                                  </>
+                                )}
                               </div>
                             </td>
                             <td className="py-3 px-4 whitespace-nowrap">
@@ -1632,12 +1677,24 @@ export default function PatientDetail() {
                             </td>
                             <td className="py-3 px-4 whitespace-nowrap">
                               <div className="font-medium text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                                <Stethoscope className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
+                                {isIpd ? (
+                                  <BedDouble className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400 shrink-0" />
+                                ) : (
+                                  <Stethoscope className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
+                                )}
                                 <span>{cleanDoctorName(enc.doctor_name)}</span>
                               </div>
                             </td>
                             <td className="py-3 px-4">
-                              {!enc.diagnoses || enc.diagnoses.length === 0 ? (
+                              {isIpd ? (
+                                matchedAdm?.diagnosis ? (
+                                  <span className="rounded-md bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200/60 dark:border-purple-800/60 px-2 py-0.5 text-[11px] font-medium">
+                                    {matchedAdm.diagnosis}
+                                  </span>
+                                ) : (
+                                  <span className="text-xs text-slate-400 italic">Managed in IPD</span>
+                                )
+                              ) : !enc.diagnoses || enc.diagnoses.length === 0 ? (
                                 <span className="text-xs text-slate-400 italic">None recorded</span>
                               ) : (
                                 <div className="flex flex-wrap gap-1 max-w-[220px]">
@@ -1653,7 +1710,9 @@ export default function PatientDetail() {
                               )}
                             </td>
                             <td className="py-3 px-4 whitespace-nowrap">
-                              {totalRxItems > 0 ? (
+                              {isIpd ? (
+                                <span className="text-xs text-slate-400 italic">See IPD Admission</span>
+                              ) : totalRxItems > 0 ? (
                                 <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-200/60">
                                   <Pill className="w-3 h-3" />
                                   {totalRxItems} {totalRxItems === 1 ? 'medicine' : 'medicines'}
@@ -1663,24 +1722,39 @@ export default function PatientDetail() {
                               )}
                             </td>
                             <td className="py-3 px-4 whitespace-nowrap">
-                              <Badge color={statusColor(enc.status)}>{enc.status}</Badge>
+                              {isIpd && matchedAdm ? (
+                                <Badge color={matchedAdm.status === 'ADMITTED' ? 'green' : matchedAdm.status === 'DISCHARGED' ? 'slate' : 'red'}>
+                                  {matchedAdm.status}
+                                </Badge>
+                              ) : (
+                                <Badge color={statusColor(enc.status)}>{enc.status}</Badge>
+                              )}
                             </td>
                             <td className="py-3 px-4 text-right whitespace-nowrap">
-                              <button
-                                type="button"
-                                onClick={() => setExpandedEncounterId(isExpanded ? null : enc.encounter_id)}
-                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${isExpanded
-                                    ? 'bg-teal-600 text-white shadow-xs'
-                                    : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300'
-                                  }`}
-                              >
-                                <span>{isExpanded ? 'Hide' : 'Details'}</span>
-                                {isExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-                              </button>
+                              {isIpd ? (
+                                <Link
+                                  to={matchedAdm ? `/admin/admissions/${matchedAdm.admission_id}` : `/admin/admissions?patient_id=${patient.id}`}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-purple-50 hover:bg-purple-100 dark:bg-purple-950/40 dark:hover:bg-purple-900/50 text-purple-700 dark:text-purple-300 border border-purple-200/60 dark:border-purple-800/60 transition-colors"
+                                >
+                                  <span>View IPD</span>
+                                </Link>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setExpandedEncounterId(isExpanded ? null : enc.encounter_id)}
+                                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${isExpanded
+                                      ? 'bg-teal-600 text-white shadow-xs'
+                                      : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300'
+                                    }`}
+                                >
+                                  <span>{isExpanded ? 'Hide' : 'Details'}</span>
+                                  {isExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                                </button>
+                              )}
                             </td>
                           </tr>
 
-                          {isExpanded && (
+                          {!isIpd && isExpanded && (
                             <tr className="bg-slate-50/70 dark:bg-slate-800/40">
                               <td colSpan={8} className="p-3 sm:p-5">
                                 <div className="rounded-xl border border-slate-200/90 dark:border-slate-700/80 bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-4 shadow-xs">
@@ -1887,12 +1961,19 @@ export default function PatientDetail() {
                         <th className="py-3 px-4">Ward & Bed</th>
                         <th className="py-3 px-4">Reason / Diagnosis</th>
                         <th className="py-3 px-4">Status</th>
+                        <th className="py-3 px-4 text-right">Action</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                       {data.admissions.map((adm) => (
-                        <tr key={adm.admission_id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40">
-                          <td className="py-3 px-4 font-mono font-semibold text-slate-900 dark:text-slate-100">{adm.admission_no}</td>
+                        <tr
+                          key={adm.admission_id}
+                          onClick={() => navigate(`/admin/admissions/${adm.admission_id}`)}
+                          className="cursor-pointer transition-colors hover:bg-slate-50/60 dark:hover:bg-slate-800/40"
+                        >
+                          <td className="py-3 px-4 font-mono font-semibold text-teal-700 dark:text-teal-400">
+                            {adm.admission_no}
+                          </td>
                           <td className="py-3 px-4 whitespace-nowrap">
                             <div className="font-semibold text-slate-800 dark:text-slate-200">{new Date(adm.admission_date).toLocaleDateString('en-IN')}</div>
                             {adm.discharged_at && <div className="text-[11px] text-slate-400">Discharged: {new Date(adm.discharged_at).toLocaleDateString('en-IN')}</div>}
@@ -1911,6 +1992,15 @@ export default function PatientDetail() {
                             <Badge color={adm.status === 'ADMITTED' ? 'green' : adm.status === 'DISCHARGED' ? 'slate' : 'red'}>
                               {adm.status}
                             </Badge>
+                          </td>
+                          <td className="py-3 px-4 text-right whitespace-nowrap">
+                            <Link
+                              to={`/admin/admissions/${adm.admission_id}`}
+                              onClick={(e) => e.stopPropagation()}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition-colors"
+                            >
+                              View
+                            </Link>
                           </td>
                         </tr>
                       ))}

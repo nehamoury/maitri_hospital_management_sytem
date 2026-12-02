@@ -22,7 +22,7 @@ export function QuickActions({
   refreshing?: boolean
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+    <div className="flex flex-wrap items-center gap-2.5 min-w-0 max-w-full">
       {actions.map((action) => {
         const Icon = action.icon
         const btn = (
@@ -84,7 +84,7 @@ export function DashboardHeader({
   extra?: ReactNode
 }) {
   return (
-    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pt-1">
+    <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 pt-1">
       <div className="flex flex-wrap items-center gap-3">
         <div>
           <div className="flex items-center gap-2.5 flex-wrap">

@@ -3,7 +3,7 @@ import { useSearchParams, Link, useNavigate } from 'react-router-dom'
 import { api, errorMessage } from '../../lib/api'
 import { Can, useCan } from '../../lib/can'
 import { Card, CardHeader, Badge, Table, EmptyState, Spinner, PageHeader, Button, Input, Select, Field } from '../../components/ui'
-import { Search, X, Pencil, Trash2, UserPlus } from 'lucide-react'
+import { Search, X, Pencil, Trash2, UserPlus, Eye, Mail, Phone, Award, ShieldCheck, Calendar, Briefcase } from 'lucide-react'
 
 interface User {
   id: string
@@ -31,6 +31,7 @@ export default function Users() {
   const navigate = useNavigate()
   const { isSuperAdmin } = useCan()
   const [users, setUsers] = useState<User[] | null>(null)
+  const [viewingUser, setViewingUser] = useState<User | null>(null)
   const [roles, setRoles] = useState<Role[]>([])
   const [error, setError] = useState('')
   const [showForm, setShowForm] = useState(false)
@@ -364,7 +365,13 @@ export default function Users() {
               {filteredUsers.slice((page - 1) * 10, page * 10).map((u) => (
                 <tr key={u.id} className="hover:bg-muted/30 transition-colors">
                   <td className="px-4 py-3">
-                    <div className="font-semibold text-foreground text-sm">{u.full_name}</div>
+                    <button
+                      type="button"
+                      onClick={() => setViewingUser(u)}
+                      className="text-left font-semibold text-foreground text-sm hover:text-primary hover:underline cursor-pointer"
+                    >
+                      {u.full_name}
+                    </button>
                     <div className="text-[11px] text-muted-foreground font-mono">{u.email}</div>
                   </td>
                   <td className="px-4 py-3">
@@ -395,6 +402,15 @@ export default function Users() {
                   </td>
                   <td className="px-4 py-3 text-right">
                     <div className="flex items-center gap-2 justify-end">
+                      <button
+                        type="button"
+                        onClick={() => setViewingUser(u)}
+                        title="View Staff Profile"
+                        aria-label="View Profile"
+                        className="w-10 h-10 sm:w-8 sm:h-8 rounded-lg bg-sky-100/90 hover:bg-sky-200 text-sky-600 dark:bg-sky-950/60 dark:hover:bg-sky-900/60 dark:text-sky-400 flex items-center justify-center transition-colors cursor-pointer border border-sky-200/70 dark:border-sky-800/50 shadow-xs active:scale-95"
+                      >
+                        <Eye className="h-4 w-4" />
+                      </button>
                       {(isSuperAdmin || u.role_name !== 'SUPER_ADMIN') && (
                         <Can permission="user.update">
                           <button
@@ -402,7 +418,7 @@ export default function Users() {
                             onClick={() => startEdit(u)}
                             title="Edit Staff Member"
                             aria-label="Edit"
-                            className="w-8 h-8 rounded-lg bg-emerald-100/90 hover:bg-emerald-200 text-emerald-600 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 dark:text-emerald-400 flex items-center justify-center transition-colors cursor-pointer border border-emerald-200/70 dark:border-emerald-800/50 shadow-xs active:scale-95"
+                            className="w-10 h-10 sm:w-8 sm:h-8 rounded-lg bg-emerald-100/90 hover:bg-emerald-200 text-emerald-600 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 dark:text-emerald-400 flex items-center justify-center transition-colors cursor-pointer border border-emerald-200/70 dark:border-emerald-800/50 shadow-xs active:scale-95"
                           >
                             <Pencil className="h-4 w-4" />
                           </button>
@@ -415,7 +431,7 @@ export default function Users() {
                             onClick={() => remove(u.id)}
                             title={u.is_active ? 'Deactivate Staff Login' : 'Reactivate Staff Login'}
                             aria-label="Deactivate"
-                            className="w-8 h-8 rounded-lg bg-rose-100/90 hover:bg-rose-200 text-rose-500 dark:bg-rose-950/60 dark:hover:bg-rose-900/60 dark:text-rose-400 flex items-center justify-center transition-colors cursor-pointer border border-rose-200/70 dark:border-rose-800/50 shadow-xs active:scale-95"
+                            className="w-10 h-10 sm:w-8 sm:h-8 rounded-lg bg-rose-100/90 hover:bg-rose-200 text-rose-500 dark:bg-rose-950/60 dark:hover:bg-rose-900/60 dark:text-rose-400 flex items-center justify-center transition-colors cursor-pointer border border-rose-200/70 dark:border-rose-800/50 shadow-xs active:scale-95"
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>
@@ -446,6 +462,141 @@ export default function Users() {
           </>
         )}
       </Card>
+
+      {/* Staff Profile Popup Modal */}
+      {viewingUser && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Staff profile: ${viewingUser.full_name}`}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 backdrop-blur-xs p-4"
+          onClick={() => setViewingUser(null)}
+        >
+          <div
+            className="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-2xl border border-border bg-card shadow-2xl animate-in fade-in zoom-in-95 duration-150"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="flex items-start justify-between gap-4 border-b border-border bg-muted/30 px-5 py-4">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-teal-700 to-teal-500 text-white font-bold text-base shadow-sm">
+                  {viewingUser.full_name
+                    .split(' ')
+                    .filter(Boolean)
+                    .slice(0, 2)
+                    .map((n) => n[0]?.toUpperCase())
+                    .join('')}
+                </div>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-base sm:text-lg font-bold text-foreground truncate">
+                      {viewingUser.full_name}
+                    </h3>
+                    <Badge color={viewingUser.is_active ? 'green' : 'red'}>
+                      {viewingUser.is_active ? 'ACTIVE' : 'INACTIVE'}
+                    </Badge>
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    {viewingUser.designation || viewingUser.role_display_name || viewingUser.role_name}
+                    {viewingUser.role_display_name && viewingUser.designation ? ` · ${viewingUser.role_display_name}` : ''}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewingUser(null)}
+                className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
+                aria-label="Close"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Profile Details Grid */}
+            <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
+              <div className="rounded-xl border border-border bg-muted/20 p-3 space-y-1">
+                <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <Mail className="h-3.5 w-3.5 text-teal-600" /> Email Address
+                </div>
+                <div className="font-mono font-medium text-foreground break-all">{viewingUser.email || '—'}</div>
+              </div>
+
+              <div className="rounded-xl border border-border bg-muted/20 p-3 space-y-1">
+                <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <Phone className="h-3.5 w-3.5 text-teal-600" /> Mobile Number
+                </div>
+                <div className="font-semibold text-foreground">{viewingUser.mobile || '—'}</div>
+              </div>
+
+              <div className="rounded-xl border border-border bg-muted/20 p-3 space-y-1">
+                <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <ShieldCheck className="h-3.5 w-3.5 text-teal-600" /> System Role
+                </div>
+                <div className="font-semibold text-foreground">
+                  {viewingUser.role_display_name || viewingUser.role_name || '—'}
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-border bg-muted/20 p-3 space-y-1">
+                <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <Briefcase className="h-3.5 w-3.5 text-teal-600" /> Designation
+                </div>
+                <div className="font-semibold text-foreground">{viewingUser.designation || '—'}</div>
+              </div>
+
+              <div className="rounded-xl border border-border bg-muted/20 p-3 space-y-1">
+                <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <Award className="h-3.5 w-3.5 text-teal-600" /> Qualification
+                </div>
+                <div className="font-semibold text-foreground">{viewingUser.qualification || '—'}</div>
+              </div>
+
+              <div className="rounded-xl border border-border bg-muted/20 p-3 space-y-1">
+                <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <ShieldCheck className="h-3.5 w-3.5 text-teal-600" /> Council / Reg. No.
+                </div>
+                <div className="font-mono font-semibold text-foreground">{viewingUser.registration_no || '—'}</div>
+              </div>
+
+              <div className="sm:col-span-2 rounded-xl border border-border bg-muted/20 p-3 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <Calendar className="h-3.5 w-3.5 text-teal-600" /> Joined / Created
+                </div>
+                <div className="font-medium text-foreground">
+                  {viewingUser.created_at
+                    ? new Date(viewingUser.created_at).toLocaleDateString('en-IN', {
+                        day: '2-digit',
+                        month: 'short',
+                        year: 'numeric',
+                      })
+                    : '—'}
+                </div>
+              </div>
+            </div>
+
+            {/* Modal Footer */}
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border bg-muted/20 px-5 py-3.5">
+              {(isSuperAdmin || viewingUser.role_name !== 'SUPER_ADMIN') && (
+                <Can permission="user.update">
+                  <Button
+                    type="button"
+                    onClick={() => {
+                      const target = viewingUser
+                      setViewingUser(null)
+                      startEdit(target)
+                    }}
+                  >
+                    <Pencil className="h-3.5 w-3.5" /> Edit Staff Profile
+                  </Button>
+                </Can>
+              )}
+              <Button type="button" variant="secondary" onClick={() => setViewingUser(null)}>
+                Close
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

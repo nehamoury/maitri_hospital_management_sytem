@@ -454,7 +454,7 @@ export default function DeathRecordNew() {
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
             <div className="sm:col-span-2">
               <label className="block font-medium text-foreground mb-1">
                 Patient Full Name <span className="text-rose-500">*</span>

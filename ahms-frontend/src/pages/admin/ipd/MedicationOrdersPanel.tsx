@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api, errorMessage } from '../../../lib/api'
 import { Can } from '../../../lib/can'
 import { Card, CardHeader, Badge, EmptyState, Spinner, Button, Input, Select, Field, Textarea } from '../../../components/ui'
+import { Upload } from 'lucide-react'
 
 interface MedOrder {
   id: string
@@ -56,6 +57,7 @@ const STATUS_COLOR: Record<string, 'green' | 'blue' | 'amber' | 'red' | 'slate' 
 export default function MedicationOrdersPanel({ admissionId }: { admissionId: string }) {
   const [orders, setOrders] = useState<MedOrder[]>([])
   const [docs, setDocs] = useState<RxDoc[]>([])
+  const [medicines, setMedicines] = useState<{ id: string; name: string }[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [showForm, setShowForm] = useState(false)
@@ -87,12 +89,14 @@ export default function MedicationOrdersPanel({ admissionId }: { admissionId: st
     setLoading(true)
     setError('')
     try {
-      const [o, d] = await Promise.all([
+      const [o, d, m] = await Promise.all([
         api.get(`/ipd/admissions/${admissionId}/medication-orders`),
         api.get(`/ipd/admissions/${admissionId}/prescription-documents`),
+        api.get('/medicines').catch(() => null),
       ])
       setOrders((o.data?.data ?? []) as MedOrder[])
       setDocs((d.data?.data ?? []) as RxDoc[])
+      setMedicines((m?.data?.data ?? []) as { id: string; name: string }[])
     } catch (e) {
       setError(errorMessage(e, 'Failed to load medication orders'))
     } finally {
@@ -104,17 +108,37 @@ export default function MedicationOrdersPanel({ admissionId }: { admissionId: st
 
   const createOrder = async () => {
     if (!form.medicine_name.trim() || !form.quantity) return
+    const rawTimes = form.scheduled_times.split(',').map((s) => s.trim()).filter(Boolean)
+    const normalizedTimes: string[] = []
+    for (const t of rawTimes) {
+      const m = t.match(/^(\d{1,2}):(\d{2})$/)
+      if (!m) {
+        setError(`Invalid scheduled time "${t}". Use 24-hour HH:MM format, e.g. 08:00, 14:00, 20:00.`)
+        return
+      }
+      const hh = Number(m[1])
+      const mm = Number(m[2])
+      if (hh > 23 || mm > 59) {
+        setError(`Invalid scheduled time "${t}". Hours must be 00-23 and minutes 00-59.`)
+        return
+      }
+      normalizedTimes.push(`${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`)
+    }
+    const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+    const medId = form.medicine_id.trim()
+    const docId = form.source_document_id.trim()
     setSubmitting(true)
+    setError('')
     try {
       const payload = {
         medicine_name: form.medicine_name.trim(),
-        medicine_id: form.medicine_id.trim() || undefined,
+        medicine_id: uuidRe.test(medId) ? medId : undefined,
         formulation: form.formulation.trim() || undefined,
         dosage: form.dosage.trim(),
         route: form.route,
         frequency: form.frequency.trim(),
         duration: form.duration.trim(),
-        scheduled_times: form.scheduled_times.split(',').map((s) => s.trim()).filter(Boolean),
+        scheduled_times: normalizedTimes.length > 0 ? normalizedTimes : undefined,
         quantity: Number(form.quantity),
         dose_quantity: Number(form.dose_quantity) || 1,
         dose_unit: form.dose_unit.trim() || undefined,
@@ -123,7 +147,7 @@ export default function MedicationOrdersPanel({ admissionId }: { admissionId: st
         is_prn: form.is_prn,
         prn_indication: form.prn_indication.trim(),
         max_daily_dose: form.max_daily_dose.trim(),
-        source_document_id: form.source_document_id.trim() || undefined,
+        source_document_id: uuidRe.test(docId) ? docId : undefined,
       }
       await api.post(`/ipd/admissions/${admissionId}/medication-orders`, payload)
       setShowForm(false)
@@ -188,20 +212,54 @@ export default function MedicationOrdersPanel({ admissionId }: { admissionId: st
       <Card>
         <CardHeader title="Medication Orders" subtitle="Doctor's structured medicine orders (verified orders go to pharmacy)"
           action={
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Can permission="ipd.medication.upload"><Button variant="secondary" onClick={() => setShowUpload((v) => !v)}>{showUpload ? 'Close' : 'Upload Prescription'}</Button></Can>
               <Can permission="ipd.medication.order"><Button onClick={() => setShowForm((v) => !v)}>{showForm ? 'Close' : '+ New Order'}</Button></Can>
             </div>
           } />
         {showUpload && (
-          <div className="mb-4 rounded-lg border border-dashed border-slate-300 p-4">
-            <input type="file" accept="image/*,application/pdf" onChange={(e) => { const f = e.target.files?.[0]; if (f) void uploadPrescription(f) }} />
+          <div className="mx-5 mt-4 mb-2">
+            <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-teal-300/80 bg-teal-50/30 px-4 py-6 text-center transition-colors hover:border-teal-500 hover:bg-teal-50/60 dark:border-teal-800/60 dark:bg-teal-950/20 dark:hover:border-teal-600">
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-teal-100 text-teal-700 dark:bg-teal-900/60 dark:text-teal-300">
+                <Upload className="h-5 w-5" />
+              </div>
+              <div className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                Upload Handwritten Prescription / Parchi
+              </div>
+              <div className="text-xs text-slate-500 dark:text-slate-400">
+                Click to browse JPG, PNG, or PDF
+              </div>
+              <input
+                type="file"
+                className="sr-only"
+                accept="image/*,application/pdf"
+                onChange={(e) => {
+                  const f = e.target.files?.[0]
+                  if (f) void uploadPrescription(f)
+                  e.target.value = ''
+                }}
+              />
+            </label>
           </div>
         )}
         {showForm && (
           <div className="mb-4 grid grid-cols-1 gap-3 rounded-lg border border-slate-200 p-4 md:grid-cols-2">
-            <Field label="Medicine Name *"><Input value={form.medicine_name} onChange={(e) => setForm({ ...form, medicine_name: e.target.value })} /></Field>
-            <Field label="Medicine ID (master)"><Input value={form.medicine_id} onChange={(e) => setForm({ ...form, medicine_id: e.target.value })} placeholder="UUID from medicine master" /></Field>
+            <Field label="Medicine Name *"><Input value={form.medicine_name} onChange={(e) => setForm({ ...form, medicine_name: e.target.value })} placeholder="e.g. Ashwagandharishta" /></Field>
+            <Field label="Pharmacy Medicine (optional)">
+              <Select
+                value={form.medicine_id}
+                onChange={(e) => {
+                  const id = e.target.value
+                  const med = medicines.find((m) => m.id === id)
+                  setForm({ ...form, medicine_id: id, medicine_name: med ? med.name : form.medicine_name })
+                }}
+              >
+                <option value="">Custom / Outside medicine</option>
+                {medicines.map((m) => (
+                  <option key={m.id} value={m.id}>{m.name}</option>
+                ))}
+              </Select>
+            </Field>
             <Field label="Formulation"><Input value={form.formulation} onChange={(e) => setForm({ ...form, formulation: e.target.value })} /></Field>
             <Field label="Dosage"><Input value={form.dosage} onChange={(e) => setForm({ ...form, dosage: e.target.value })} /></Field>
             <Field label="Route"><Select value={form.route} onChange={(e) => setForm({ ...form, route: e.target.value })}><option>Oral</option><option>Topical</option><option>Injection</option><option>Inhalation</option><option>Rectal</option></Select></Field>
@@ -218,7 +276,14 @@ export default function MedicationOrdersPanel({ admissionId }: { admissionId: st
               <Field label="PRN Indication"><Input value={form.prn_indication} onChange={(e) => setForm({ ...form, prn_indication: e.target.value })} /></Field>
               <Field label="Max Daily Dose"><Input value={form.max_daily_dose} onChange={(e) => setForm({ ...form, max_daily_dose: e.target.value })} /></Field>
             </>}
-            <Field label="Source Doc ID"><Input value={form.source_document_id} onChange={(e) => setForm({ ...form, source_document_id: e.target.value })} placeholder="Handwritten doc UUID" /></Field>
+            <Field label="Source Prescription Doc (optional)">
+              <Select value={form.source_document_id} onChange={(e) => setForm({ ...form, source_document_id: e.target.value })}>
+                <option value="">None</option>
+                {docs.map((d) => (
+                  <option key={d.id} value={d.id}>{d.file_name} ({d.verification_status})</option>
+                ))}
+              </Select>
+            </Field>
             <div className="md:col-span-2 flex gap-2">
               <Button onClick={createOrder} disabled={submitting}>{submitting ? 'Saving...' : 'Create Order'}</Button>
               <Button variant="secondary" onClick={() => setShowForm(false)}>Cancel</Button>
@@ -229,8 +294,8 @@ export default function MedicationOrdersPanel({ admissionId }: { admissionId: st
           <EmptyState message="No medication orders yet." />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead><tr className="border-b text-left text-xs uppercase text-slate-500"><th className="py-2">Medicine</th><th className="py-2">Dose / Route</th><th className="py-2">Freq / Duration</th><th className="py-2">Qty (Issued)</th><th className="py-2">Status</th><th className="py-2">Actions</th></tr></thead>
+            <table className="w-full min-w-[640px] text-sm">
+              <thead><tr className="border-b text-left text-xs uppercase text-slate-500"><th className="py-2 pr-3">Medicine</th><th className="py-2 pr-3">Dose / Route</th><th className="py-2 pr-3">Freq / Duration</th><th className="py-2 pr-3">Qty (Issued)</th><th className="py-2 pr-3">Status</th><th className="py-2">Actions</th></tr></thead>
               <tbody>
                 {orders.map((o) => (
                   <tr key={o.id} className="border-b">
@@ -269,13 +334,13 @@ export default function MedicationOrdersPanel({ admissionId }: { admissionId: st
         ) : (
           <div className="space-y-2">
             {docs.map((d) => (
-              <div key={d.id} className="flex items-center justify-between rounded-lg border border-slate-200 p-3 text-sm">
-                <div>
-                  <div className="font-medium">{d.file_name}</div>
+              <div key={d.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-lg border border-slate-200 p-3 text-sm">
+                <div className="min-w-0">
+                  <div className="font-medium break-words">{d.file_name}</div>
                   <div className="text-xs text-slate-500">Uploaded by {d.uploaded_by} · {new Date(d.uploaded_at).toLocaleString()}</div>
                   {d.clarification_required && <div className="text-xs text-red-600">Clarification: {d.clarification_notes}</div>}
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <Badge color={d.verification_status === 'VERIFIED' ? 'green' : d.verification_status === 'REJECTED' ? 'red' : 'amber'}>{d.verification_status}</Badge>
                   {d.verification_status === 'PENDING' && <Can permission="ipd.medication.verify"><Button onClick={() => verifyDoc(d.id)}>Verify</Button></Can>}
                 </div>

@@ -182,7 +182,7 @@ interface InfoSectionProps {
 export function InfoSection({ title, subtitle, content, imageSrc, reverse = false }: InfoSectionProps) {
   return (
     <Section>
-      <div className={`grid grid-cols-1 lg:grid-cols-2 gap-12 items-center ${reverse ? 'lg:flex-row-reverse' : ''}`}>
+      <div className={`grid grid-cols-1 lg:grid-cols-2 gap-12 items-center overflow-x-clip ${reverse ? 'lg:flex-row-reverse' : ''}`}>
         <motion.div
           initial={{ opacity: 0, x: reverse ? 30 : -30 }}
           whileInView={{ opacity: 1, x: 0 }}
@@ -190,7 +190,7 @@ export function InfoSection({ title, subtitle, content, imageSrc, reverse = fals
           className={reverse ? 'lg:order-2' : 'lg:order-1'}
         >
           <SectionTitle title={title} subtitle={subtitle} center={false} />
-          <div className="prose prose-lg text-slate-600 prose-p:leading-relaxed max-w-none">
+          <div className="prose prose-lg text-slate-600 dark:text-slate-300 prose-p:leading-relaxed max-w-none">
             {content}
           </div>
         </motion.div>
@@ -231,17 +231,17 @@ export function FeatureCards({ features }: { features: FeatureCardProps[] }) {
           whileInView="visible"
           viewport={viewportOpts}
           transition={{ delay: i * 0.1 }}
-          className="bg-white p-8 sm:p-10 rounded-[2rem] shadow-sm border border-slate-100/60 hover:shadow-xl hover:-translate-y-1 transition-all duration-300 group"
+          className="bg-white dark:bg-card p-8 sm:p-10 rounded-[2rem] shadow-sm border border-slate-100/60 dark:border-border hover:shadow-xl hover:-translate-y-1 transition-all duration-300 group"
         >
           {feature.icon && (
-            <div className="text-xl mb-6 bg-teal-50 text-teal-700 w-12 h-12 rounded-full flex items-center justify-center">
+            <div className="text-xl mb-6 bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300 w-12 h-12 rounded-full flex items-center justify-center">
               {feature.icon}
             </div>
           )}
-          <h3 className="text-lg font-bold text-slate-900 mb-2.5 tracking-tight" style={{ fontFamily: "'Poppins', sans-serif" }}>
+          <h3 className="text-lg font-bold text-slate-900 dark:text-foreground mb-2.5 tracking-tight" style={{ fontFamily: "'Poppins', sans-serif" }}>
             {feature.title}
           </h3>
-          <p className="text-[15px] text-slate-500 leading-relaxed">
+          <p className="text-[15px] text-slate-500 dark:text-muted-foreground leading-relaxed">
             {feature.description}
           </p>
         </motion.div>

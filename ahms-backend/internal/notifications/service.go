@@ -20,6 +20,11 @@ type Service interface {
 	// recipient authorized for the given event type. Unknown event types
 	// are rejected (fail-closed).
 	Dispatch(eventType, title, message, category, link, priority string, meta map[string]interface{}) error
+
+	// DispatchToUsers creates a persisted, user-scoped notification ONLY for
+	// the specified active user IDs whose roles authorize notification.view
+	// and the event's permission.
+	DispatchToUsers(userIDs []uuid.UUID, eventType, title, message, category, link, priority string, meta map[string]interface{}) error
 }
 
 type service struct {
@@ -72,6 +77,8 @@ var eventPermission = map[string]string{
 	"IPD_MED_ORDER_UPDATED":      "ipd.medication.order",
 	"IPD_MED_ORDER_DISCONTINUED": "ipd.medication.order",
 	"IPD_MED_ADMINISTERED":       "ipd.medication.administer",
+	"REFERRAL_CREATED":           "referral.view",
+	"REFERRAL_STATUS_UPDATED":    "referral.view",
 }
 
 func (s *service) Dispatch(eventType, title, message, category, link, priority string, meta map[string]interface{}) error {
@@ -80,15 +87,47 @@ func (s *service) Dispatch(eventType, title, message, category, link, priority s
 		// Fail-closed: unknown event types are never delivered.
 		return nil
 	}
-	if priority == "" {
-		priority = "normal"
-	}
 
 	// Find every active user whose role holds both notification.view and the
 	// event-specific permission.
 	var users []models.User
 	if err := s.db.Preload("Role.Permissions").Where("is_active = ?", true).Find(&users).Error; err != nil {
 		return err
+	}
+	return s.persistForUsers(users, eventType, perm, title, message, category, link, priority, meta)
+}
+
+func (s *service) DispatchToUsers(userIDs []uuid.UUID, eventType, title, message, category, link, priority string, meta map[string]interface{}) error {
+	perm, ok := eventPermission[eventType]
+	if !ok {
+		return nil
+	}
+	unique := make([]uuid.UUID, 0, len(userIDs))
+	seen := make(map[uuid.UUID]struct{}, len(userIDs))
+	for _, id := range userIDs {
+		if id == uuid.Nil {
+			continue
+		}
+		if _, exists := seen[id]; exists {
+			continue
+		}
+		seen[id] = struct{}{}
+		unique = append(unique, id)
+	}
+	if len(unique) == 0 {
+		return nil
+	}
+
+	var users []models.User
+	if err := s.db.Preload("Role.Permissions").Where("id IN ? AND is_active = ?", unique, true).Find(&users).Error; err != nil {
+		return err
+	}
+	return s.persistForUsers(users, eventType, perm, title, message, category, link, priority, meta)
+}
+
+func (s *service) persistForUsers(users []models.User, eventType, perm, title, message, category, link, priority string, meta map[string]interface{}) error {
+	if priority == "" {
+		priority = "normal"
 	}
 	now := time.Now()
 	for i := range users {

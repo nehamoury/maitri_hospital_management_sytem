@@ -3,7 +3,7 @@ import { api, errorMessage, openPrescriptionPrint, openDocPrint, downloadBillPdf
 import { Can } from '../../lib/can'
 import { Card, Badge, EmptyState, Spinner, Button, Input, Select, Textarea, Table } from '../../components/ui'
 import { cn } from '../../lib/utils'
-import { Printer, Download, FileSpreadsheet, Receipt } from 'lucide-react'
+import { Printer, Download, FileSpreadsheet, Receipt, CheckCircle2, ExternalLink, Pill, XCircle } from 'lucide-react'
 
 interface RxItem {
   id: string
@@ -87,6 +87,10 @@ interface DispenseResult {
 
 const PAYMENT_METHODS = ['CASH', 'CARD', 'UPI']
 const inr = (n: number) => `₹${(n ?? 0).toFixed(2)}`
+const formatDoctorName = (name?: string) => {
+  const cleaned = (name || '').trim().replace(/^(dr\.?\s+)+/i, '')
+  return cleaned ? `Dr. ${cleaned}` : '—'
+}
 
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
 
@@ -430,6 +434,25 @@ export default function Dispensing() {
     }
   }
 
+  const markOutsidePurchase = async (rx: Prescription) => {
+    setError('')
+    setNotice('')
+    setLoading(true)
+    try {
+      const res = await api.post<{ data: PrescriptionActionResponse }>(`/prescriptions/${rx.id}/cancel`, {
+        reason: 'Patient purchasing medicines from outside pharmacy',
+      })
+      applyAction(res.data.data.prescription)
+      setNotice('Marked as Outside Purchase — hospital pharmacy stock & billing will not be affected.')
+      setOpenId(null)
+      load()
+    } catch (err) {
+      setError(errorMessage(err, 'Failed to mark as outside purchase'))
+    } finally {
+      setLoading(false)
+    }
+  }
+
   const canCancel = (s: string) =>
     s === 'PRESCRIBED' || s === 'VERIFIED' || s === 'PARTIALLY_DISPENSED'
 
@@ -599,12 +622,12 @@ export default function Dispensing() {
       <Card className="mb-6">
         <div className="flex flex-wrap items-center gap-3 border-b border-slate-200 p-4">
           <Input placeholder="Search patient name or UHID..." value={search} onChange={(e) => setSearch(e.target.value)} className="max-w-xs" />
-          <div className="flex gap-1">
+          <div className="flex flex-wrap gap-1">
             {STATUS_FILTERS.map((f) => (
               <button
                 key={f.key}
                 onClick={() => setStatus(f.key)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${status === f.key ? 'bg-emerald-100 text-emerald-800' : 'text-slate-500 hover:bg-slate-100'
+                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${status === f.key ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' : 'text-muted-foreground hover:bg-muted'
                   }`}
               >
                 {f.label}
@@ -652,12 +675,12 @@ export default function Dispensing() {
             <Table headers={['Date & Time', 'Patient Name', 'UHID', 'Prescribed By', 'Medicines', 'Status', 'Actions']}>
               {list.map((rx) => (
                 <Fragment key={rx.id}>
-                  <tr className="hover:bg-slate-50/80 transition-colors">
-                    <td className="px-3 sm:px-4 py-3 text-xs text-slate-500 whitespace-nowrap">
+                  <tr className="hover:bg-muted/50 transition-colors">
+                    <td className="px-3 sm:px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">
                       {new Date(rx.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })},{' '}
                       {new Date(rx.created_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
                     </td>
-                    <td className="px-3 sm:px-4 py-3 font-medium text-slate-800 whitespace-nowrap">
+                    <td className="px-3 sm:px-4 py-3 font-medium text-foreground whitespace-nowrap">
                       <button
                         type="button"
                         onClick={() => open(rx.id)}
@@ -667,13 +690,13 @@ export default function Dispensing() {
                         {rx.patient_name}
                       </button>
                     </td>
-                    <td className="px-3 sm:px-4 py-3 font-mono text-xs text-slate-500 whitespace-nowrap">
+                    <td className="px-3 sm:px-4 py-3 font-mono text-xs text-muted-foreground whitespace-nowrap">
                       {rx.patient_uh_id || '—'}
                     </td>
-                    <td className="px-3 sm:px-4 py-3 text-xs text-slate-700 whitespace-nowrap">
-                      Dr. {rx.doctor_name}
+                    <td className="px-3 sm:px-4 py-3 text-xs text-foreground/90 whitespace-nowrap">
+                      {formatDoctorName(rx.doctor_name)}
                     </td>
-                    <td className="px-3 sm:px-4 py-3 text-xs text-slate-600 max-w-xs truncate">
+                    <td className="px-3 sm:px-4 py-3 text-xs text-muted-foreground max-w-xs truncate">
                       {(rx.items || []).length > 0 ? (
                         <span title={(rx.items || []).map((it) => `${it.medicine} (${it.quantity})`).join(', ')}>
                           {(rx.items || []).map((it) => `${it.medicine} (${it.quantity})`).join(', ')}
@@ -719,12 +742,14 @@ export default function Dispensing() {
                   </tr>
 
                   {openId === rx.id && (
-                    <tr key={`${rx.id}-detail`} className="border-t border-slate-200 bg-slate-50/70">
-                      <td colSpan={7} className="px-4 sm:px-6 py-4">
+                    <tr key={`${rx.id}-detail`} className="border-t border-border bg-muted/30 dark:bg-slate-900/40">
+                      <td colSpan={7} className="px-4 sm:px-6 py-5">
+                    <div className="space-y-4">
                     <LifecyclePanel
                       rx={rx}
                       loading={loading}
                       onVerify={() => verify(rx)}
+                      onOutsidePurchase={() => markOutsidePurchase(rx)}
                       onCancel={() => {
                         setCancelTarget(rx)
                         setCancelReason('')
@@ -732,17 +757,18 @@ export default function Dispensing() {
                       canCancel={canCancel(rx.status)}
                     />
                     {rx.status === 'CANCELLED' ? (
-                      <p className="mt-3 text-sm text-red-700">
-                        Dispensing is blocked because this prescription was cancelled.
-                      </p>
+                      <div className="rounded-xl border border-rose-200/80 dark:border-rose-900/60 bg-rose-50/60 dark:bg-rose-950/20 px-4 py-3 text-sm text-rose-700 dark:text-rose-300">
+                        Dispensing is closed because this prescription was cancelled
+                        {rx.cancellation_reason?.toLowerCase().includes('outside') ? ' (patient purchasing from outside pharmacy).' : '.'}
+                      </div>
                     ) : rx.status === 'DISPENSED' ? (
-                      <div className="mt-3 flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800">
+                      <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800">
                         <div>
                           <p className="text-xs font-semibold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
                             <span className="h-2 w-2 rounded-full bg-emerald-500" />
                             This prescription is fully dispensed — all medicines issued.
                           </p>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                          <p className="text-[11px] text-muted-foreground mt-0.5">
                             Stock deducted automatically via FEFO. You can re-print the prescription or access the pharmacy bill.
                           </p>
                         </div>
@@ -750,10 +776,10 @@ export default function Dispensing() {
                           <button
                             type="button"
                             onClick={() => openPrescriptionPrint(rx.id).catch(() => { })}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 shadow-2xs transition-all cursor-pointer"
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted shadow-2xs transition-all cursor-pointer"
                             title="Print Doctor's Prescription Slip"
                           >
-                            <Printer className="h-3.5 w-3.5 text-slate-500" />
+                            <Printer className="h-3.5 w-3.5 text-muted-foreground" />
                             <span>Print Prescription</span>
                           </button>
                           <button
@@ -770,107 +796,202 @@ export default function Dispensing() {
                         </div>
                       </div>
                     ) : !isDispensable(rx.status) ? (
-                      <p className="mt-3 text-sm text-amber-700">
-                        This prescription must be verified before any medicine can be dispensed.
-                      </p>
+                      <div className="rounded-xl border border-amber-200/80 dark:border-amber-900/60 bg-amber-50/60 dark:bg-amber-950/20 px-4 py-3 text-sm text-amber-800 dark:text-amber-300">
+                        Accept &amp; verify this prescription above before dispensing from hospital stock, or mark it as <strong>Outside Purchase</strong> if the patient is buying externally.
+                      </div>
                     ) : rx.items.length === 0 ? (
-                      <p className="text-sm text-slate-500">No medicine lines on this prescription.</p>
+                      <p className="text-sm text-muted-foreground">No medicine lines on this prescription.</p>
                     ) : (
-                      <div className="space-y-3">
-                        {rx.items.map((it) => {
-                          const rem = remaining(it)
-                          const match = medicines.find((m) => m.id === medSelections[it.id])
-                          const insufficient = match && Number(quantities[it.id]) > match.stock_qty
-                          return (
-                            <div key={it.id} className="grid gap-3 rounded-lg border border-slate-200 bg-white p-3 sm:grid-cols-12 sm:items-center">
-                              <div className="sm:col-span-4">
-                                <div className="font-medium text-slate-800">
-                                  {it.medicine}
-                                  {it.formulation && <span className="text-slate-400"> ({it.formulation})</span>}
+                      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                        {/* Left Column: Medicine Line Items */}
+                        <div className="lg:col-span-7 space-y-3">
+                          <div className="flex items-center justify-between px-1">
+                            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                              Prescribed Medicines ({rx.items.length})
+                            </span>
+                            <span className="text-[11px] text-muted-foreground">
+                              Set qty to 0 or click Skip if bought outside
+                            </span>
+                          </div>
+                          {rx.items.map((it) => {
+                            const rem = remaining(it)
+                            const qtyVal = Number(quantities[it.id] || 0)
+                            const isSkipped = rem > 0 && qtyVal === 0
+                            const match = medicines.find((m) => m.id === medSelections[it.id])
+                            const insufficient = match && qtyVal > match.stock_qty
+                            return (
+                              <div
+                                key={it.id}
+                                className={cn(
+                                  'rounded-xl border p-4 transition-all shadow-2xs space-y-3',
+                                  isSkipped
+                                    ? 'border-dashed border-border bg-muted/30 opacity-75'
+                                    : 'border-border bg-card'
+                                )}
+                              >
+                                <div className="flex flex-wrap items-start justify-between gap-2">
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                      <Pill className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
+                                      <span className="font-semibold text-foreground">{it.medicine}</span>
+                                      {it.formulation && (
+                                        <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-800/60">
+                                          {it.formulation}
+                                        </span>
+                                      )}
+                                      {isSkipped && (
+                                        <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300">
+                                          Outside / Skipped
+                                        </span>
+                                      )}
+                                    </div>
+                                    <p className="text-xs text-muted-foreground mt-1">
+                                      {[it.dose, it.frequency, it.duration].filter(Boolean).join(' · ')}
+                                      {it.anupana && ` · with ${it.anupana}`}
+                                    </p>
+                                  </div>
+                                  <div className="flex items-center gap-2 shrink-0">
+                                    <span className="text-xs font-mono px-2.5 py-1 rounded-lg bg-muted text-foreground border border-border">
+                                      Dispensed {it.dispensed_qty}/{it.quantity}
+                                    </span>
+                                    {rem > 0 && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setQuantities({
+                                            ...quantities,
+                                            [it.id]: isSkipped ? String(rem) : '0',
+                                          })
+                                        }
+                                        className={cn(
+                                          'px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer',
+                                          isSkipped
+                                            ? 'border-teal-300 dark:border-teal-800 bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300'
+                                            : 'border-border bg-card hover:bg-muted text-muted-foreground'
+                                        )}
+                                      >
+                                        {isSkipped ? 'Include' : 'Skip (Outside)'}
+                                      </button>
+                                    )}
+                                  </div>
                                 </div>
-                                <div className="text-xs text-slate-500">
-                                  {[it.dose, it.frequency, it.duration].filter(Boolean).join(' · ')}
-                                  {it.anupana && ` · with ${it.anupana}`}
+
+                                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-start pt-1">
+                                  <div className="sm:col-span-9">
+                                    <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                                      Hospital Stock Batch
+                                    </label>
+                                    <Select
+                                      value={medSelections[it.id] ?? ''}
+                                      onChange={(e) => setMedSelections({ ...medSelections, [it.id]: e.target.value })}
+                                      className="text-sm"
+                                      disabled={rem === 0 || isSkipped}
+                                    >
+                                      <option value="">No stock link</option>
+                                      {medicineOptions(it.id, rx.id).map((m) => (
+                                        <option key={m.id} value={m.id}>
+                                          {m.name} ({m.batch_number || 'no batch'} · {m.stock_qty} {m.unit} · ₹
+                                          {(m.selling_price ?? 0).toFixed(2)}
+                                          {m.expiry_date ? ` · exp ${new Date(m.expiry_date).toLocaleDateString('en-IN')}` : ''})
+                                        </option>
+                                      ))}
+                                    </Select>
+                                  </div>
+                                  <div className="sm:col-span-3">
+                                    <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                                      Issue Qty
+                                    </label>
+                                    <Input
+                                      type="number"
+                                      min={0}
+                                      max={rem}
+                                      value={quantities[it.id] ?? ''}
+                                      onChange={(e) => setQuantities({ ...quantities, [it.id]: e.target.value })}
+                                      placeholder="0"
+                                      className="w-full font-mono text-center [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                      disabled={rem === 0}
+                                    />
+                                    {insufficient && <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">Stock: {match.stock_qty}</p>}
+                                    {rem === 0 && <p className="mt-1 text-xs text-emerald-600 dark:text-emerald-400">Fully dispensed</p>}
+                                  </div>
                                 </div>
                               </div>
-                              <div className="text-sm text-slate-600 sm:col-span-2">
-                                Dispensed {it.dispensed_qty}/{it.quantity}
-                              </div>
-                              <div className="sm:col-span-2">
-                                <Select
-                                  value={medSelections[it.id] ?? ''}
-                                  onChange={(e) => setMedSelections({ ...medSelections, [it.id]: e.target.value })}
-                                  className="text-sm"
-                                >
-                                  <option value="">No stock link</option>
-                                  {medicineOptions(it.id, rx.id).map((m) => (
-                                    <option key={m.id} value={m.id}>
-                                      {m.name} ({m.batch_number || 'no batch'} · {m.stock_qty} {m.unit} · ₹
-                                      {(m.selling_price ?? 0).toFixed(2)}
-                                      {m.expiry_date ? ` · exp ${new Date(m.expiry_date).toLocaleDateString('en-IN')}` : ''})
-                                    </option>
-                                  ))}
-                                </Select>
-                              </div>
-                              <div className="sm:col-span-2">
-                                <Input
-                                  type="number"
-                                  min={0}
-                                  max={rem}
-                                  value={quantities[it.id] ?? ''}
-                                  onChange={(e) => setQuantities({ ...quantities, [it.id]: e.target.value })}
-                                  placeholder="Qty"
-                                  className="w-full"
-                                  disabled={rem === 0}
-                                />
-                                {insufficient && <p className="mt-1 text-xs text-red-600">Stock: {match.stock_qty}</p>}
-                                {rem === 0 && <p className="mt-1 text-xs text-green-600">Fully dispensed</p>}
-                              </div>
-                            </div>
-                          )
-                        })}
-                        <BillEstimate
-                          rx={rx}
-                          medicines={medicines}
-                          selections={medSelections}
-                          quantities={quantities}
-                          discount={discount}
-                          amountPaid={amountPaid}
-                        />
-                        <div className="grid gap-3 rounded-lg border border-slate-200 bg-white p-3 sm:grid-cols-4 sm:items-end">
-                          <div>
-                            <label className="mb-1 block text-xs font-medium text-slate-500">Payment Method</label>
-                            <Select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>
-                              {PAYMENT_METHODS.map((p) => (
-                                <option key={p} value={p}>
-                                  {p}
-                                </option>
-                              ))}
-                            </Select>
-                          </div>
-                          <div>
-                            <label className="mb-1 block text-xs font-medium text-slate-500">Discount (₹)</label>
-                            <Input type="number" min={0} value={discount} onChange={(e) => setDiscount(e.target.value)} placeholder="0" />
-                          </div>
-                          <div>
-                            <label className="mb-1 block text-xs font-medium text-slate-500">Amount Paid (empty = full)</label>
-                            <Input type="number" min={0} value={amountPaid} onChange={(e) => setAmountPaid(e.target.value)} placeholder="Pay in full" />
-                          </div>
-                          <p className="text-xs text-slate-400 sm:col-span-1">
-                            Stock is deducted FEFO automatically. A <strong>separate pharmacy bill</strong> (PHARM
-                            series) is generated — it never touches the hospital bill.
-                          </p>
+                            )
+                          })}
                         </div>
-                        <div className="flex justify-end gap-2">
-                          <Button variant="secondary" onClick={() => setOpenId(null)}>
-                            Close
-                          </Button>
-                          <Button onClick={() => dispense(rx)} disabled={loading}>
-                            {loading ? 'Dispensing...' : 'Dispense'}
-                          </Button>
+
+                        {/* Right Column: Pharmacy Billing & Checkout */}
+                        <div className="lg:col-span-5 space-y-4 rounded-xl border border-border bg-card p-4 shadow-xs">
+                          <BillEstimate
+                            rx={rx}
+                            medicines={medicines}
+                            selections={medSelections}
+                            quantities={quantities}
+                            discount={discount}
+                            amountPaid={amountPaid}
+                          />
+
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-border">
+                            <div>
+                              <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                                Payment
+                              </label>
+                              <Select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>
+                                {PAYMENT_METHODS.map((p) => (
+                                  <option key={p} value={p}>
+                                    {p}
+                                  </option>
+                                ))}
+                              </Select>
+                            </div>
+                            <div>
+                              <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                                Discount (₹)
+                              </label>
+                              <Input
+                                type="number"
+                                min={0}
+                                value={discount}
+                                onChange={(e) => setDiscount(e.target.value)}
+                                placeholder="0"
+                                className="[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                              />
+                            </div>
+                            <div>
+                              <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                                Paid (₹)
+                              </label>
+                              <Input
+                                type="number"
+                                min={0}
+                                value={amountPaid}
+                                onChange={(e) => setAmountPaid(e.target.value)}
+                                placeholder="Full"
+                                className="[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                              />
+                            </div>
+                          </div>
+
+                          <p className="text-[11px] text-muted-foreground leading-relaxed">
+                            Stock is deducted FEFO automatically. A <strong>separate pharmacy bill</strong> (PHARM series) is generated — it never touches the hospital bill.
+                          </p>
+
+                          <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
+                            <Button variant="secondary" onClick={() => setOpenId(null)}>
+                              Close
+                            </Button>
+                            <Button
+                              onClick={() => dispense(rx)}
+                              disabled={loading}
+                              className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                            >
+                              {loading ? 'Dispensing...' : 'Dispense & Generate Bill'}
+                            </Button>
+                          </div>
                         </div>
                       </div>
                     )}
+                    </div>
                       </td>
                     </tr>
                   )}
@@ -946,51 +1067,82 @@ function LifecyclePanel({
   rx,
   loading,
   onVerify,
+  onOutsidePurchase,
   onCancel,
   canCancel,
 }: {
   rx: Prescription
   loading: boolean
   onVerify: () => void
+  onOutsidePurchase: () => void
   onCancel: () => void
   canCancel: boolean
 }) {
   const verified = rx.status === 'VERIFIED' || !!rx.verified_at
+  const isOutside = rx.cancellation_reason?.toLowerCase().includes('outside')
   return (
-    <div className="rounded-lg border border-slate-200 bg-white p-3">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <div className="rounded-xl border border-border bg-card p-3.5 shadow-2xs">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-1 text-sm">
           {verified && (
-            <p className="text-slate-600">
-              <span className="font-medium text-purple-700">Verified</span>
-              {rx.verified_by_name ? ` by ${rx.verified_by_name}` : ''}
-              {rx.verified_at ? ` on ${new Date(rx.verified_at).toLocaleString()}` : ''}
+            <p className="text-muted-foreground flex items-center gap-1.5">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span>
+                <span className="font-semibold text-emerald-700 dark:text-emerald-300">Accepted &amp; Verified</span>
+                {rx.verified_by_name ? ` by ${rx.verified_by_name}` : ''}
+                {rx.verified_at ? ` on ${new Date(rx.verified_at).toLocaleString()}` : ''}
+              </span>
             </p>
           )}
           {rx.cancelled_at && (
-            <div className="text-red-700">
-              <p>
-                <span className="font-medium">Cancelled</span>
-                {rx.cancelled_by_name ? ` by ${rx.cancelled_by_name}` : ''}
-                {rx.cancelled_at ? ` on ${new Date(rx.cancelled_at).toLocaleString()}` : ''}
+            <div className="text-rose-700 dark:text-rose-300">
+              <p className="flex items-center gap-1.5">
+                <XCircle className="w-4 h-4 shrink-0" />
+                <span>
+                  <span className="font-semibold">{isOutside ? 'Outside Purchase' : 'Cancelled'}</span>
+                  {rx.cancelled_by_name ? ` by ${rx.cancelled_by_name}` : ''}
+                  {rx.cancelled_at ? ` on ${new Date(rx.cancelled_at).toLocaleString()}` : ''}
+                </span>
               </p>
-              {rx.cancellation_reason && <p className="text-sm">Reason: {rx.cancellation_reason}</p>}
+              {rx.cancellation_reason && <p className="text-xs mt-0.5 text-muted-foreground">Reason: {rx.cancellation_reason}</p>}
             </div>
           )}
-          {!verified && !rx.cancelled_at && <p className="text-slate-500">Awaiting pharmacy verification.</p>}
+          {!verified && !rx.cancelled_at && (
+            <p className="text-amber-700 dark:text-amber-300 font-medium">
+              Pending Pharmacy Acceptance — accept to dispense from hospital stock, or mark Outside Purchase.
+            </p>
+          )}
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {rx.status === 'PRESCRIBED' && (
             <Can permission="prescription.verify">
-              <Button onClick={onVerify} disabled={loading}>
-                {loading ? 'Verifying...' : 'Verify Prescription'}
+              <Button
+                onClick={onVerify}
+                disabled={loading}
+                className="!gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>{loading ? 'Accepting...' : 'Accept & Verify'}</span>
+              </Button>
+            </Can>
+          )}
+          {rx.status === 'PRESCRIBED' && canCancel && (
+            <Can permission="prescription.cancel">
+              <Button
+                variant="secondary"
+                onClick={onOutsidePurchase}
+                disabled={loading}
+                className="!gap-1.5 border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40"
+              >
+                <ExternalLink className="w-4 h-4" />
+                <span>Outside Purchase</span>
               </Button>
             </Can>
           )}
           {canCancel && (
             <Can permission="prescription.cancel">
               <Button variant="danger" onClick={onCancel} disabled={loading}>
-                Cancel Prescription
+                Cancel
               </Button>
             </Can>
           )}
@@ -1040,60 +1192,59 @@ function BillEstimate({
 
   if (lines.length === 0) {
     return (
-      <div className="rounded-lg border border-dashed border-slate-300 bg-white p-3 text-sm text-slate-500">
+      <div className="rounded-xl border border-dashed border-border bg-muted/30 p-3.5 text-sm text-muted-foreground">
         Enter a quantity and pick stock for at least one medicine to see the patient bill.
       </div>
     )
   }
 
   return (
-    <div className="rounded-lg border border-slate-200 bg-white p-3">
-      <div className="mb-2 flex items-center justify-between">
-        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Estimated patient bill</p>
+    <div className="rounded-xl border border-border bg-muted/20 p-3.5">
+      <div className="mb-2.5 flex items-center justify-between">
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Estimated patient bill</p>
         <Badge color="purple">PHARMACY ONLY</Badge>
       </div>
-      <div className="space-y-1 text-sm">
+      <div className="space-y-1.5 text-sm">
         {lines.map((l) => (
           <div key={l.id} className="flex items-center justify-between gap-2">
-            <span className={l.linked ? 'text-slate-700' : 'text-amber-700'}>
-              {l.name} <span className="text-xs text-slate-400">× {l.qty}</span>
+            <span className={l.linked ? 'text-foreground' : 'text-amber-600 dark:text-amber-400'}>
+              {l.name} <span className="text-xs text-muted-foreground">× {l.qty}</span>
             </span>
-            <span className="text-slate-700">{inr(l.base + l.tax)}</span>
+            <span className="font-mono text-foreground">{inr(l.base + l.tax)}</span>
           </div>
         ))}
       </div>
-      <div className="mt-2 space-y-1 border-t border-slate-200 pt-2 text-sm">
-        <div className="flex justify-between text-slate-600">
+      <div className="mt-3 space-y-1.5 border-t border-border pt-2.5 text-sm">
+        <div className="flex justify-between text-muted-foreground">
           <span>Subtotal</span>
-          <span>{inr(subtotal)}</span>
+          <span className="font-mono">{inr(subtotal)}</span>
         </div>
-        <div className="flex justify-between text-slate-600">
+        <div className="flex justify-between text-muted-foreground">
           <span>Tax</span>
-          <span>{inr(tax)}</span>
+          <span className="font-mono">{inr(tax)}</span>
         </div>
         {disc > 0 && (
-          <div className="flex justify-between text-slate-600">
+          <div className="flex justify-between text-amber-600 dark:text-amber-400">
             <span>Discount</span>
-            <span>-{inr(disc)}</span>
+            <span className="font-mono">-{inr(disc)}</span>
           </div>
         )}
-        <div className="flex justify-between font-semibold text-slate-800">
+        <div className="flex justify-between font-bold text-foreground">
           <span>Net payable</span>
-          <span>{inr(net)}</span>
+          <span className="font-mono">{inr(net)}</span>
         </div>
-        <div className="flex justify-between text-emerald-700">
+        <div className="flex justify-between text-emerald-600 dark:text-emerald-400">
           <span>Received</span>
-          <span>{inr(paid)}</span>
+          <span className="font-mono">{inr(paid)}</span>
         </div>
-        <div className={`flex justify-between font-medium ${due > 0 ? 'text-red-600' : 'text-slate-500'}`}>
+        <div className={`flex justify-between font-medium ${due > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-muted-foreground'}`}>
           <span>Balance due</span>
-          <span>{inr(due)}</span>
+          <span className="font-mono">{inr(due)}</span>
         </div>
       </div>
       {unlinked > 0 && (
-        <p className="mt-2 text-xs text-amber-700">
-          {unlinked} line{unlinked > 1 ? 's' : ''} has no stock link — select a medicine above or the bill will be
-          incomplete.
+        <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">
+          {unlinked} line{unlinked > 1 ? 's' : ''} has no stock link — select a medicine batch or click Skip (Outside).
         </p>
       )}
     </div>

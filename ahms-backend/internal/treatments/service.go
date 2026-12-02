@@ -29,7 +29,7 @@ type Service interface {
 	RequestReschedule(id uuid.UUID, req RequestRescheduleRequest, actorUserID uuid.UUID) (*models.TreatmentSessionRescheduleRequest, error)
 	ReviewRescheduleRequest(requestID uuid.UUID, status, reviewNotes string, actorUserID uuid.UUID) error
 
-	TodaySessions(therapistUserID uuid.UUID) ([]models.TreatmentPlan, error)
+	TodaySessions(therapistUserID *uuid.UUID) ([]models.TreatmentPlan, error)
 	TherapistDashboard(actorUserID uuid.UUID, requestedTherapist *uuid.UUID, privileged bool) (*SessionDashboardResponse, error)
 	ListProcedureTypes() ([]models.ProcedureType, error)
 	ListTherapists(procedureTypeID *uuid.UUID) ([]TherapistResponse, error)
@@ -738,7 +738,7 @@ func (s *service) ReviewRescheduleRequest(requestID uuid.UUID, status, reviewNot
 	return s.repo.UpdateRescheduleRequest(requestID, status, reviewNotes, actorUserID, now)
 }
 
-func (s *service) TodaySessions(therapistUserID uuid.UUID) ([]models.TreatmentPlan, error) {
+func (s *service) TodaySessions(therapistUserID *uuid.UUID) ([]models.TreatmentPlan, error) {
 	return s.repo.TodaySessions(therapistUserID)
 }
 

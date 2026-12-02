@@ -137,8 +137,7 @@ export default function Contact() {
                     href={card.link}
                     target={card.link.startsWith('http') ? '_blank' : undefined}
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-xs font-semibold transition-colors hover:opacity-80"
-                    style={{ color: '#0F766E' }}
+                    className="inline-flex items-center gap-1 py-2 sm:py-0.5 text-xs font-semibold transition-colors hover:opacity-80 text-[#0F766E] dark:text-teal-400"
                   >
                     {card.linkLabel}
                   </a>
@@ -176,12 +175,11 @@ export default function Contact() {
             whileInView="visible"
             viewport={viewportOpts}
           >
-            <div className="rounded-2xl sm:rounded-3xl p-5 sm:p-8 bg-card mb-5"
-              style={{ boxShadow: '0 4px 24px rgba(15,118,110,0.08)', border: '1px solid rgba(15,118,110,0.08)' }}>
-              <h3 className="text-xl font-bold mb-1" style={{ fontFamily: "'Poppins', sans-serif", color: '#0F172A' }}>
+            <div className="rounded-2xl sm:rounded-3xl p-5 sm:p-8 bg-card border border-border mb-5 shadow-sm">
+              <h3 className="text-xl font-bold mb-1 text-foreground" style={{ fontFamily: "'Poppins', sans-serif" }}>
                 Send an Inquiry
               </h3>
-              <p className="text-sm mb-6" style={{ color: '#64748B' }}>
+              <p className="text-sm mb-6 text-muted-foreground">
                 We'll get back to you within 24 hours.
               </p>
 

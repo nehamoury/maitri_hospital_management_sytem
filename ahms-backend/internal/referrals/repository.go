@@ -33,6 +33,8 @@ type Repository interface {
 	UpdateStatus(id uuid.UUID, status string, scope *models.DataScope) (*models.Referral, error)
 	FindEncounterWithHistory(id uuid.UUID) (*models.Encounter, error)
 	FindDoctorByUserID(userID uuid.UUID) (*models.Doctor, error)
+	FindDoctorUserID(doctorID uuid.UUID) (uuid.UUID, error)
+	FindActiveDoctorUserIDsByDepartment(deptID uuid.UUID) ([]uuid.UUID, error)
 	AttachFile(att *models.ReferralAttachment) error
 	FindAttachmentsByReferralID(referralID uuid.UUID, scope *models.DataScope) ([]models.ReferralAttachment, error)
 	FindAttachmentByID(id uuid.UUID, scope *models.DataScope) (*models.ReferralAttachment, error)
@@ -64,13 +66,26 @@ func applyDoctorScope(q *gorm.DB, scope *models.DataScope) *gorm.DB {
 	for _, s := range access.ReferralAccessStatuses {
 		statuses = append(statuses, s)
 	}
+	deptStatuses := make([]interface{}, 0, len(access.DepartmentReferralActiveStatuses))
+	for _, s := range access.DepartmentReferralActiveStatuses {
+		deptStatuses = append(deptStatuses, s)
+	}
+	args := []interface{}{*scope.DoctorID, *scope.DoctorID}
+	args = append(args, statuses...)
+	args = append(args, *scope.DoctorID)
+	args = append(args, deptStatuses...)
 	return q.Where(`(
 		EXISTS (SELECT 1 FROM encounters WHERE encounters.patient_id = referrals.patient_id AND encounters.doctor_id = ? AND encounters.deleted_at IS NULL)
 		OR (
 			referrals.preferred_doctor_id = ? AND referrals.deleted_at IS NULL
 			AND referrals.status IN (`+placeholders(len(statuses))+`)
 		)
-	)`, append([]interface{}{*scope.DoctorID, *scope.DoctorID}, statuses...)...)
+		OR (
+			referrals.preferred_doctor_id IS NULL AND referrals.deleted_at IS NULL
+			AND EXISTS (SELECT 1 FROM doctors doc WHERE doc.id = ? AND doc.department_id = referrals.to_department_id AND doc.is_active = true AND doc.deleted_at IS NULL)
+			AND referrals.status IN (`+placeholders(len(deptStatuses))+`)
+		)
+	)`, args...)
 }
 
 func placeholders(n int) string {
@@ -228,6 +243,28 @@ func (r *repository) FindDoctorByUserID(userID uuid.UUID) (*models.Doctor, error
 	return &doctor, err
 }
 
+func (r *repository) FindDoctorUserID(doctorID uuid.UUID) (uuid.UUID, error) {
+	var userID uuid.UUID
+	err := r.db.Table("doctors").
+		Joins("JOIN users ON users.id = doctors.user_id AND users.deleted_at IS NULL AND users.is_active = true").
+		Where("doctors.id = ? AND doctors.is_active = true AND doctors.deleted_at IS NULL", doctorID).
+		Select("doctors.user_id").
+		Take(&userID).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return uuid.Nil, ErrNotFound
+	}
+	return userID, err
+}
+
+func (r *repository) FindActiveDoctorUserIDsByDepartment(deptID uuid.UUID) ([]uuid.UUID, error) {
+	var userIDs []uuid.UUID
+	err := r.db.Table("doctors").
+		Joins("JOIN users ON users.id = doctors.user_id AND users.deleted_at IS NULL AND users.is_active = true").
+		Where("doctors.department_id = ? AND doctors.is_active = true AND doctors.deleted_at IS NULL", deptID).
+		Pluck("doctors.user_id", &userIDs).Error
+	return userIDs, err
+}
+
 func (r *repository) AttachFile(att *models.ReferralAttachment) error {
 	return r.db.Create(att).Error
 }
@@ -243,13 +280,24 @@ func applyAttachmentDoctorScope(q *gorm.DB, scope *models.DataScope, table strin
 	for _, s := range access.ReferralAccessStatuses {
 		statuses = append(statuses, s)
 	}
+	deptStatuses := make([]interface{}, 0, len(access.DepartmentReferralActiveStatuses))
+	for _, s := range access.DepartmentReferralActiveStatuses {
+		deptStatuses = append(deptStatuses, s)
+	}
 	args := []interface{}{*scope.DoctorID, *scope.DoctorID}
 	args = append(args, statuses...)
+	args = append(args, *scope.DoctorID)
+	args = append(args, deptStatuses...)
 	return q.Where(`EXISTS (SELECT 1 FROM referrals WHERE referrals.id = `+table+`.referral_id AND (
 		EXISTS (SELECT 1 FROM encounters WHERE encounters.patient_id = referrals.patient_id AND encounters.doctor_id = ? AND encounters.deleted_at IS NULL)
 		OR (
 			referrals.preferred_doctor_id = ? AND referrals.deleted_at IS NULL
 			AND referrals.status IN (`+placeholders(len(statuses))+`)
+		)
+		OR (
+			referrals.preferred_doctor_id IS NULL AND referrals.deleted_at IS NULL
+			AND EXISTS (SELECT 1 FROM doctors doc WHERE doc.id = ? AND doc.department_id = referrals.to_department_id AND doc.is_active = true AND doc.deleted_at IS NULL)
+			AND referrals.status IN (`+placeholders(len(deptStatuses))+`)
 		)
 	))`, args...)
 }

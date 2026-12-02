@@ -25,6 +25,8 @@ var eventPermissions = map[string]string{
 	"IPD_MED_ORDER_UPDATED":      "ipd.medication.order",
 	"IPD_MED_ORDER_DISCONTINUED": "ipd.medication.order",
 	"IPD_MED_ADMINISTERED":       "ipd.medication.administer",
+	"REFERRAL_CREATED":           "referral.view",
+	"REFERRAL_STATUS_UPDATED":    "referral.view",
 }
 
 // adminRoles receive the full operational stream.

@@ -28,6 +28,7 @@ import {
 } from 'lucide-react'
 import { PrescribeDietModal } from './diet/components/PrescribeDietModal'
 import { DietChart } from './diet/components/DietChart'
+import MedicationOrdersPanel from './ipd/MedicationOrdersPanel'
 import { printAdmissionSlip, printDischargeSlip } from '../../lib/patientPrint'
 import { PatientDocumentsTab } from '../../components/PatientDocumentsTab'
 
@@ -501,24 +502,6 @@ export default function AdmissionDetail() {
                     <UtensilsCrossed size={13} className="text-amber-600 dark:text-amber-400" /> Diet Plan
                   </button>
                 </Can>
-                <Can permission="admission.discharge">
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('discharge')}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 px-3.5 py-1.5 text-xs font-bold text-white shadow-2xs transition active:scale-95 dark:bg-rose-600 dark:hover:bg-rose-500"
-                  >
-                    <LogOut size={13} /> Discharge
-                  </button>
-                </Can>
-                <Can permission="admission.update">
-                  <button
-                    type="button"
-                    onClick={cancelAdmission}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-500 shadow-2xs transition hover:bg-rose-50 hover:border-rose-200 hover:text-rose-600 active:scale-95 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400 dark:hover:text-rose-400"
-                  >
-                    Cancel
-                  </button>
-                </Can>
               </>
             )}
 
@@ -653,7 +636,7 @@ export default function AdmissionDetail() {
           </div>
 
           {/* Integrated 4-Column Key Metrics Bar (Replaces 4 bloated separate cards) */}
-          <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4 border-t border-slate-100 pt-4 dark:border-slate-800">
+          <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 border-t border-slate-100 pt-4 dark:border-slate-800">
             <div className="rounded-xl bg-slate-50/80 p-3 border border-slate-100 dark:bg-slate-800/50 dark:border-slate-800">
               <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Admission Date & Time</p>
               <p className="mt-1 text-xs font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
@@ -856,7 +839,7 @@ export default function AdmissionDetail() {
                   </span>
                 )}
               </div>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-6">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
                 <div className="rounded-xl bg-slate-50 p-2.5 text-center dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
                   <p className="text-[10px] font-bold uppercase text-slate-400">Blood Pressure</p>
                   <p className="mt-0.5 text-sm font-semibold text-slate-800 dark:text-slate-200">
@@ -915,9 +898,6 @@ export default function AdmissionDetail() {
                   )}
                   {adm.status === 'ADMITTED' && (
                     <Can permission="admission.view">
-                      <Button variant="secondary" onClick={() => printAdmissionSlip(adm)}>
-                        Print Case File
-                      </Button>
                       <Button variant="secondary" onClick={() => openDocPrint(`/admissions/${id}/vital-chart`).catch(() => { })}>
                         Print Vital Chart
                       </Button>
@@ -1238,7 +1218,9 @@ export default function AdmissionDetail() {
 
       {/* ── TAB CONTENT 2: CLINICAL ORDERS ── */}
       {activeTab === 'orders' && (
-        <Card>
+        <div className="space-y-6">
+          <MedicationOrdersPanel admissionId={adm.id} />
+          <Card>
           <CardHeader
             title="Clinical & Medicine Orders"
             subtitle="Medicines, therapeutic procedures, lab investigations and treatments"
@@ -1363,6 +1345,7 @@ export default function AdmissionDetail() {
             )}
           </div>
         </Card>
+        </div>
       )}
 
       {/* ── TAB CONTENT 3: AYURVEDIC DIET & PATHYA ── */}
@@ -1923,6 +1906,33 @@ export default function AdmissionDetail() {
               </div>
             </Card>
           )}
+        </div>
+      )}
+
+      {/* ── BOTTOM ADMISSION ACTIONS (Discharge & Cancel) ── */}
+      {isActive && (
+        <div className="flex flex-wrap items-center justify-end gap-2 rounded-2xl border border-slate-200/90 bg-white px-5 py-3.5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <Can permission="admission.update">
+            <button
+              type="button"
+              onClick={cancelAdmission}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-600 shadow-2xs transition hover:bg-rose-50 hover:border-rose-200 hover:text-rose-600 active:scale-95 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:text-rose-400"
+            >
+              Cancel Admission
+            </button>
+          </Can>
+          <Can permission="admission.discharge">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('discharge')
+                window.scrollTo({ top: 0, behavior: 'smooth' })
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 px-4 py-1.5 text-xs font-bold text-white shadow-2xs transition active:scale-95 dark:bg-rose-600 dark:hover:bg-rose-500"
+            >
+              <LogOut size={13} /> Discharge
+            </button>
+          </Can>
         </div>
       )}
 

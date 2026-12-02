@@ -4,6 +4,7 @@ export type NotificationCategory =
   | 'appointment'
   | 'queue'
   | 'patient'
+  | 'referral'
   | 'billing'
   | 'admission'
   | 'system'
@@ -371,6 +372,40 @@ export function pushRealtimeNotification(event: any): SystemNotification | null 
       }
       break
 
+    case 'REFERRAL_CREATED':
+      item = {
+        id: `ref-new-${eventKey(event, event.referral_id)}`,
+        title: event.title || `New Referral${event.referral_no ? `: ${event.referral_no}` : ''}`,
+        message:
+          event.message ||
+          `${event.patient_name || 'Patient'} • ${event.from_department || 'OPD'} → ${event.to_department || 'Receiving Dept'}`,
+        category: 'referral',
+        time: now,
+        link: event.link || (event.referral_id ? `/admin/referrals/${event.referral_id}` : '/admin/referrals'),
+        priority: event.priority === 'EMERGENCY' ? 'urgent' : event.priority === 'URGENT' ? 'high' : 'normal',
+        meta: { referralId: event.referral_id, referralNo: event.referral_no },
+        source: 'local',
+        event_id: event.event_id,
+      }
+      break
+
+    case 'REFERRAL_STATUS_UPDATED':
+      item = {
+        id: `ref-upd-${eventKey(event, event.referral_id, event.status)}`,
+        title: event.title || `Referral ${event.status || 'Updated'}${event.referral_no ? `: ${event.referral_no}` : ''}`,
+        message:
+          event.message ||
+          `${event.patient_name || 'Patient'} • ${event.from_department || ''} → ${event.to_department || ''}`,
+        category: 'referral',
+        time: now,
+        link: event.link || (event.referral_id ? `/admin/referrals/${event.referral_id}` : '/admin/referrals'),
+        priority: 'normal',
+        meta: { referralId: event.referral_id, status: event.status },
+        source: 'local',
+        event_id: event.event_id,
+      }
+      break
+
     default:
       return null
   }
@@ -556,6 +591,8 @@ const EVENT_PERMISSION: Record<string, string> = {
   BILL_CREATED: 'billing.view',
   BILL_PAYMENT: 'billing.view',
   BILL_REFUND: 'billing.view',
+  REFERRAL_CREATED: 'referral.view',
+  REFERRAL_STATUS_UPDATED: 'referral.view',
 }
 
 /**

@@ -55,24 +55,24 @@ export function Card({ className = '', children }: { className?: string; childre
 
 export function CardHeader({ title, subtitle, action }: { title: string; subtitle?: ReactNode; action?: ReactNode }) {
   return (
-    <div className="flex flex-col sm:flex-row sm:items-start justify-between border-b border-border px-4 sm:px-6 py-4 sm:py-5 gap-3">
-      <div>
+    <div className="flex flex-col lg:flex-row lg:items-start justify-between border-b border-border px-4 sm:px-6 py-4 sm:py-5 gap-3">
+      <div className="min-w-0">
         <h2 className="text-base sm:text-lg font-semibold text-slate-800 dark:text-slate-100">{title}</h2>
         {subtitle && <p className="mt-1 text-xs sm:text-sm text-muted-foreground">{subtitle}</p>}
       </div>
-      {action && <div className="shrink-0 self-start sm:self-auto">{action}</div>}
+      {action && <div className="shrink-0 self-start lg:self-auto max-w-full">{action}</div>}
     </div>
   )
 }
 
 export function PageHeader({ title, subtitle, action }: { title: string; subtitle?: ReactNode; action?: ReactNode }) {
   return (
-    <div className="mb-6 flex flex-col sm:flex-row sm:items-end justify-between border-b border-border pb-4 sm:pb-5 gap-3 sm:gap-4">
-      <div>
+    <div className="mb-6 flex flex-col lg:flex-row lg:items-end justify-between border-b border-border pb-4 sm:pb-5 gap-3 lg:gap-4">
+      <div className="min-w-0">
         <h1 className="text-lg sm:text-xl md:text-2xl font-semibold text-slate-800 dark:text-slate-100 leading-tight tracking-tight">{title}</h1>
         {subtitle && <div className="mt-1 text-xs sm:text-sm text-muted-foreground max-w-2xl">{subtitle}</div>}
       </div>
-      {action && <div className="shrink-0">{action}</div>}
+      {action && <div className="shrink-0 max-w-full">{action}</div>}
     </div>
   )
 }

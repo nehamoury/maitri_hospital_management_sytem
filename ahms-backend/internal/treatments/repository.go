@@ -40,7 +40,7 @@ type Repository interface {
 	AppendSessionNote(sessionID uuid.UUID, note string) (*models.TreatmentSession, error)
 	ListDashboardSessions(therapistUserID *uuid.UUID) ([]models.TreatmentSession, map[uuid.UUID]bool, error)
 	CountCompletedSessions(planID uuid.UUID) (int, error)
-	TodaySessions(therapistUserID uuid.UUID) ([]models.TreatmentPlan, error)
+	TodaySessions(therapistUserID *uuid.UUID) ([]models.TreatmentPlan, error)
 	GetUserRoleName(userID uuid.UUID) (string, error)
 	UpdateRescheduleRequest(requestID uuid.UUID, status, reviewNotes string, reviewerID uuid.UUID, now time.Time) error
 
@@ -593,7 +593,7 @@ func (r *repository) RescheduleSessionTx(originalID uuid.UUID, replacement *mode
 			}
 			return err
 		}
-		if !containsStatus([]string{models.SessionScheduled, models.SessionConfirmed}, original.Status) {
+		if !containsStatus([]string{models.SessionScheduled, models.SessionConfirmed, models.SessionNoShow}, original.Status) {
 			return ErrInvalidState
 		}
 		if replacement.ID == uuid.Nil {
@@ -606,13 +606,16 @@ func (r *repository) RescheduleSessionTx(originalID uuid.UUID, replacement *mode
 		if err := r.checkSessionAvailability(tx, replacement, &original.ID, true); err != nil {
 			return err
 		}
+		if err := tx.Model(&original).Updates(map[string]interface{}{
+			"status": models.SessionRescheduled,
+			"reschedule_reason": reason, "status_reason": reason, "status_updated_by_user_id": actorID,
+		}).Error; err != nil {
+			return err
+		}
 		if err := tx.Omit(clause.Associations).Create(replacement).Error; err != nil {
 			return err
 		}
-		if err := tx.Model(&original).Updates(map[string]interface{}{
-			"status": models.SessionRescheduled, "rescheduled_to_session_id": replacement.ID,
-			"reschedule_reason": reason, "status_reason": reason, "status_updated_by_user_id": actorID,
-		}).Error; err != nil {
+		if err := tx.Model(&original).Update("rescheduled_to_session_id", replacement.ID).Error; err != nil {
 			return err
 		}
 		if err := tx.Model(&models.TreatmentPlan{}).Where("id = ? AND (end_date IS NULL OR end_date < ?)", original.PlanID, replacement.SessionDate).Update("end_date", replacement.SessionDate).Error; err != nil {
@@ -634,14 +637,18 @@ func (r *repository) RescheduleSessionTx(originalID uuid.UUID, replacement *mode
 	})
 }
 
-func (r *repository) TodaySessions(therapistUserID uuid.UUID) ([]models.TreatmentPlan, error) {
+func (r *repository) TodaySessions(therapistUserID *uuid.UUID) ([]models.TreatmentPlan, error) {
 	today := time.Now().Format("2006-01-02")
 	var plans []models.TreatmentPlan
-	err := r.db.Preload("Patient").Preload("ProcedureType").Preload("Doctor.User").
+	query := r.db.Preload("Patient").Preload("ProcedureType").Preload("Doctor.User").
 		Preload("AssignedTherapistUser").Preload("Sessions", "session_date = ?", today).
-		Where("status IN ?", []string{models.TreatmentApproved, models.TreatmentInProgress}).
-		Where("EXISTS (SELECT 1 FROM treatment_sessions ts WHERE ts.plan_id = treatment_plans.id AND ts.session_date = ? AND ts.therapist_user_id = ?)", today, therapistUserID).
-		Order("created_at ASC").Find(&plans).Error
+		Where("status IN ?", []string{models.TreatmentApproved, models.TreatmentInProgress})
+	if therapistUserID != nil {
+		query = query.Where("EXISTS (SELECT 1 FROM treatment_sessions ts WHERE ts.plan_id = treatment_plans.id AND ts.session_date = ? AND ts.therapist_user_id = ?)", today, *therapistUserID)
+	} else {
+		query = query.Where("EXISTS (SELECT 1 FROM treatment_sessions ts WHERE ts.plan_id = treatment_plans.id AND ts.session_date = ?)", today)
+	}
+	err := query.Order("created_at ASC").Find(&plans).Error
 	return plans, err
 }
 

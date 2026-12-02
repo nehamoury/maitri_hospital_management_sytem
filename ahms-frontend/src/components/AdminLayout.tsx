@@ -18,34 +18,17 @@ import { ThemeToggle } from './ThemeToggle'
 import ForceChangePassword from './ForceChangePassword'
 import { toast } from 'sonner'
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from './ui/tooltip'
+import maitriLogo from '../assets/maitri-logo.png'
 
-// ─── Hospital Logo Icon (Maitri / Medical Cross & Droplet Emblem) ────
+// ─── Hospital Logo Icon (Maitri College & Hospital Emblem) ────
 export function HospitalLogoIcon({ className = "h-8 w-8" }: { className?: string }) {
   return (
     <div className={`relative flex items-center justify-center shrink-0 ${className}`}>
-      <svg viewBox="0 0 36 38" fill="none" className="w-full h-full drop-shadow-xs">
-        {/* Blue base curve / cradle */}
-        <path
-          d="M 5 32 C 11 37.5, 25 37.5, 31 32"
-          stroke="#2563EB"
-          strokeWidth="2.8"
-          strokeLinecap="round"
-        />
-        {/* Red medical teardrop */}
-        <path
-          d="M 18 2.5 C 18 2.5, 7.5 15, 7.5 23.5 C 7.5 29.3, 12.2 34, 18 34 C 23.8 34, 28.5 29.3, 28.5 23.5 C 28.5 15, 18 2.5, 18 2.5 Z"
-          fill="#DC2626"
-        />
-        {/* Inner white circle */}
-        <circle cx="18" cy="23.5" r="5.5" fill="#FFFFFF" />
-        {/* Inner red medical cross */}
-        <path
-          d="M 18 20.2 V 26.8 M 14.7 23.5 H 21.3"
-          stroke="#DC2626"
-          strokeWidth="2"
-          strokeLinecap="round"
-        />
-      </svg>
+      <img
+        src={maitriLogo}
+        alt="Maitri Hospital Logo"
+        className="w-full h-full object-contain drop-shadow-xs"
+      />
     </div>
   )
 }
@@ -165,6 +148,13 @@ const navSections: NavSection[] = [
         ],
       },
       {
+        to: '/admin/pharmacy?tab=dispensing',
+        label: 'Medicine Dispensing',
+        icon: Pill,
+        perm: 'pharmacy.dispense',
+        pageKey: 'pharmacy',
+      },
+      {
         to: '/admin/pharmacy',
         label: 'Pharmacy',
         icon: Pill,
@@ -173,7 +163,6 @@ const navSections: NavSection[] = [
         children: [
           { to: '/admin/pharmacy/dashboard', label: 'Pharmacy Dashboard' },
           { to: '/admin/pharmacy?tab=inventory', label: 'Inventory & Stock' },
-          { to: '/admin/pharmacy?tab=dispensing', label: 'Prescription Dispensing', perm: 'pharmacy.dispense' },
           { to: '/admin/pharmacy?tab=alerts', label: 'Stock & Expiry Alerts' },
           { to: '/admin/pharmacy?tab=purchasing', label: 'Purchasing' },
           { to: '/admin/pharmacy?tab=suppliers', label: 'Suppliers' },
@@ -317,6 +306,23 @@ function isNavItemVisible(
   return true
 }
 
+const DISPENSING_TABS = new Set(['dispensing', 'dispense', 'queue', 'prescriptions'])
+
+function isMainItemActive(item: NavMainItem, pathname: string, search: string): boolean {
+  const params = new URLSearchParams(search)
+  const tab = params.get('tab') || ''
+  if (item.to === '/admin/pharmacy?tab=dispensing') {
+    return pathname === '/admin/pharmacy' && DISPENSING_TABS.has(tab)
+  }
+  if (item.to === '/admin/pharmacy' && pathname === '/admin/pharmacy' && DISPENSING_TABS.has(tab)) {
+    return false
+  }
+  if ((item as { end?: boolean }).end) {
+    return pathname === item.to || (item.pageKey === 'dashboard' && pathname === '/admin')
+  }
+  return !pathname.endsWith('/dashboard') && pathname.startsWith(item.to) && pathname !== '/admin'
+}
+
 // visibleChildren applies the same role/permission rules to a parent's
 // sub-entries so a hidden module never leaks through a dropdown.
 function visibleChildren(
@@ -354,11 +360,11 @@ function getVisibleSections(
               pageKey: 'dashboard',
               ...(isHospitalAdmin
                 ? {
-                    children: [
-                      { to: '/admin/dashboard', label: 'Hospital Dashboard' },
-                      { to: '/admin/dashboard?view=overall', label: 'Overall Data Dashboard' },
-                    ],
-                  }
+                  children: [
+                    { to: '/admin/dashboard', label: 'Hospital Dashboard' },
+                    { to: '/admin/dashboard?view=overall', label: 'Overall Data Dashboard' },
+                  ],
+                }
                 : {}),
             }
           }
@@ -445,16 +451,14 @@ function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => 
           transition={{ duration: 0.22, ease: [0.4, 0, 0.2, 1] }}
           onMouseEnter={handleMouseEnter}
           onMouseLeave={handleMouseLeave}
-          className={`absolute left-0 top-0 bottom-0 h-full flex flex-col border-r border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#0B1120] z-40 transition-colors duration-200 overflow-x-hidden ${
-            collapsed && isHovered
-              ? 'shadow-2xl ring-1 ring-slate-900/10 dark:ring-white/10'
-              : 'shadow-xs dark:shadow-2xl'
-          }`}
+          className={`absolute left-0 top-0 bottom-0 h-full flex flex-col border-r border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#0B1120] z-40 transition-colors duration-200 overflow-x-hidden ${collapsed && isHovered
+            ? 'shadow-2xl ring-1 ring-slate-900/10 dark:ring-white/10'
+            : 'shadow-xs dark:shadow-2xl'
+            }`}
         >
           {/* Logo & Toggle Header */}
-          <div className={`flex h-16 shrink-0 items-center border-b border-slate-100 dark:border-slate-800/60 ${
-            isEffectiveCollapsed ? 'flex-col justify-center px-2 py-1 gap-1' : 'justify-between px-3.5'
-          }`}>
+          <div className={`flex h-16 shrink-0 items-center border-b border-slate-100 dark:border-slate-800/60 ${isEffectiveCollapsed ? 'flex-col justify-center px-2 py-1 gap-1' : 'justify-between px-3.5'
+            }`}>
             {isEffectiveCollapsed ? (
               <div className="flex flex-col items-center justify-center w-full group">
                 <Tooltip>
@@ -526,9 +530,7 @@ function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => 
                   {section.items.map((item) => {
                     const Icon = item.icon
                     const hasChildren = Boolean(item.children && item.children.length > 0)
-                    const isMainActive = (item as { end?: boolean }).end
-                      ? location.pathname === item.to || (item.pageKey === 'dashboard' && location.pathname === '/admin')
-                      : !location.pathname.endsWith('/dashboard') && location.pathname.startsWith(item.to) && location.pathname !== '/admin'
+                    const isMainActive = isMainItemActive(item, location.pathname, location.search)
 
                     // If item has expandable children and sidebar is not collapsed
                     if (hasChildren && !isEffectiveCollapsed) {
@@ -537,11 +539,10 @@ function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => 
                         <div key={item.to} className="space-y-1">
                           <div
                             onClick={() => setExpandedMenus(prev => ({ ...prev, [item.label]: !isExpanded }))}
-                            className={`group relative flex items-center justify-between rounded-xl px-2.5 py-2 text-[13px] font-semibold transition-all duration-200 cursor-pointer ${
-                              isMainActive
-                                ? 'bg-blue-50/90 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 shadow-2xs'
-                                : 'text-slate-800 hover:text-slate-950 hover:bg-slate-100/70 dark:text-slate-200 dark:hover:text-white dark:hover:bg-slate-800/50'
-                            }`}
+                            className={`group relative flex items-center justify-between rounded-xl px-2.5 py-2 text-[13px] font-semibold transition-all duration-200 cursor-pointer ${isMainActive
+                              ? 'bg-blue-50/90 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 shadow-2xs'
+                              : 'text-slate-800 hover:text-slate-950 hover:bg-slate-100/70 dark:text-slate-200 dark:hover:text-white dark:hover:bg-slate-800/50'
+                              }`}
                           >
                             {/* Left vertical accent bar for active item */}
                             {isMainActive && (
@@ -552,9 +553,8 @@ function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => 
                               <span className="relative z-10 truncate text-sm">{item.label}</span>
                             </div>
                             <ChevronDown
-                              className={`h-3.5 w-3.5 shrink-0 transition-transform duration-200 ${isExpanded ? 'rotate-0' : '-rotate-90'} ${
-                                isMainActive ? 'text-blue-600 dark:text-blue-400' : 'text-slate-400 group-hover:text-slate-700 dark:text-slate-500 dark:group-hover:text-slate-300'
-                              }`}
+                              className={`h-3.5 w-3.5 shrink-0 transition-transform duration-200 ${isExpanded ? 'rotate-0' : '-rotate-90'} ${isMainActive ? 'text-blue-600 dark:text-blue-400' : 'text-slate-400 group-hover:text-slate-700 dark:text-slate-500 dark:group-hover:text-slate-300'
+                                }`}
                             />
                           </div>
 
@@ -595,11 +595,10 @@ function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => 
                                       key={child.to}
                                       to={child.to}
                                       onClick={handleItemClick}
-                                      className={`group flex items-center gap-2.5 rounded-lg py-2 px-2.5 text-[13.5px] leading-snug transition-all ${
-                                        isChildActive
-                                          ? 'bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 font-semibold shadow-2xs border border-slate-200/70 dark:border-slate-700/60'
-                                          : 'text-slate-700 hover:text-slate-950 hover:bg-white/70 dark:text-slate-200 dark:hover:text-white dark:hover:bg-slate-800/60 font-medium'
-                                      }`}
+                                      className={`group flex items-center gap-2.5 rounded-lg py-2 px-2.5 text-[13.5px] leading-snug transition-all ${isChildActive
+                                        ? 'bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 font-semibold shadow-2xs border border-slate-200/70 dark:border-slate-700/60'
+                                        : 'text-slate-700 hover:text-slate-950 hover:bg-white/70 dark:text-slate-200 dark:hover:text-white dark:hover:bg-slate-800/60 font-medium'
+                                        }`}
                                     >
                                       {isChildActive ? (
                                         <span className="h-1.5 w-1.5 rounded-full border-2 border-blue-600 dark:border-blue-400 shrink-0 inline-block mr-1" />
@@ -623,11 +622,10 @@ function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => 
                         to={item.to}
                         end={(item as { end?: boolean }).end}
                         onClick={handleItemClick}
-                        className={`group relative flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13px] font-semibold transition-all duration-200 ${
-                          isMainActive
-                            ? 'bg-blue-50/90 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 shadow-2xs'
-                            : 'text-slate-800 hover:text-slate-950 hover:bg-slate-100/70 dark:text-slate-200 dark:hover:text-white dark:hover:bg-slate-800/50 font-medium'
-                        } ${isEffectiveCollapsed ? 'justify-center' : ''}`}
+                        className={`group relative flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13px] font-semibold transition-all duration-200 ${isMainActive
+                          ? 'bg-blue-50/90 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 shadow-2xs'
+                          : 'text-slate-800 hover:text-slate-950 hover:bg-slate-100/70 dark:text-slate-200 dark:hover:text-white dark:hover:bg-slate-800/50 font-medium'
+                          } ${isEffectiveCollapsed ? 'justify-center' : ''}`}
                       >
                         {isMainActive && (
                           <span className="absolute left-0 top-1.5 bottom-1.5 w-1 bg-blue-600 dark:bg-blue-500 rounded-r-full" />
@@ -716,11 +714,20 @@ function MobileNav({ open, onClose }: { open: boolean; onClose: () => void }) {
       })
     })
   }, [location.pathname])
-  
+
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open, onClose])
+
   return (
     <AnimatePresence>
       {open && (
-        <div className="fixed inset-0 z-50 md:hidden">
+        <div role="dialog" aria-modal="true" aria-label="Navigation menu" className="fixed inset-0 z-50 md:hidden">
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -743,7 +750,7 @@ function MobileNav({ open, onClose }: { open: boolean; onClose: () => void }) {
                   <span className="text-[10px] font-bold text-blue-600 dark:text-teal-400 uppercase tracking-widest mt-1">Maitri Hospital</span>
                 </div>
               </div>
-              <button onClick={onClose} className="rounded-xl p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800/80 cursor-pointer">
+              <button onClick={onClose} aria-label="Close navigation menu" className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800/80 cursor-pointer">
                 <X className="h-5 w-5" />
               </button>
             </div>
@@ -757,9 +764,7 @@ function MobileNav({ open, onClose }: { open: boolean; onClose: () => void }) {
                     {section.items.map((item) => {
                       const Icon = item.icon
                       const hasChildren = Boolean(item.children && item.children.length > 0)
-                      const isMainActive = (item as { end?: boolean }).end
-                        ? location.pathname === item.to || (item.pageKey === 'dashboard' && location.pathname === '/admin')
-                        : !location.pathname.endsWith('/dashboard') && location.pathname.startsWith(item.to) && location.pathname !== '/admin'
+                      const isMainActive = isMainItemActive(item, location.pathname, location.search)
 
                       if (hasChildren) {
                         const isExpanded = Boolean(expandedMenus[item.label])
@@ -767,11 +772,10 @@ function MobileNav({ open, onClose }: { open: boolean; onClose: () => void }) {
                           <div key={item.to} className="space-y-1">
                             <div
                               onClick={() => setExpandedMenus(prev => ({ ...prev, [item.label]: !isExpanded }))}
-                              className={`group relative flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-all cursor-pointer ${
-                                isMainActive
-                                  ? 'bg-blue-50/90 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 shadow-2xs'
-                                  : 'text-slate-800 hover:text-slate-950 hover:bg-slate-100/70 dark:text-slate-200 dark:hover:bg-slate-800/60 dark:hover:text-white'
-                              }`}
+                              className={`group relative flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-all cursor-pointer ${isMainActive
+                                ? 'bg-blue-50/90 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 shadow-2xs'
+                                : 'text-slate-800 hover:text-slate-950 hover:bg-slate-100/70 dark:text-slate-200 dark:hover:bg-slate-800/60 dark:hover:text-white'
+                                }`}
                             >
                               {isMainActive && (
                                 <span className="absolute left-0 top-1.5 bottom-1.5 w-1 bg-blue-600 dark:bg-blue-500 rounded-r-full" />
@@ -781,9 +785,8 @@ function MobileNav({ open, onClose }: { open: boolean; onClose: () => void }) {
                                 <span className="truncate">{item.label}</span>
                               </div>
                               <ChevronDown
-                                className={`h-4 w-4 transition-transform duration-200 ${isExpanded ? 'rotate-0' : '-rotate-90'} ${
-                                  isMainActive ? 'text-blue-600 dark:text-blue-400' : 'text-slate-400'
-                                }`}
+                                className={`h-4 w-4 transition-transform duration-200 ${isExpanded ? 'rotate-0' : '-rotate-90'} ${isMainActive ? 'text-blue-600 dark:text-blue-400' : 'text-slate-400'
+                                  }`}
                               />
                             </div>
                             <AnimatePresence initial={false}>
@@ -816,11 +819,10 @@ function MobileNav({ open, onClose }: { open: boolean; onClose: () => void }) {
                                         key={child.to}
                                         to={child.to}
                                         onClick={onClose}
-                                        className={`group flex items-center gap-2.5 rounded-xl py-2 px-3 text-sm transition-all ${
-                                          isChildActive
-                                            ? 'bg-slate-200/90 dark:bg-slate-800 text-blue-600 dark:text-blue-400 font-semibold shadow-2xs'
-                                            : 'text-slate-800 hover:text-slate-950 dark:text-slate-200 dark:hover:text-white font-medium'
-                                        }`}
+                                        className={`group flex items-center gap-2.5 rounded-xl py-2 px-3 text-sm transition-all ${isChildActive
+                                          ? 'bg-slate-200/90 dark:bg-slate-800 text-blue-600 dark:text-blue-400 font-semibold shadow-2xs'
+                                          : 'text-slate-800 hover:text-slate-950 dark:text-slate-200 dark:hover:text-white font-medium'
+                                          }`}
                                       >
                                         {isChildActive ? (
                                           <span className="h-2 w-2 rounded-full border-2 border-blue-600 dark:border-blue-400 shrink-0 inline-block mr-1" />
@@ -845,10 +847,9 @@ function MobileNav({ open, onClose }: { open: boolean; onClose: () => void }) {
                           end={(item as { end?: boolean }).end}
                           onClick={onClose}
                           className={({ isActive }) =>
-                            `group relative flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-all ${
-                              isActive
-                                ? 'bg-blue-50/90 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 shadow-2xs'
-                                : 'text-slate-800 hover:text-slate-950 hover:bg-slate-100/70 dark:text-slate-200 dark:hover:bg-slate-800/60 dark:hover:text-white font-medium'
+                            `group relative flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-all ${isActive
+                              ? 'bg-blue-50/90 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 shadow-2xs'
+                              : 'text-slate-800 hover:text-slate-950 hover:bg-slate-100/70 dark:text-slate-200 dark:hover:bg-slate-800/60 dark:hover:text-white font-medium'
                             }`
                           }
                         >
@@ -889,6 +890,7 @@ function Topbar({ onMenuClick, notifications }: { onMenuClick: () => void, notif
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<{ patients: any[]; referrals: any[]; bills: any[] }>({ patients: [], referrals: [], bills: [] })
   const [showResults, setShowResults] = useState(false)
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false)
   const [selectedIndex, setSelectedIndex] = useState(0)
   const [profileOpen, setProfileOpen] = useState(false)
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -899,9 +901,9 @@ function Topbar({ onMenuClick, notifications }: { onMenuClick: () => void, notif
   const profileBoxRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    if (!query.trim()) { 
-      setResults({ patients: [], referrals: [], bills: [] }); 
-      return 
+    if (!query.trim()) {
+      setResults({ patients: [], referrals: [], bills: [] });
+      return
     }
     if (timerRef.current) clearTimeout(timerRef.current)
     timerRef.current = setTimeout(async () => {
@@ -943,8 +945,8 @@ function Topbar({ onMenuClick, notifications }: { onMenuClick: () => void, notif
     .flatMap(section => section.items)
     .filter(item => isNavItemVisible(item, can, canAny, isEnabled, user?.role_name))
 
-  const filteredPages = query.trim() === '' 
-    ? availablePages 
+  const filteredPages = query.trim() === ''
+    ? availablePages
     : availablePages.filter(p => p.label.toLowerCase().includes(query.toLowerCase()))
 
   const allOptions = [
@@ -991,18 +993,18 @@ function Topbar({ onMenuClick, notifications }: { onMenuClick: () => void, notif
     }
   }, [selectedIndex, showResults]);
 
-  const goTo = (path: string) => { setShowResults(false); setQuery(''); setSelectedIndex(0); navigate(path) }
+  const goTo = (path: string) => { setShowResults(false); setMobileSearchOpen(false); setQuery(''); setSelectedIndex(0); navigate(path) }
   const total = results.patients.length + results.referrals.length + results.bills.length
 
   const initials = user?.full_name?.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase() || 'A'
-  
+
   let currentIndex = 0;
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between border-b border-slate-100 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 px-4 md:px-8 backdrop-blur-md shadow-xs">
+    <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between border-b border-slate-100 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 px-3.5 sm:px-4 md:px-8 backdrop-blur-md shadow-xs">
       {/* Mobile hamburger & brand */}
       <div className="flex items-center gap-2.5 md:hidden min-w-0">
-        <button onClick={onMenuClick} className="rounded-xl p-2 text-slate-500 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs transition-all active:scale-95 cursor-pointer shrink-0" aria-label="Open mobile navigation">
+        <button onClick={onMenuClick} className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl p-2 text-slate-500 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs transition-all active:scale-95 cursor-pointer shrink-0" aria-label="Open mobile navigation">
           <Menu className="h-5 w-5" />
         </button>
         <div className="flex items-center gap-1.5 min-w-0">
@@ -1029,19 +1031,19 @@ function Topbar({ onMenuClick, notifications }: { onMenuClick: () => void, notif
             <kbd className="rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-1.5 py-0.5 text-[11px] font-medium text-slate-500">⌘</kbd>
           </div>
         </div>
-        
-          <AnimatePresence>
-            {showResults && (
-              <motion.div
-                ref={dropdownRef}
-                data-lenis-prevent
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 5 }}
-                transition={{ duration: 0.15 }}
-                className="absolute left-0 top-[calc(100%+8px)] z-50 w-full max-h-[26rem] overflow-y-auto rounded-2xl border border-border bg-card p-2 shadow-2xl"
-              >
-                {total > 0 || filteredPages.length > 0 ? (
+
+        <AnimatePresence>
+          {showResults && (
+            <motion.div
+              ref={dropdownRef}
+              data-lenis-prevent
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 5 }}
+              transition={{ duration: 0.15 }}
+              className="absolute left-0 top-[calc(100%+8px)] z-50 w-full max-h-[26rem] overflow-y-auto rounded-2xl border border-border bg-card p-2 shadow-2xl"
+            >
+              {total > 0 || filteredPages.length > 0 ? (
                 <>
                   {filteredPages.length > 0 && (
                     <div className="mb-2">
@@ -1143,21 +1145,34 @@ function Topbar({ onMenuClick, notifications }: { onMenuClick: () => void, notif
       </div>
 
       {/* Right section (Top bar actions) */}
-      <div className="ml-auto flex items-center gap-2 md:gap-2.5">
-        {/* Appointments Calendar shortcut */}
+      <div className="ml-auto flex items-center gap-1.5 sm:gap-2 md:gap-2.5 shrink-0">
+        {/* Mobile Search toggle */}
+        <button
+          type="button"
+          onClick={() => { setMobileSearchOpen(v => !v); setShowResults(true); setTimeout(() => searchInputRef.current?.focus(), 60) }}
+          className="flex md:hidden h-10 w-10 items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors shadow-xs cursor-pointer"
+          aria-label="Search pages, patients, bills"
+          aria-expanded={mobileSearchOpen}
+        >
+          <Search className="h-4 w-4" />
+        </button>
+
+        {/* Appointments Calendar shortcut (hidden on small mobile; available in profile menu) */}
         <button
           onClick={() => navigate('/admin/appointments')}
-          className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors shadow-xs cursor-pointer"
+          className="hidden sm:flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors shadow-xs cursor-pointer"
           title="Appointments Calendar"
+          aria-label="Appointments Calendar"
         >
           <Calendar className="h-4 w-4" />
         </button>
 
-        {/* Settings shortcut */}
+        {/* Settings shortcut (hidden on small mobile; available in profile menu) */}
         <button
           onClick={() => navigate('/admin/profile')}
-          className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors shadow-xs cursor-pointer"
+          className="hidden sm:flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors shadow-xs cursor-pointer"
           title="Settings"
+          aria-label="Settings"
         >
           <Settings className="h-4 w-4" />
         </button>
@@ -1168,7 +1183,7 @@ function Topbar({ onMenuClick, notifications }: { onMenuClick: () => void, notif
         {/* Notification button - navigates to Notifications page */}
         <button
           onClick={() => navigate('/admin/notifications')}
-          className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors shadow-xs cursor-pointer"
+          className="relative flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors shadow-xs cursor-pointer"
           title="Notifications Center"
           aria-label="Notifications"
         >
@@ -1184,58 +1199,107 @@ function Topbar({ onMenuClick, notifications }: { onMenuClick: () => void, notif
         <div ref={profileBoxRef} className="relative">
           <button
             onClick={() => setProfileOpen(!profileOpen)}
-            className="flex h-9 w-9 items-center justify-center rounded-full overflow-hidden border border-slate-200 dark:border-slate-700 bg-gradient-to-br from-indigo-100 to-teal-100 dark:from-slate-800 dark:to-slate-700 text-slate-800 dark:text-slate-100 font-bold text-xs shadow-xs hover:ring-2 hover:ring-[#25388c]/20 transition-all cursor-pointer"
+            aria-label="User profile menu"
+            aria-expanded={profileOpen}
+            className="flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-full overflow-hidden border border-slate-200 dark:border-slate-700 bg-gradient-to-br from-indigo-100 to-teal-100 dark:from-slate-800 dark:to-slate-700 text-slate-800 dark:text-slate-100 font-bold text-xs shadow-xs hover:ring-2 hover:ring-[#25388c]/20 transition-all cursor-pointer"
             title={user?.full_name || 'User Profile'}
           >
-            {initials}
-          </button>
+              {initials}
+            </button>
 
-          <AnimatePresence>
-            {profileOpen && (
-              <motion.div
-                initial={{ opacity: 0, y: 10, scale: 0.95 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 10, scale: 0.95 }}
-                transition={{ duration: 0.15 }}
-                className="absolute right-0 top-[calc(100%+12px)] z-50 w-64 max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-card p-2 shadow-2xl origin-top-right"
-              >
-                <div className="flex items-center gap-3 border-b border-border px-3 pb-3 pt-2">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-indigo-100 to-teal-100 dark:from-slate-800 dark:to-slate-700 text-sm font-bold text-slate-800 dark:text-slate-200">
-                    {initials}
+            <AnimatePresence>
+              {profileOpen && (
+                <motion.div
+                  initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 10, scale: 0.95 }}
+                  transition={{ duration: 0.15 }}
+                  className="absolute right-0 top-[calc(100%+12px)] z-50 w-64 max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-card p-2 shadow-2xl origin-top-right"
+                >
+                  <div className="flex items-center gap-3 border-b border-border px-3 pb-3 pt-2">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-indigo-100 to-teal-100 dark:from-slate-800 dark:to-slate-700 text-sm font-bold text-slate-800 dark:text-slate-200">
+                      {initials}
+                    </div>
+                    <div className="flex flex-col">
+                      <span className="font-bold text-foreground text-sm">{user?.full_name}</span>
+                      <span className="text-xs font-medium text-emerald-600">{user?.role_name}</span>
+                    </div>
                   </div>
-                  <div className="flex flex-col">
-                    <span className="font-bold text-foreground text-sm">{user?.full_name}</span>
-                    <span className="text-xs font-medium text-emerald-600">{user?.role_name}</span>
-                  </div>
-                </div>
 
-                <div className="py-2">
-                  <button onClick={() => { setProfileOpen(false); navigate('/admin/profile') }} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-muted-foreground hover:bg-muted/30 hover:text-emerald-600 transition-colors">
-                    <UserIcon className="h-4 w-4" />
-                    My Profile
-                  </button>
-                  <button onClick={() => { setProfileOpen(false); navigate('/admin/profile') }} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-muted-foreground hover:bg-muted/30 hover:text-emerald-600 transition-colors">
-                    <Settings className="h-4 w-4" />
-                    Account Settings
-                  </button>
-                </div>
-                
-                <div className="border-t border-border pt-2">
-                  <button
-                    onClick={async () => { setProfileOpen(false); await logout(); navigate('/login') }}
-                    className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-rose-600 hover:bg-rose-50 transition-colors"
-                  >
-                    <LogOut className="h-4 w-4" />
-                    Log Out
-                  </button>
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
+                  <div className="py-2">
+                    <button onClick={() => { setProfileOpen(false); navigate('/admin/appointments') }} className="flex sm:hidden w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-muted-foreground hover:bg-muted/30 hover:text-emerald-600 transition-colors">
+                      <Calendar className="h-4 w-4" />
+                      Appointments
+                    </button>
+                    <button onClick={() => { setProfileOpen(false); navigate('/admin/profile') }} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-muted-foreground hover:bg-muted/30 hover:text-emerald-600 transition-colors">
+                      <UserIcon className="h-4 w-4" />
+                      My Profile
+                    </button>
+                    <button onClick={() => { setProfileOpen(false); navigate('/admin/profile') }} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-muted-foreground hover:bg-muted/30 hover:text-emerald-600 transition-colors">
+                      <Settings className="h-4 w-4" />
+                      Account Settings
+                    </button>
+                  </div>
+
+                  <div className="border-t border-border pt-2">
+                    <button
+                      onClick={async () => { setProfileOpen(false); await logout(); navigate('/login') }}
+                      className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-rose-600 hover:bg-rose-50 transition-colors"
+                    >
+                      <LogOut className="h-4 w-4" />
+                      Log Out
+                    </button>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
         </div>
-      </div>
 
-      </header>
+        {/* Mobile Expandable Search Panel */}
+        {mobileSearchOpen && (
+          <div className="md:hidden fixed inset-x-0 top-16 z-40 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 p-3 shadow-lg backdrop-blur-md">
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1 flex items-center">
+                <Search className="absolute left-3 h-4 w-4 text-slate-400 pointer-events-none" />
+                <input
+                  type="text"
+                  value={query}
+                  autoFocus
+                  onChange={e => { setQuery(e.target.value); setShowResults(true) }}
+                  onKeyDown={handleInputKeyDown}
+                  placeholder="Search pages, patients, bills..."
+                  className="h-10 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 pl-9 pr-3 text-base text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:border-[#25388c] focus:outline-none"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => { setMobileSearchOpen(false); setShowResults(false) }}
+                aria-label="Close search"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            {showResults && (
+              <div className="mt-2 max-h-[60dvh] overflow-y-auto rounded-xl border border-border bg-card p-1.5 space-y-1">
+                {filteredPages.slice(0, 6).map(p => (
+                  <button key={p.to} onClick={() => goTo(p.to)} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-semibold hover:bg-muted/60">
+                    <p.icon className="h-4 w-4 text-slate-500 shrink-0" />
+                    <span className="truncate">{p.label}</span>
+                  </button>
+                ))}
+                {results.patients.slice(0, 5).map(p => (
+                  <button key={p.id} onClick={() => goTo(`/admin/patients/${p.id}`)} className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs hover:bg-muted/60">
+                    <span className="font-semibold truncate">{p.full_name}</span>
+                    <span className="font-mono text-[10px] text-muted-foreground shrink-0">{p.uh_id}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+    </header>
   )
 }
 
@@ -1265,7 +1329,7 @@ export function AdminLayout() {
     setNotifications(list)
 
     const runSync = () => {
-      syncNotificationsFromBackend().then((res) => setNotifications(res)).catch(() => {})
+      syncNotificationsFromBackend().then((res) => setNotifications(res)).catch(() => { })
     }
 
     // First paint: load immediately. Then poll as a safety net in case the
@@ -1363,7 +1427,7 @@ export function AdminLayout() {
         // Nothing is lost while disconnected: the hub replays its short
         // backlog on connect, and this sync backfills anything the current
         // role is allowed to read from the database.
-        syncNotificationsFromBackend().catch(() => {})
+        syncNotificationsFromBackend().catch(() => { })
       }
 
       socket.onmessage = (event) => {
@@ -1454,7 +1518,7 @@ export function AdminLayout() {
   }, [staffRole])
 
   return (
-    <div className="flex h-screen overflow-hidden bg-[#f8fafc] dark:bg-slate-950 admin-portal" data-lenis-prevent>
+    <div className="flex h-screen h-[100dvh] overflow-hidden bg-[#f8fafc] dark:bg-slate-950 admin-portal safe-area-px" data-lenis-prevent>
       <Sidebar collapsed={sidebarCollapsed} onToggle={() => setSidebarCollapsed(v => !v)} />
       <MobileNav open={menuOpen} onClose={() => setMenuOpen(false)} />
       <div className="flex min-w-0 flex-1 flex-col relative">

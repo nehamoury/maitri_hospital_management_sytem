@@ -457,7 +457,7 @@ export function TestMasterList({ onBookTest }: Props) {
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200/80 dark:border-slate-800 text-slate-600 dark:text-slate-400 text-xs font-semibold uppercase tracking-wider">
               <tr>
-                <th className="py-3.5 px-4 w-10 text-center">
+                <th className="py-3 px-2.5 w-9 text-center">
                   <button onClick={toggleSelectPage} className="cursor-pointer text-slate-400 hover:text-slate-700">
                     {isPageSelected ? (
                       <CheckSquare className="h-4 w-4 text-[#25388c]" />
@@ -466,15 +466,15 @@ export function TestMasterList({ onBookTest }: Props) {
                     )}
                   </button>
                 </th>
-                <th className="py-3.5 px-4">Code</th>
-                <th className="py-3.5 px-4">Test Name</th>
-                <th className="py-3.5 px-4">Category</th>
-                <th className="py-3.5 px-4">Department</th>
-                <th className="py-3.5 px-4">Sample Type</th>
-                <th className="py-3.5 px-4">Price</th>
-                <th className="py-3.5 px-4">Duration</th>
-                <th className="py-3.5 px-4">Status</th>
-                <th className="py-3.5 px-4 text-right">Actions</th>
+                <th className="py-3 px-2.5 xl:px-3">Code</th>
+                <th className="py-3 px-2.5 xl:px-3">Test Name</th>
+                <th className="py-3 px-2.5 xl:px-3">Category</th>
+                <th className="py-3 px-2.5 xl:px-3">Department</th>
+                <th className="py-3 px-2.5 xl:px-3">Sample Type</th>
+                <th className="py-3 px-2.5 xl:px-3">Price</th>
+                <th className="py-3 px-2.5 xl:px-3">Duration</th>
+                <th className="py-3 px-2.5 xl:px-3">Status</th>
+                <th className="py-3 px-2.5 xl:px-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
@@ -520,21 +520,21 @@ export function TestMasterList({ onBookTest }: Props) {
                       }`}
                     >
                       {/* Checkbox */}
-                      <td className="py-3 px-4 text-center">
+                      <td className="py-3 px-2.5 text-center">
                         <button onClick={() => toggleSelectRow(test.id)} className="cursor-pointer text-slate-400 hover:text-slate-700">
                           {isSelected ? <CheckSquare className="h-4 w-4 text-[#25388c]" /> : <Square className="h-4 w-4" />}
                         </button>
                       </td>
 
                       {/* Code */}
-                      <td className="py-3 px-4 whitespace-nowrap">
+                      <td className="py-3 px-2.5 xl:px-3 whitespace-nowrap">
                         <span className="font-mono text-xs font-bold text-slate-900 dark:text-white bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded">
                           {test.code}
                         </span>
                       </td>
 
                       {/* Test Name */}
-                      <td className="py-3 px-4">
+                      <td className="py-3 px-2.5 xl:px-3">
                         <span
                           onClick={() => setViewingTest(test)}
                           className="font-bold text-slate-900 dark:text-white hover:text-[#25388c] dark:hover:text-teal-400 cursor-pointer block"
@@ -545,39 +545,39 @@ export function TestMasterList({ onBookTest }: Props) {
                       </td>
 
                       {/* Category */}
-                      <td className="py-3 px-4 whitespace-nowrap">
+                      <td className="py-3 px-2.5 xl:px-3">
                         <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
                           {cat?.name || 'General Pathology'}
                         </span>
                       </td>
 
                       {/* Department */}
-                      <td className="py-3 px-4 whitespace-nowrap">
+                      <td className="py-3 px-2.5 xl:px-3">
                         <span className="text-xs text-slate-600 dark:text-slate-400 flex items-center gap-1.5">
-                          <Building2 className="h-3 w-3 text-slate-400" />
-                          {dept}
+                          <Building2 className="h-3 w-3 shrink-0 text-slate-400" />
+                          <span>{dept}</span>
                         </span>
                       </td>
 
                       {/* Sample Type */}
-                      <td className="py-3 px-4 whitespace-nowrap">
+                      <td className="py-3 px-2.5 xl:px-3">
                         <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
                           {test.sample_type || 'Blood'}
                         </span>
                       </td>
 
                       {/* Price */}
-                      <td className="py-3 px-4 whitespace-nowrap">
+                      <td className="py-3 px-2.5 xl:px-3 whitespace-nowrap">
                         <span className="font-bold text-slate-900 dark:text-white">₹{test.cost}</span>
                       </td>
 
                       {/* Duration */}
-                      <td className="py-3 px-4 whitespace-nowrap text-xs text-slate-600 dark:text-slate-400">
+                      <td className="py-3 px-2.5 xl:px-3 whitespace-nowrap text-xs text-slate-600 dark:text-slate-400">
                         {formatTurnaroundDuration(test.turnaround_minutes, test.turnaround_hours)}
                       </td>
 
                       {/* Status (Matching Cliniva: Active [green] / Inactive [orange]) */}
-                      <td className="py-3 px-4 whitespace-nowrap">
+                      <td className="py-3 px-2.5 xl:px-3 whitespace-nowrap">
                         {test.is_active ? (
                           <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
                             Active
@@ -590,7 +590,7 @@ export function TestMasterList({ onBookTest }: Props) {
                       </td>
 
                       {/* Actions (Matching Cliniva: View, Edit, Book/Toggle) */}
-                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                      <td className="py-3 px-2.5 xl:px-3 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1">
                           {/* Book this test for a patient */}
                           {onBookTest && (

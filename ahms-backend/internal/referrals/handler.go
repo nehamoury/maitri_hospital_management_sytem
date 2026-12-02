@@ -1,7 +1,9 @@
 package referrals
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -9,8 +11,10 @@ import (
 
 	"github.com/ahms/backend/internal/audit"
 	"github.com/ahms/backend/internal/models"
+	"github.com/ahms/backend/internal/notifications"
 	"github.com/ahms/backend/internal/printdocs"
 	"github.com/ahms/backend/internal/utils"
+	"github.com/ahms/backend/internal/websocket"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 )
@@ -32,9 +36,11 @@ var referralMimeExt = map[string]string{
 
 // Handler wires HTTP requests to the referrals Service.
 type Handler struct {
-	service  Service
-	audit    *audit.Recorder
-	uploadDir string
+	service      Service
+	audit        *audit.Recorder
+	uploadDir    string
+	wsHub        *websocket.Hub
+	notifService notifications.Service
 }
 
 // NewHandler builds a Handler.
@@ -47,6 +53,97 @@ func (h *Handler) SetAuditRecorder(r *audit.Recorder) { h.audit = r }
 
 // SetUploadDir sets the base directory used to persist referral attachments.
 func (h *Handler) SetUploadDir(dir string) { h.uploadDir = dir }
+
+// SetWebSocketHub attaches the WebSocket hub for targeted realtime referral alerts.
+func (h *Handler) SetWebSocketHub(hub *websocket.Hub) { h.wsHub = hub }
+
+// SetNotificationService attaches the notification service for persisted bell alerts.
+func (h *Handler) SetNotificationService(s notifications.Service) { h.notifService = s }
+
+func (h *Handler) dispatchReferralNotification(eventType string, referral *models.Referral, actorUserID uuid.UUID) {
+	if referral == nil || (h.notifService == nil && h.wsHub == nil) {
+		return
+	}
+	recipients := h.service.NotificationRecipientUserIDs(referral, eventType, actorUserID)
+	if len(recipients) == 0 {
+		return
+	}
+
+	fromDept := referral.FromDepartment.Name
+	if fromDept == "" {
+		fromDept = "Source Dept"
+	}
+	toDept := referral.ToDepartment.Name
+	if toDept == "" {
+		toDept = "Receiving Dept"
+	}
+	patientName := referral.Patient.FullName
+	link := "/admin/referrals/" + referral.ID.String()
+
+	notifPriority := "normal"
+	switch referral.Priority {
+	case models.ReferralPriorityEmergency:
+		notifPriority = "urgent"
+	case models.ReferralPriorityUrgent:
+		notifPriority = "high"
+	}
+
+	var title, message string
+	if eventType == "REFERRAL_CREATED" {
+		title = fmt.Sprintf("New Referral (%s): %s", referral.Priority, referral.ReferralNo)
+		if patientName != "" {
+			message = fmt.Sprintf("%s • %s → %s • %s", patientName, fromDept, toDept, referral.Reason)
+		} else {
+			message = fmt.Sprintf("%s → %s • %s", fromDept, toDept, referral.Reason)
+		}
+	} else {
+		title = fmt.Sprintf("Referral %s: %s", referral.Status, referral.ReferralNo)
+		if patientName != "" {
+			message = fmt.Sprintf("%s • %s → %s (%s)", patientName, fromDept, toDept, referral.Status)
+		} else {
+			message = fmt.Sprintf("%s → %s (%s)", fromDept, toDept, referral.Status)
+		}
+	}
+
+	meta := map[string]interface{}{
+		"referral_id":     referral.ID.String(),
+		"referral_no":     referral.ReferralNo,
+		"priority":        referral.Priority,
+		"status":          referral.Status,
+		"from_department": fromDept,
+		"to_department":   toDept,
+		"patient_id":      referral.PatientID.String(),
+		"patient_name":    patientName,
+	}
+
+	if h.notifService != nil {
+		_ = h.notifService.DispatchToUsers(recipients, eventType, title, message, "referral", link, notifPriority, meta)
+	}
+	if h.wsHub != nil {
+		targetIDs := make([]string, 0, len(recipients))
+		for _, uid := range recipients {
+			targetIDs = append(targetIDs, uid.String())
+		}
+		payload := map[string]interface{}{
+			"type":            eventType,
+			"event_id":        uuid.NewString(),
+			"target_user_ids": targetIDs,
+			"referral_id":     referral.ID.String(),
+			"referral_no":     referral.ReferralNo,
+			"priority":        referral.Priority,
+			"status":          referral.Status,
+			"from_department": fromDept,
+			"to_department":   toDept,
+			"patient_name":    patientName,
+			"title":           title,
+			"message":         message,
+			"link":            link,
+		}
+		if b, err := json.Marshal(payload); err == nil {
+			h.wsHub.Broadcast(b)
+		}
+	}
+}
 
 func referralScope(c *gin.Context) *models.DataScope {
 	raw, ok := c.Get("data_scope")
@@ -101,6 +198,7 @@ func (h *Handler) Create(c *gin.Context) {
 	if h.audit != nil {
 		_ = h.audit.Log(c, "referral.create", "referral", referral.ID.String())
 	}
+	h.dispatchReferralNotification("REFERRAL_CREATED", referral, userID)
 }
 
 // Incoming godoc
@@ -217,6 +315,13 @@ func (h *Handler) UpdateStatus(c *gin.Context) {
 	if h.audit != nil {
 		_ = h.audit.Log(c, "referral.update_status", "referral", id.String())
 	}
+	var actorID uuid.UUID
+	if uidStr, ok := c.Get("user_id"); ok {
+		if s, ok := uidStr.(string); ok {
+			actorID, _ = uuid.Parse(s)
+		}
+	}
+	h.dispatchReferralNotification("REFERRAL_STATUS_UPDATED", referral, actorID)
 }
 
 // UploadAttachment godoc

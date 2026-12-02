@@ -67,13 +67,13 @@ export default function Treatments() {
       >
         <Link
           to="/doctors"
-          className="px-8 py-4 rounded-full font-semibold text-primary-foreground border-2 border-primary-foreground/30 hover:bg-primary-foreground/10 transition-colors"
+          className="inline-flex items-center justify-center px-8 py-4 rounded-2xl font-semibold text-white border-2 border-white/25 hover:bg-white/10 transition-colors"
         >
           View Our Doctors
         </Link>
         <Link
           to="/appointment"
-          className="px-8 py-4 rounded-full font-bold text-primary bg-background hover:scale-105 transition-transform shadow-xl"
+          className="inline-flex items-center justify-center px-8 py-4 rounded-2xl font-semibold text-teal-900 bg-white hover:bg-teal-50 transition-colors shadow-lg"
         >
           Consult a Vaidya
         </Link>

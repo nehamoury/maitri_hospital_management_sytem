@@ -396,6 +396,76 @@ func TestReferralAccessControl(t *testing.T) {
 	}
 }
 
+func TestDepartmentOnlyReferralAccessControl(t *testing.T) {
+	f := setupFixture(t)
+
+	// Create a department-only referral to deptB with PreferredDoctorID = nil.
+	deptPatient := models.Patient{
+		FullName:           "Dept Only Referral Patient",
+		Gender:             "FEMALE",
+		Age:                32,
+		Mobile:             "98" + strings.ReplaceAll(uuid.NewString(), "-", "")[:8],
+		RegistrationType:   models.RegistrationTypeWalkIn,
+		RegisteredByUserID: f.registeredByUserID,
+		IsActive:           true,
+	}
+	if err := f.patientRepo.CreateWithUHID(&deptPatient); err != nil {
+		t.Fatalf("create dept patient: %v", err)
+	}
+	sourceEnc := models.Encounter{
+		PatientID:       deptPatient.ID,
+		DoctorID:        f.docSource.ID,
+		DepartmentID:    f.deptA.ID,
+		VisitDate:       time.Now(),
+		Status:          models.EncounterInConsultation,
+		CreatedByUserID: f.registeredByUserID,
+	}
+	if err := f.tx.Create(&sourceEnc).Error; err != nil {
+		t.Fatalf("create source encounter: %v", err)
+	}
+	deptRef := models.Referral{
+		PatientID:         deptPatient.ID,
+		SourceEncounterID: sourceEnc.ID,
+		FromDepartmentID:  f.deptA.ID,
+		ToDepartmentID:    f.deptB.ID,
+		PreferredDoctorID: nil,
+		Reason:            "Kayachikitsa opinion",
+		Priority:          models.ReferralPriorityUrgent,
+		ReferredByUserID:  f.registeredByUserID,
+	}
+	if err := f.refRepo.CreateWithNumber(&deptRef); err != nil {
+		t.Fatalf("create dept referral: %v", err)
+	}
+
+	// Both docB and docC (active in deptB) must see the patient & referral while active.
+	for _, doc := range []models.Doctor{f.docB, f.docC} {
+		if _, err := f.patientRepo.FindByID(deptPatient.ID, scope(doc.ID)); err != nil {
+			t.Fatalf("active dept doctor %s must access patient during active dept referral: %v", doc.ID, err)
+		}
+		if _, err := f.refRepo.FindByID(deptRef.ID, scope(doc.ID)); err != nil {
+			t.Fatalf("active dept doctor %s must access active dept referral: %v", doc.ID, err)
+		}
+	}
+
+	// Doctor A (in deptA, no relationship with deptPatient) must NOT see the patient.
+	if _, err := f.patientRepo.FindByID(deptPatient.ID, scope(f.docA.ID)); err == nil {
+		t.Fatal("unrelated doctor A in deptA must NOT access deptB-referred patient")
+	}
+
+	// Rejecting, cancelling, or completing a department-only referral revokes access.
+	for _, revokeStatus := range []string{models.ReferralRejected, models.ReferralCancelled, models.ReferralCompleted} {
+		if _, err := f.refRepo.UpdateStatus(deptRef.ID, revokeStatus, nil); err != nil {
+			t.Fatalf("update status %s: %v", revokeStatus, err)
+		}
+		if _, err := f.patientRepo.FindByID(deptPatient.ID, scope(f.docC.ID)); err == nil {
+			t.Fatalf("status %s must revoke department-only referral patient access", revokeStatus)
+		}
+		if _, err := f.refRepo.FindByID(deptRef.ID, scope(f.docC.ID)); !errors.Is(err, referrals.ErrNotFound) {
+			t.Fatalf("status %s must revoke department-only referral access, got %v", revokeStatus, err)
+		}
+	}
+}
+
 func TestReferralCreationValidation(t *testing.T) {
 	f := setupFixture(t)
 	badPatient := models.Referral{

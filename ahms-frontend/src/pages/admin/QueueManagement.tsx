@@ -603,9 +603,9 @@ export default function QueueManagement() {
             </div>
 
             {/* Giant Token & Patient View */}
-            <div className="mt-6 grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
+            <div className="mt-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
               {/* Token Number Display */}
-              <div className="md:col-span-6 flex flex-col items-start">
+              <div className="lg:col-span-6 flex flex-col items-start">
                 <span className="text-xs font-bold uppercase tracking-widest text-teal-300">
                   Active Consultation Token
                 </span>
@@ -639,7 +639,7 @@ export default function QueueManagement() {
               </div>
 
               {/* Up Next Sub-Box */}
-              <div className="md:col-span-6 bg-slate-900/90 rounded-2xl border border-slate-700/80 p-4">
+              <div className="lg:col-span-6 bg-slate-900/90 rounded-2xl border border-slate-700/80 p-4">
                 <div className="text-xs font-semibold uppercase tracking-wider text-slate-300 pb-2 border-b border-slate-800 flex items-center justify-between">
                   <span>Up Next in Line</span>
                   <span className="text-[10px] text-teal-300 font-mono font-bold">Queue ({waitingList.length})</span>
@@ -959,13 +959,13 @@ export default function QueueManagement() {
             {doctors.map((doc, idx) => (
               <div
                 key={doc.id}
-                className="flex items-center justify-between p-3 rounded-2xl border border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30"
+                className="flex items-center justify-between gap-2 p-3 rounded-2xl border border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30"
               >
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 min-w-0 flex-1">
                   <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-teal-100 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300 font-bold text-xs">
                     Dr
                   </div>
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
                       {doc.full_name}
                     </p>
@@ -976,7 +976,7 @@ export default function QueueManagement() {
                 </div>
 
                 <span
-                  className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${idx === 0
+                  className={`shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-md ${idx === 0
                       ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400'
                       : idx === 1
                         ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-400'

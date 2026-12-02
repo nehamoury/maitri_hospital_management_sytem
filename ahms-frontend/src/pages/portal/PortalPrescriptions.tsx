@@ -42,7 +42,7 @@ export default function PortalPrescriptions() {
       {/* Premium Hero Banner */}
       <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-emerald-800 to-teal-700 p-6 text-white shadow-lg mb-6">
         <div className="absolute right-0 top-0 h-32 w-32 rounded-full bg-white/5 blur-2xl"></div>
-        <div className="relative flex items-center justify-between">
+        <div className="relative flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-1">
             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-950/40 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-emerald-200 border border-emerald-700/20">
               Maitri Ayurveda Portal
@@ -91,7 +91,7 @@ export default function PortalPrescriptions() {
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() => openPortalDocPrint(`/portal/prescriptions/${rx.id}/print`).catch(() => {})}
-                    className="inline-flex items-center gap-1 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-white hover:bg-white/20 transition-colors border border-white/10"
+                    className="inline-flex items-center gap-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 px-3 py-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors border border-emerald-200 dark:border-emerald-800 cursor-pointer"
                   >
                     <Printer className="h-3.5 w-3.5" /> Print
                   </button>
@@ -102,9 +102,9 @@ export default function PortalPrescriptions() {
               </div>
 
               {/* Items List */}
-              <div className="p-6 space-y-4">
+              <div className="p-4 sm:p-6 space-y-4">
                 <div className="overflow-x-auto">
-                  <table className="w-full text-sm text-left border-collapse">
+                  <table className="w-full min-w-[540px] text-sm text-left border-collapse">
                     <thead>
                       <tr className="border-b border-slate-100 text-xs font-bold uppercase tracking-wider text-slate-400">
                         <th className="pb-3 pr-4">Medicine / Formulation</th>

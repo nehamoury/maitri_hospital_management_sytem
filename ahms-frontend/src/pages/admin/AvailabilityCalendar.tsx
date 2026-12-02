@@ -365,6 +365,8 @@ export default function AvailabilityCalendar() {
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
           {/* Calendar Grid (8 cols on xl) */}
           <Card className="xl:col-span-8 p-3 sm:p-4 overflow-hidden">
+            <div className="overflow-x-auto pb-1">
+              <div className="min-w-[560px]">
             {/* Weekday Headers */}
             <div className="grid grid-cols-7 gap-1.5 mb-1.5">
               {WEEKDAY_HEADERS.map((day) => (
@@ -487,6 +489,8 @@ export default function AvailabilityCalendar() {
                   </button>
                 )
               })}
+            </div>
+              </div>
             </div>
           </Card>
 

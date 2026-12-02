@@ -52,9 +52,10 @@ var upgrader = websocket.Upgrader{
 }
 
 type Client struct {
-	hub  *Hub
-	conn *websocket.Conn
-	send chan []byte
+	hub    *Hub
+	conn   *websocket.Conn
+	send   chan []byte
+	userID uuid.UUID
 
 	// canReceive, when non-nil, is the exact set of event types this session
 	// may receive. nil means the full stream (admin roles).
@@ -67,6 +68,34 @@ func (c *Client) allows(eventType string) bool {
 		return true
 	}
 	return c.canReceive[eventType]
+}
+
+// allowsMessage checks event permission plus optional target_user_ids scoping
+// so targeted alerts (like referrals) are never pushed to unrelated sessions.
+func (c *Client) allowsMessage(msg []byte) bool {
+	var envelope struct {
+		Type          string   `json:"type"`
+		TargetUserIDs []string `json:"target_user_ids"`
+	}
+	if err := json.Unmarshal(msg, &envelope); err != nil {
+		return c.allows(messageType(msg))
+	}
+	if !c.allows(envelope.Type) {
+		return false
+	}
+	if len(envelope.TargetUserIDs) == 0 {
+		return true
+	}
+	if c.userID == uuid.Nil {
+		return false
+	}
+	uid := c.userID.String()
+	for _, target := range envelope.TargetUserIDs {
+		if target == uid {
+			return true
+		}
+	}
+	return false
 }
 
 // backlogEntry is one buffered realtime event.
@@ -128,7 +157,7 @@ func decorate(message []byte) []byte {
 // alerts look like they "arrived again" on every page load.
 func (h *Hub) replaying(client *Client) {
 	for _, entry := range h.recent {
-		if !client.allows(messageType(entry.msg)) {
+		if !client.allowsMessage(entry.msg) {
 			continue
 		}
 		msg := entry.msg
@@ -182,10 +211,9 @@ func (h *Hub) Run() {
 		case message := <-h.broadcast:
 			message = decorate(message)
 			h.remember(message)
-			msgType := messageType(message)
 			h.mu.Lock()
 			for client := range h.clients {
-				if !client.allows(msgType) {
+				if !client.allowsMessage(message) {
 					continue
 				}
 				select {
@@ -254,6 +282,10 @@ func (c *Client) writePump() {
 }
 
 func ServeWs(hub *Hub, w http.ResponseWriter, r *http.Request, allowed map[string]bool) {
+	ServeWsWithUser(hub, w, r, allowed, uuid.Nil)
+}
+
+func ServeWsWithUser(hub *Hub, w http.ResponseWriter, r *http.Request, allowed map[string]bool, userID uuid.UUID) {
 	// Negotiate the client-proposed subprotocol. RFC-6455 / WHATWG require
 	// the server to echo the selected Sec-WebSocket-Protocol in its 101
 	// response; if it omits one while the client offered protocols, the
@@ -279,7 +311,7 @@ func ServeWs(hub *Hub, w http.ResponseWriter, r *http.Request, allowed map[strin
 		log.Println("websocket upgrade error:", err)
 		return
 	}
-	client := &Client{hub: hub, conn: conn, send: make(chan []byte, 256), canReceive: allowed}
+	client := &Client{hub: hub, conn: conn, send: make(chan []byte, 256), userID: userID, canReceive: allowed}
 	client.hub.register <- client
 
 	go client.writePump()
