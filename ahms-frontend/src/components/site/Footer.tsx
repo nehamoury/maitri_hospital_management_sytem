@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { api } from '@/lib/api'
 import { scrollToTop } from '@/lib/smoothScroll'
 import { hospitalInfo } from '@/design-system/tokens'
-import { ArrowUp, Phone, Clock, MapPin, CheckCircle2 } from 'lucide-react'
+import { ArrowUp, Phone, Clock, MapPin, Mail, CheckCircle2 } from 'lucide-react'
 import maitriLogo from '@/assets/maitri-logo.png'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -14,14 +14,11 @@ function FacebookIcon() {
 function InstagramIcon() {
   return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="2" width="20" height="20" rx="5" ry="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none" /></svg>
 }
-function LinkedinIcon() {
-  return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M16 8a6 6 0 016 6v7h-4v-7a2 2 0 00-2-2 2 2 0 00-2 2v7h-4v-7a6 6 0 016-6z" /><rect x="2" y="9" width="4" height="12" /><circle cx="4" cy="4" r="2" /></svg>
-}
-function YoutubeIcon() {
-  return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M22.54 6.42a2.78 2.78 0 00-1.95-1.96C18.88 4 12 4 12 4s-6.88 0-8.59.46a2.78 2.78 0 00-1.95 1.96A29 29 0 001 12a29 29 0 00.46 5.58A2.78 2.78 0 003.41 19.6C5.12 20 12 20 12 20s6.88 0 8.59-.46a2.78 2.78 0 001.95-1.95A29 29 0 0023 12a29 29 0 00-.46-5.58z" /><polygon points="9.75 15.02 15.5 12 9.75 8.98 9.75 15.02" fill="currentColor" /></svg>
-}
 
-const socialIcons = [FacebookIcon, InstagramIcon, LinkedinIcon, YoutubeIcon]
+const socialLinks = [
+  { Icon: FacebookIcon, href: hospitalInfo.facebook, label: 'Maitri College on Facebook' },
+  { Icon: InstagramIcon, href: hospitalInfo.instagram, label: 'Maitri College on Instagram (@mcpdurg)' },
+]
 
 
 
@@ -138,11 +135,14 @@ export function Footer() {
               </form>
             )}
             <div className="mt-5 flex gap-3">
-              {socialIcons.map((Icon, i) => (
+              {socialLinks.map(({ Icon, href, label }) => (
                 <a
-                  key={i}
-                  href="#"
-                  aria-label="Social link"
+                  key={label}
+                  href={href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={label}
+                  title={label}
                   className="border-white/20 text-slate-200 hover:bg-white/10 hover:border-emerald-400/50 hover:text-emerald-300 grid h-11 w-11 sm:h-9 sm:w-9 place-items-center rounded-full border transition-colors"
                 >
                   <Icon />
@@ -182,6 +182,12 @@ export function Footer() {
                     <Phone className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
                     <a href={`tel:${hospitalInfo.emergency}`} className="font-semibold text-white hover:text-emerald-300 transition-colors">
                       {hospitalInfo.emergency}
+                    </a>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Mail className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                    <a href={`mailto:${hospitalInfo.email}`} className="text-slate-200 hover:text-emerald-300 transition-colors">
+                      {hospitalInfo.email}
                     </a>
                   </div>
                 </div>

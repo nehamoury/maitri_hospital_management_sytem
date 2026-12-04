@@ -1,6 +1,7 @@
 import { PageHero, Section, InfoSection, FeatureCards, CTASection } from '../../design-system/Layout'
 import { Link } from 'react-router-dom'
 import { SEO } from '../../components/SEO'
+import panchakarmaImg from '../../assets/panchakarma.jpg'
 
 export default function Treatments() {
   const opdIpdFeatures = [
@@ -47,7 +48,7 @@ export default function Treatments() {
             </p>
           </>
         }
-        imageSrc="https://images.unsplash.com/photo-1544367567-0f2fcb009e0b?ixlib=rb-4.0.3&auto=format&fit=crop&w=1000&q=80"
+        imageSrc={panchakarmaImg}
       />
 
       {/* OPD, IPD, Preventive Care */}

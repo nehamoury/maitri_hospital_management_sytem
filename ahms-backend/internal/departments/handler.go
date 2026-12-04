@@ -26,6 +26,7 @@ func toResponse(d *models.Department) DepartmentResponse {
 		Code:        d.Code,
 		Name:        d.Name,
 		Type:        d.Type,
+		RoomNo:      d.RoomNo,
 		Description: d.Description,
 		DefaultFee:  d.DefaultFee,
 		IsActive:    d.IsActive,

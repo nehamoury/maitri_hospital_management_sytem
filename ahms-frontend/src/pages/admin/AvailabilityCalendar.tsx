@@ -108,6 +108,12 @@ export default function AvailabilityCalendar() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [viewMode, setViewMode] = useState<'calendar' | 'list'>('calendar')
+  const [listPage, setListPage] = useState(1)
+  const LIST_PAGE_SIZE = 15
+
+  useEffect(() => {
+    setListPage(1)
+  }, [doctorId, viewMonth, viewMode])
 
   useEffect(() => {
     if (isDoctor) return
@@ -569,7 +575,9 @@ export default function AvailabilityCalendar() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {entries.map((e, i) => {
+                {entries
+                  .slice((Math.min(listPage, Math.max(1, Math.ceil(entries.length / LIST_PAGE_SIZE))) - 1) * LIST_PAGE_SIZE, Math.min(listPage, Math.max(1, Math.ceil(entries.length / LIST_PAGE_SIZE))) * LIST_PAGE_SIZE)
+                  .map((e, i) => {
                   const meta = statusMeta(e.status)
                   return (
                     <tr key={`${e.doctor_id}-${e.date}-${i}`} className="hover:bg-muted/20">
@@ -589,6 +597,42 @@ export default function AvailabilityCalendar() {
               </tbody>
             </table>
           </div>
+          {(() => {
+            const totalPages = Math.max(1, Math.ceil(entries.length / LIST_PAGE_SIZE))
+            const currentPage = Math.min(listPage, totalPages)
+            return (
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3 text-xs text-muted-foreground">
+                <span>
+                  Showing{' '}
+                  <strong className="text-foreground">
+                    {(currentPage - 1) * LIST_PAGE_SIZE + 1}–{Math.min(currentPage * LIST_PAGE_SIZE, entries.length)}
+                  </strong>{' '}
+                  of <strong className="text-foreground">{entries.length}</strong> entries
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={currentPage <= 1}
+                    onClick={() => setListPage((p) => Math.max(1, p - 1))}
+                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-card px-2.5 font-semibold text-foreground hover:bg-muted disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" /> Prev
+                  </button>
+                  <span className="px-2 font-semibold text-foreground">
+                    Page {currentPage} of {totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={currentPage >= totalPages}
+                    onClick={() => setListPage((p) => Math.min(totalPages, p + 1))}
+                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-card px-2.5 font-semibold text-foreground hover:bg-muted disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    Next <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            )
+          })()}
         </Card>
       )}
     </div>

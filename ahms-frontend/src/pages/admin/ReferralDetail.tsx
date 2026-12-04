@@ -191,11 +191,13 @@ export default function ReferralDetail() {
             title="Source Encounter History"
             subtitle={`${new Date(src.visit_date).toLocaleDateString()} • ${src.department_name} • ${src.doctor_name}`}
             action={
-              <Link to={`/admin/encounters/${src.encounter_id}/consultation`}>
-                <Button variant="secondary" className="text-xs">
-                  Open Encounter
-                </Button>
-              </Link>
+              <Can permission="consultation.view">
+                <Link to={`/admin/encounters/${src.encounter_id}/consultation`}>
+                  <Button variant="secondary" className="text-xs">
+                    Open Encounter
+                  </Button>
+                </Link>
+              </Can>
             }
           />
           <div className="space-y-4 p-5">

@@ -20,7 +20,9 @@ import {
   ExternalLink,
   MapPin,
   Building2,
-  ChevronDown
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react'
 
 interface Ward {
@@ -116,6 +118,12 @@ export default function Wards() {
   const [departmentFilter, setDepartmentFilter] = useState('ALL')
   const [statusFilter, setStatusFilter] = useState('ALL')
   const [typeFilter, setTypeFilter] = useState('ALL')
+  const [page, setPage] = useState(1)
+  const PAGE_SIZE = 10
+
+  useEffect(() => {
+    setPage(1)
+  }, [searchQuery, departmentFilter, statusFilter, typeFilter])
 
   // Modals state
   const [showWardModal, setShowWardModal] = useState(false)
@@ -289,6 +297,13 @@ export default function Wards() {
       return true
     })
   }, [allRooms, departmentFilter, statusFilter, typeFilter, searchQuery])
+
+  const totalPages = Math.max(1, Math.ceil(filteredRooms.length / PAGE_SIZE))
+  const currentPage = Math.min(page, totalPages)
+  const paginatedRooms = useMemo(() => {
+    const start = (currentPage - 1) * PAGE_SIZE
+    return filteredRooms.slice(start, start + PAGE_SIZE)
+  }, [filteredRooms, currentPage])
 
   // Clear filters
   const resetFilters = () => {
@@ -745,30 +760,30 @@ export default function Wards() {
               </div>
 
               <div className="overflow-x-auto touch-pan-x">
-                <table className="w-full text-left border-collapse whitespace-nowrap">
+                <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                    <th className="px-5 py-3.5">Room / Bed No</th>
-                    <th className="px-5 py-3.5">Department</th>
-                    <th className="px-5 py-3.5">Room Type</th>
-                    <th className="px-5 py-3.5">Floor / Ward</th>
-                    <th className="px-5 py-3.5">Room Status</th>
-                    <th className="px-5 py-3.5">Assigned Doctor</th>
-                    <th className="px-5 py-3.5">Patient Details</th>
-                    <th className="px-5 py-3.5 text-right">Actions</th>
+                    <th className="px-3 py-3 whitespace-nowrap">Room / Bed</th>
+                    <th className="px-3 py-3">Department</th>
+                    <th className="px-3 py-3 whitespace-nowrap">Room Type</th>
+                    <th className="px-3 py-3">Floor / Ward</th>
+                    <th className="px-3 py-3 whitespace-nowrap">Status</th>
+                    <th className="px-3 py-3">Doctor</th>
+                    <th className="px-3 py-3">Patient</th>
+                    <th className="px-3 py-3 text-right whitespace-nowrap">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70 text-sm">
-                  {filteredRooms.map((room) => (
+                  {paginatedRooms.map((room) => (
                     <tr
                       key={room.bedId}
                       className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
                     >
                       {/* Room / Bed Number */}
-                      <td className="px-5 py-3.5 font-bold font-mono text-slate-900 dark:text-white">
+                      <td className="px-3 py-3 font-bold font-mono text-slate-900 dark:text-white whitespace-nowrap">
                         <div className="flex items-center gap-2">
                           <div
-                            className={`grid h-7 w-7 place-items-center rounded-lg ${
+                            className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg ${
                               room.status === 'AVAILABLE'
                                 ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400'
                                 : room.status === 'OCCUPIED'
@@ -783,18 +798,18 @@ export default function Wards() {
                       </td>
 
                       {/* Department */}
-                      <td className="px-5 py-3.5 font-semibold text-slate-800 dark:text-slate-200">
+                      <td className="px-3 py-3 font-semibold text-slate-800 dark:text-slate-200 text-xs">
                         <span className="inline-flex items-center gap-1.5">
-                          <span className="h-2 w-2 rounded-full bg-teal-600 dark:bg-teal-400"></span>
+                          <span className="h-2 w-2 shrink-0 rounded-full bg-teal-600 dark:bg-teal-400"></span>
                           {room.departmentName?.toUpperCase()}
                         </span>
                       </td>
 
                       {/* Room Type */}
-                      <td className="px-5 py-3.5 text-xs">{roomTypeBadge(room.bedType)}</td>
+                      <td className="px-3 py-3 text-xs whitespace-nowrap">{roomTypeBadge(room.bedType)}</td>
 
                       {/* Floor / Ward */}
-                      <td className="px-5 py-3.5">
+                      <td className="px-3 py-3">
                         <div className="text-xs">
                           <p className="font-semibold text-slate-700 dark:text-slate-300">{room.floor}</p>
                           <p className="text-[11px] text-slate-400 font-mono mt-0.5">{room.wardName}</p>
@@ -802,10 +817,10 @@ export default function Wards() {
                       </td>
 
                       {/* Room Status Badge */}
-                      <td className="px-5 py-3.5">{statusBadge(room.status)}</td>
+                      <td className="px-3 py-3 whitespace-nowrap">{statusBadge(room.status)}</td>
 
                       {/* Assigned Doctor */}
-                      <td className="px-5 py-3.5">
+                      <td className="px-3 py-3">
                         {room.doctorName ? (
                           <Link
                             to={room.doctorId ? `/admin/doctors/${room.doctorId}` : '/admin/doctors'}
@@ -821,7 +836,7 @@ export default function Wards() {
                       </td>
 
                       {/* Patient Details */}
-                      <td className="px-5 py-3.5">
+                      <td className="px-3 py-3">
                         {room.patientName ? (
                           <Link
                             to={`/admin/patients/${room.patientId}`}
@@ -840,7 +855,7 @@ export default function Wards() {
                       </td>
 
                       {/* Actions */}
-                      <td className="px-5 py-3.5 text-right">
+                      <td className="px-3 py-3 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5">
                           {/* If occupied, quick link to admission */}
                           {room.admissionId && (
@@ -882,6 +897,38 @@ export default function Wards() {
                 </tbody>
               </table>
             </div>
+
+              {/* Pagination Footer */}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 dark:border-slate-800 px-4 py-3 text-xs text-slate-600 dark:text-slate-400">
+                <span>
+                  Showing{' '}
+                  <strong className="text-slate-800 dark:text-slate-200">
+                    {(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, filteredRooms.length)}
+                  </strong>{' '}
+                  of <strong className="text-slate-800 dark:text-slate-200">{filteredRooms.length}</strong> beds
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={currentPage <= 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" /> Prev
+                  </button>
+                  <span className="px-2 font-semibold text-slate-700 dark:text-slate-200">
+                    Page {currentPage} of {totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={currentPage >= totalPages}
+                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    Next <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
             </>
           )}
         </div>

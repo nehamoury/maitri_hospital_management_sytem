@@ -68,6 +68,7 @@ func (s *service) Create(req CreateDepartmentRequest) (*models.Department, error
 		Code:        code,
 		Name:        req.Name,
 		Type:        req.Type,
+		RoomNo:      strings.TrimSpace(req.RoomNo),
 		Description: req.Description,
 		DefaultFee:  req.DefaultFee,
 		IsActive:    true,
@@ -111,6 +112,7 @@ func (s *service) Update(id uuid.UUID, req UpdateDepartmentRequest) (*models.Dep
 	dept.Code = code
 	dept.Name = req.Name
 	dept.Type = req.Type
+	dept.RoomNo = strings.TrimSpace(req.RoomNo)
 	dept.Description = req.Description
 	dept.DefaultFee = req.DefaultFee
 	if req.IsActive != nil {

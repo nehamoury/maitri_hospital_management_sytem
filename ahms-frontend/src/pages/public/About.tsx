@@ -4,6 +4,7 @@ import { PageHero, Section } from '../../design-system/Layout'
 import { fadeUp, viewportOpts } from '../../design-system/animations'
 import { SEO } from '../../components/SEO'
 import campusGrowthImg from '../../assets/campus_growth.jpg'
+import herbsImg from '../../assets/herbs.jpg'
 
 function Reveal({ children, delay = 0, className = '' }: { children: React.ReactNode; delay?: number; className?: string }) {
   return (
@@ -79,7 +80,7 @@ export default function About() {
           </Reveal>
           <Reveal delay={120}>
             <img
-              src="https://images.unsplash.com/photo-1596040033229-a9821ebd058d?ixlib=rb-4.0.3&auto=format&fit=crop&w=1600&q=80"
+              src={herbsImg}
               alt="Ayurvedic herbs and brass mortar"
               loading="lazy"
               className="w-full rounded-[2rem] object-cover shadow-xl hover:-translate-y-2 transition-transform duration-500"

@@ -1,7 +1,7 @@
 import { useEffect, useState, useMemo } from 'react'
 import { Link, useSearchParams, useNavigate } from 'react-router-dom'
 import { api, errorMessage, openDocPrint } from '../../lib/api'
-import { Can } from '../../lib/can'
+import { Can, useCan } from '../../lib/can'
 import { Card, CardHeader, Badge, Table, EmptyState, Spinner, PageHeader, Button, Select, Input, Field } from '../../components/ui'
 import { Printer, ArrowLeft, ArrowRight, Clock, CheckCircle2, AlertCircle, ArrowLeftRight } from 'lucide-react'
 
@@ -55,6 +55,8 @@ const statusColor = (s: string) =>
 export default function Referrals() {
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
+  const { can } = useCan()
+  const canViewConsult = can('consultation.view')
   const [incoming, setIncoming] = useState<ReferralItem[] | null>(null)
   const [patients, setPatients] = useState<Patient[]>([])
   const [encounters, setEncounters] = useState<Encounter[]>([])
@@ -174,7 +176,7 @@ export default function Referrals() {
               variant="secondary"
               onClick={() => {
                 const encId = searchParams.get('encounter_id')
-                if (encId) {
+                if (encId && canViewConsult) {
                   navigate(`/admin/encounters/${encId}/consultation`)
                 } else {
                   navigate(-1)
@@ -183,7 +185,7 @@ export default function Referrals() {
               className="!gap-1.5 text-xs sm:text-sm"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              {searchParams.get('encounter_id') ? 'Back to Consultation' : 'Back'}
+              {searchParams.get('encounter_id') && canViewConsult ? 'Back to Consultation' : 'Back'}
             </Button>
             <Button variant={tab === 'incoming' ? 'primary' : 'secondary'} onClick={() => setTab('incoming')} className="!gap-1.5 text-xs sm:text-sm">
               Incoming Referrals

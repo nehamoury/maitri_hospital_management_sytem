@@ -5,6 +5,15 @@ import { SEO } from '../../components/SEO'
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
 import { X } from 'lucide-react'
 import herbsImg from '../../assets/herbs.jpg'
+import panchakarmaImg from '../../assets/panchakarma.jpg'
+import treatmentRoomImg from '../../assets/hero_treatment_room.png'
+import blogYogaImg from '../../assets/blog_yoga.jpg'
+import campusImg from '../../assets/gallery/campus.jpg'
+import herbalGardenImg from '../../assets/gallery/herbal-garden.jpg'
+import auditoriumImg from '../../assets/gallery/auditorium.jpg'
+import libraryImg from '../../assets/gallery/library.jpg'
+import classroomImg from '../../assets/gallery/classroom.jpg'
+import computerLabImg from '../../assets/gallery/computer-lab.jpg'
 
 export default function Gallery() {
   const [activeCategory, setActiveCategory] = useState('All')
@@ -13,15 +22,19 @@ export default function Gallery() {
   const closeBtnRef = useRef<HTMLButtonElement>(null)
   const prevFocusRef = useRef<HTMLElement | null>(null)
 
-  const categories = ['All', 'Hospital', 'Treatments', 'Herbal Garden', 'Events']
+  const categories = ['All', 'Campus & Hospital', 'Treatments', 'Herbal Garden', 'College & Labs']
 
   const images = [
-    { id: 1, category: 'Hospital', src: 'https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?ixlib=rb-4.0.3&auto=format&fit=crop&w=1200&q=80', alt: 'Hospital Exterior' },
-    { id: 2, category: 'Treatments', src: 'https://images.unsplash.com/photo-1544367567-0f2fcb009e0b?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80', alt: 'Panchakarma Therapy' },
-    { id: 3, category: 'Hospital', src: 'https://images.unsplash.com/photo-1586773860418-d37222d8fce3?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80', alt: 'Consultation Room' },
-    { id: 4, category: 'Herbal Garden', src: herbsImg, alt: 'Medicinal Plants' },
-    { id: 5, category: 'Events', src: 'https://images.unsplash.com/photo-1542840410-3092f99611a3?ixlib=rb-4.0.3&auto=format&fit=crop&w=1200&q=80', alt: 'Yoga Session' },
-    { id: 6, category: 'Treatments', src: 'https://images.unsplash.com/photo-1600334089648-b0d9d3028eb2?ixlib=rb-4.0.3&auto=format&fit=crop&w=1600&q=80', alt: 'Herbal Medicine Preparation' },
+    { id: 1, category: 'Campus & Hospital', src: campusImg, alt: 'Maitri College & Hospital Campus' },
+    { id: 2, category: 'Treatments', src: panchakarmaImg, alt: 'Classical Panchakarma Therapy' },
+    { id: 3, category: 'Campus & Hospital', src: treatmentRoomImg, alt: 'Ayurvedic Therapy & Consultation Suite' },
+    { id: 4, category: 'Herbal Garden', src: herbalGardenImg, alt: 'Campus Medicinal Herbal Garden' },
+    { id: 5, category: 'College & Labs', src: auditoriumImg, alt: 'Academic Auditorium & Seminar Hall' },
+    { id: 6, category: 'Treatments', src: herbsImg, alt: 'Ayurvedic Herbs & Brass Mortar' },
+    { id: 7, category: 'College & Labs', src: libraryImg, alt: 'Central Library & Reading Room' },
+    { id: 8, category: 'College & Labs', src: classroomImg, alt: 'Ayurvedic & Pharmacy Lecture Classroom' },
+    { id: 9, category: 'College & Labs', src: computerLabImg, alt: 'Digital E-Library & Research Lab' },
+    { id: 10, category: 'Treatments', src: blogYogaImg, alt: 'Therapeutic Yoga & Pranayama Session' },
   ]
 
   const filteredImages = activeCategory === 'All' ? images : images.filter(img => img.category === activeCategory)

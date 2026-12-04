@@ -1,5 +1,6 @@
 import { PageHero, InfoSection, CTASection } from '../../design-system/Layout'
 import { motion, useReducedMotion } from 'framer-motion'
+import blogHerbsImg from '../../assets/blog_herbs.jpg'
 import { viewportOpts } from '../../design-system/animations'
 import { Link } from 'react-router-dom'
 import { SEO } from '../../components/SEO'
@@ -114,7 +115,7 @@ export default function Research() {
             </p>
           </>
         }
-        imageSrc="https://images.unsplash.com/photo-1532094349884-543bc11b234d?ixlib=rb-4.0.3&auto=format&fit=crop&w=1000&q=80"
+        imageSrc={blogHerbsImg}
       />
 
       {/* Premium Research Areas Section */}

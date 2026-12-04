@@ -10,13 +10,13 @@ export function ReportTable({ table }: ReportTableProps) {
 
   return (
     <Card className="overflow-hidden border-teal-200/70 shadow-sm dark:border-slate-800">
-      <div className="border-b border-teal-100 bg-gradient-to-r from-teal-50/80 via-emerald-50/50 to-transparent px-5 py-3.5 dark:border-slate-800 dark:from-teal-950/30">
+      <div className="border-b border-teal-100 bg-gradient-to-r from-teal-50/80 via-emerald-50/50 to-transparent px-5 py-3.5 dark:border-slate-800 dark:from-teal-950/40 dark:via-emerald-950/20 dark:to-transparent">
         <CardHeader title={table.title} />
       </div>
       <div className="p-0">
         <div className="overflow-x-auto touch-pan-x">
           <table className="w-full text-left text-sm text-foreground">
-            <thead className="bg-gradient-to-r from-teal-700 to-emerald-600 text-[11px] uppercase tracking-wider text-white">
+            <thead className="bg-gradient-to-r from-teal-700 to-emerald-600 dark:from-teal-900 dark:to-emerald-800 text-[11px] uppercase tracking-wider text-white">
               <tr>
                 {table.columns.map((col, idx) => (
                   <th key={idx} className="px-6 py-3 font-bold whitespace-nowrap">

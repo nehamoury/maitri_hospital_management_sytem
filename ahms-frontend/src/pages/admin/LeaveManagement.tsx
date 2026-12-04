@@ -80,7 +80,7 @@ export default function LeaveManagement() {
 
   const [doctors, setDoctors] = useState<Doctor[]>([])
   const [allLeaves, setAllLeaves] = useState<Leave[]>([])
-  const [tab, setTab] = useState<'PENDING' | 'APPROVED' | 'REJECTED'>('PENDING')
+  const [tab, setTab] = useState<'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED'>('ALL')
   const [searchQuery, setSearchQuery] = useState('')
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
@@ -145,13 +145,13 @@ export default function LeaveManagement() {
       else if (l.status === 'APPROVED') approved++
       else if (l.status === 'REJECTED') rejected++
     }
-    return { pending, approved, rejected }
+    return { all: allLeaves.length, pending, approved, rejected }
   }, [allLeaves])
 
   const filteredLeaves = useMemo(() => {
     const q = searchQuery.toLowerCase().trim()
     return allLeaves.filter((l) => {
-      if (l.status !== tab) return false
+      if (tab !== 'ALL' && l.status !== tab) return false
       if (!q) return true
       return (
         l.doctor_name?.toLowerCase().includes(q) ||
@@ -319,6 +319,7 @@ export default function LeaveManagement() {
         <div className="inline-flex flex-wrap rounded-xl border border-border bg-muted/30 p-1 self-start max-w-full">
           {(
             [
+              { key: 'ALL', label: 'All', count: counts.all },
               { key: 'PENDING', label: 'Pending', count: counts.pending },
               { key: 'APPROVED', label: 'Approved', count: counts.approved },
               { key: 'REJECTED', label: 'Rejected', count: counts.rejected },

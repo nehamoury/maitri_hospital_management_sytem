@@ -2226,16 +2226,16 @@ export default function PatientDetail() {
 
             {/* Appointments Cards Feed */}
             {filteredPatientAppointments.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-12 px-4 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-850 text-center">
-                <div className="w-12 h-12 rounded-2xl bg-teal-50 dark:bg-teal-950/60 text-teal-600 flex items-center justify-center mb-3">
+              <div className="flex flex-col items-center justify-center py-12 px-4 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 text-center">
+                <div className="w-12 h-12 rounded-2xl bg-teal-50 dark:bg-teal-950/60 text-teal-600 dark:text-teal-400 flex items-center justify-center mb-3">
                   <Calendar className="h-6 w-6" />
                 </div>
-                <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">
+                <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">
                   {appointmentFilter === 'ALL'
                     ? 'No appointments found'
                     : `No ${appointmentFilter.toLowerCase()} appointments`}
                 </h3>
-                <p className="text-xs text-slate-400 dark:text-slate-500 mt-1 max-w-sm">
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm">
                   {appointmentFilter === 'ALL'
                     ? 'This patient has no appointments scheduled yet. Click below to schedule their first OPD visit.'
                     : `There are currently no appointments matching "${appointmentFilter}".`}

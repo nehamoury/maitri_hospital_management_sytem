@@ -6,6 +6,7 @@ type CreateDepartmentRequest struct {
 	Code        string  `json:"code" binding:"omitempty,max=20"`
 	Name        string  `json:"name" binding:"required,min=2,max=150"`
 	Type        string  `json:"type" binding:"required"`
+	RoomNo      string  `json:"room_no" binding:"omitempty,max=100"`
 	Description string  `json:"description" binding:"max=1000"`
 	DefaultFee  float64 `json:"default_fee" binding:"min=0"`
 }
@@ -15,6 +16,7 @@ type UpdateDepartmentRequest struct {
 	Code        string  `json:"code" binding:"omitempty,max=20"`
 	Name        string  `json:"name" binding:"required,min=2,max=150"`
 	Type        string  `json:"type" binding:"required"`
+	RoomNo      string  `json:"room_no" binding:"omitempty,max=100"`
 	Description string  `json:"description" binding:"max=1000"`
 	DefaultFee  float64 `json:"default_fee" binding:"min=0"`
 	IsActive    *bool   `json:"is_active" binding:"required"`
@@ -26,6 +28,7 @@ type DepartmentResponse struct {
 	Code        string  `json:"code"`
 	Name        string  `json:"name"`
 	Type        string  `json:"type"`
+	RoomNo      string  `json:"room_no"`
 	Description string  `json:"description"`
 	DefaultFee  float64 `json:"default_fee"`
 	IsActive    bool    `json:"is_active"`

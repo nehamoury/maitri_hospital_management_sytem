@@ -29,6 +29,7 @@ type Department struct {
 	Code        string  `gorm:"type:varchar(20);uniqueIndex" json:"code"`
 	Name        string  `gorm:"type:varchar(150);uniqueIndex;not null" json:"name"`
 	Type        string  `gorm:"type:varchar(30);not null;default:'OPD'" json:"type"`
+	RoomNo      string  `gorm:"type:varchar(100)" json:"room_no"`
 	Description string  `gorm:"type:text" json:"description"`
 	DefaultFee  float64 `gorm:"type:numeric(10,2);default:0" json:"default_fee"`
 	IsActive    bool    `gorm:"default:true" json:"is_active"`

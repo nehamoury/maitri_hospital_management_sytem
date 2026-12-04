@@ -11,6 +11,7 @@ interface Department {
   code: string
   name: string
   type: string
+  room_no?: string
   description: string
   default_fee: number
   is_active: boolean
@@ -39,6 +40,7 @@ export default function Departments() {
   const [formName, setFormName] = useState('')
   const [formCode, setFormCode] = useState('')
   const [formType, setFormType] = useState('OPD')
+  const [formRoomNo, setFormRoomNo] = useState('')
   const [formFee, setFormFee] = useState('')
   const [formDescription, setFormDescription] = useState('')
   const [formIsActive, setFormIsActive] = useState(true)
@@ -64,6 +66,7 @@ export default function Departments() {
         name: formName.trim().toUpperCase(),
         code: formCode.trim().toUpperCase(),
         type: formType,
+        room_no: formRoomNo.trim(),
         description: formDescription,
         default_fee: Number(formFee || 0),
       }
@@ -88,6 +91,7 @@ export default function Departments() {
     setFormName('')
     setFormCode('')
     setFormType('OPD')
+    setFormRoomNo('')
     setFormFee('')
     setFormDescription('')
     setFormIsActive(true)
@@ -98,6 +102,7 @@ export default function Departments() {
     setFormName(d.name)
     setFormCode(d.code || '')
     setFormType(d.type || 'Clinical')
+    setFormRoomNo(d.room_no || '')
     setFormFee(d.default_fee ? String(d.default_fee) : '')
     setFormDescription(d.description || '')
     setFormIsActive(d.is_active)
@@ -230,17 +235,25 @@ export default function Departments() {
                     </Select>
                   </Field>
                 ) : (
-                  <Field label="Default Fee (₹)">
+                  <Field label="Room Number">
                     <Input
-                      type="number"
-                      min="0"
-                      value={formFee}
-                      onChange={(e) => setFormFee(e.target.value)}
-                      placeholder="0"
+                      value={formRoomNo}
+                      onChange={(e) => setFormRoomNo(e.target.value)}
+                      placeholder="e.g. Room No. 01"
                     />
                   </Field>
                 )}
               </div>
+
+              {editingId && (
+                <Field label="Room Number">
+                  <Input
+                    value={formRoomNo}
+                    onChange={(e) => setFormRoomNo(e.target.value)}
+                    placeholder="e.g. Room No. 01 (Ground Floor)"
+                  />
+                </Field>
+              )}
 
               <Field label="Brief Description">
                 <Input
@@ -313,7 +326,7 @@ export default function Departments() {
         ) : processedDepartments.length === 0 ? (
           <EmptyState message="No departments registered" />
         ) : (
-          <Table headers={['Code', 'Name', 'Type', 'Practitioners Assigned', 'Status', '']}>
+          <Table headers={['Code', 'Name', 'Type', 'Room No.', 'Practitioners', 'Status', '']}>
             {processedDepartments.map((d) => (
               <tr key={d.id} className="hover:bg-muted/30 transition-colors">
                 <td className="px-4 py-3 text-sm font-semibold text-primary">
@@ -321,6 +334,7 @@ export default function Departments() {
                 </td>
                 <td className="px-4 py-3 font-semibold text-foreground text-sm uppercase tracking-wide">{d.name.toUpperCase()}</td>
                 <td className="px-4 py-3 text-muted-foreground text-sm">{d.type || '—'}</td>
+                <td className="px-4 py-3 text-sm text-foreground">{d.room_no || '—'}</td>
                 <td className="px-4 py-3 text-foreground font-medium text-sm">{d.doctorCount}</td>
                 <td className="px-4 py-3">
                   <Badge color={d.is_active ? 'green' : 'red'}>{d.is_active ? 'ACTIVE' : 'INACTIVE'}</Badge>

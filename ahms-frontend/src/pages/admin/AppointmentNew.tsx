@@ -50,6 +50,7 @@ interface Doctor {
 interface Department {
   id: string
   name: string
+  room_no?: string
 }
 
 interface AvailabilityInfo {
@@ -377,7 +378,7 @@ export default function AppointmentNew() {
       const created = res.data?.data
 
       const deptName = selectedDoctor?.department_name || selectedDepartment?.name || 'Ayurveda General OPD'
-      const roomText = getOpdRoomByDept(deptName, selectedDoctor?.room_no)
+      const roomText = getOpdRoomByDept(deptName, selectedDoctor?.room_no || selectedDepartment?.room_no)
 
       const slipData: AppointmentSlipData & { room_text: string } = {
         id: created?.id,
@@ -794,7 +795,7 @@ export default function AppointmentNew() {
                         ओपीडी रूम (Consultation Room Number):
                       </span>
                       <span className="ml-1.5 font-extrabold text-amber-950 dark:text-amber-100 text-sm">
-                        {getOpdRoomByDept(selectedDoctor.department_name || selectedDepartment?.name, selectedDoctor.room_no)}
+                        {getOpdRoomByDept(selectedDoctor.department_name || selectedDepartment?.name, selectedDoctor.room_no || selectedDepartment?.room_no)}
                       </span>
                     </div>
                   </div>

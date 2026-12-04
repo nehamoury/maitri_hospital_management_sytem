@@ -129,7 +129,17 @@ export async function printPatientSlip(patient: PatientSlipData) {
   }
 
   if (fullPatient.department_name && !fullPatient.room_no) {
-    fullPatient.room_no = getOpdRoomByDept(fullPatient.department_name)
+    let deptRoom: string | undefined
+    try {
+      const deptRes = await api.get<{ data: { name: string; room_no?: string }[] }>('/departments')
+      const match = (deptRes.data?.data || []).find(
+        (d) => d.name?.toUpperCase() === fullPatient.department_name?.toUpperCase(),
+      )
+      deptRoom = match?.room_no
+    } catch {
+      // ignore and fall back to default mapping
+    }
+    fullPatient.room_no = getOpdRoomByDept(fullPatient.department_name, deptRoom)
   }
 
   const w = window.open('', '_blank', 'width=860,height=980')

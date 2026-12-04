@@ -92,29 +92,29 @@ export default function Profile() {
 
   return (
     <div className="mx-auto max-w-4xl">
-      <div className="mb-8 flex items-center justify-between">
+      <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900" style={{ fontFamily: "'Poppins', sans-serif" }}>Account Settings</h1>
-          <p className="text-sm text-slate-500 mt-1">Manage your personal information and security preferences.</p>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground" style={{ fontFamily: "'Poppins', sans-serif" }}>Account Settings</h1>
+          <p className="text-sm text-muted-foreground mt-1">Manage your personal information and security preferences.</p>
         </div>
-        <div className="flex items-center gap-2 rounded-full bg-emerald-50 px-4 py-2 border border-emerald-100 shadow-sm">
-          <ShieldCheck className="h-5 w-5 text-emerald-600" />
-          <span className="text-sm font-semibold text-emerald-700 uppercase tracking-wide">{profile.role_name}</span>
+        <div className="flex items-center gap-2 rounded-full bg-emerald-50 dark:bg-emerald-950/50 px-4 py-2 border border-emerald-200 dark:border-emerald-800/60 shadow-sm">
+          <ShieldCheck className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
+          <span className="text-sm font-semibold text-emerald-700 dark:text-emerald-300 uppercase tracking-wide">{profile.role_name}</span>
         </div>
       </div>
 
       <div className="grid gap-8 lg:grid-cols-3">
         {/* Left Column: Personal Info */}
         <div className="lg:col-span-2 space-y-8">
-          <Card className="overflow-hidden border-0 shadow-sm ring-1 ring-slate-200/50">
-            <div className="bg-gradient-to-r from-slate-50 to-white px-6 py-5 border-b border-slate-100">
+          <Card className="overflow-hidden border border-border shadow-sm">
+            <div className="bg-muted/40 dark:bg-slate-900/60 px-6 py-5 border-b border-border">
               <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400">
                   <User className="h-5 w-5" />
                 </div>
                 <div>
-                  <h2 className="text-lg font-semibold text-slate-800">Personal Information</h2>
-                  <p className="text-xs text-slate-500">This information is visible to other staff members.</p>
+                  <h2 className="text-lg font-semibold text-foreground">Personal Information</h2>
+                  <p className="text-xs text-muted-foreground">This information is visible to other staff members.</p>
                 </div>
               </div>
             </div>
@@ -168,7 +168,7 @@ export default function Profile() {
                 </div>
               </div>
 
-              <div className="mt-8 flex items-center justify-between border-t border-slate-100 pt-5">
+              <div className="mt-8 flex items-center justify-between border-t border-border pt-5">
                 <div className="h-5">
                   {msg && (
                     <div className={`flex items-center gap-2 text-sm font-medium ${msg.includes('success') ? 'text-emerald-600' : 'text-rose-600'}`}>
@@ -187,15 +187,15 @@ export default function Profile() {
 
         {/* Right Column: Security */}
         <div className="space-y-8">
-          <Card className="overflow-hidden border-0 shadow-sm ring-1 ring-slate-200/50">
-            <div className="bg-gradient-to-r from-slate-50 to-white px-6 py-5 border-b border-slate-100">
+          <Card className="overflow-hidden border border-border shadow-sm">
+            <div className="bg-muted/40 dark:bg-slate-900/60 px-6 py-5 border-b border-border">
               <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-rose-50 text-rose-600">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400">
                   <Lock className="h-5 w-5" />
                 </div>
                 <div>
-                  <h2 className="text-lg font-semibold text-slate-800">Security</h2>
-                  <p className="text-xs text-slate-500">Update your password</p>
+                  <h2 className="text-lg font-semibold text-foreground">Security</h2>
+                  <p className="text-xs text-muted-foreground">Update your password</p>
                 </div>
               </div>
             </div>

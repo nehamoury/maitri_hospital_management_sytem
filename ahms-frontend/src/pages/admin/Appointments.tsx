@@ -79,6 +79,7 @@ interface Department {
   code: string
   name: string
   type: string
+  room_no?: string
 }
 
 const TIME_SLOTS = [
@@ -358,7 +359,7 @@ export default function Appointments() {
       specialization: doc?.specialization,
       consultation_fee: 0,
       reason: appt.reason,
-      room_no: doc?.room_no,
+      room_no: doc?.room_no || departments.find((d) => d.id === doc?.department_id || d.name === doc?.department_name)?.room_no,
     }
     printAppointmentSlip(slipData)
   }
@@ -1765,7 +1766,7 @@ export default function Appointments() {
                   <button
                     type="button"
                     onClick={() => handlePrint(viewingAppt)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-100 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer"
                   >
                     <Printer className="h-3.5 w-3.5" /> Print Slip
                   </button>

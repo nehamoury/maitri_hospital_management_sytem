@@ -917,12 +917,14 @@ export default function Patients() {
                               Doctor: {enc.doctor_name || 'Assigned Doctor'} {enc.department_name ? `• ${enc.department_name}` : ''}
                             </p>
                           </div>
-                          <Link
-                            to={`/admin/encounters/${enc.id}/consultation`}
-                            className="shrink-0 self-start sm:self-center px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 font-semibold text-slate-700 dark:text-slate-200"
-                          >
-                            View Consultation
-                          </Link>
+                          <Can permission="consultation.view">
+                            <Link
+                              to={`/admin/encounters/${enc.id}/consultation`}
+                              className="shrink-0 self-start sm:self-center px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 font-semibold text-slate-700 dark:text-slate-200"
+                            >
+                              View Consultation
+                            </Link>
+                          </Can>
                         </div>
                       ))}
                     </div>

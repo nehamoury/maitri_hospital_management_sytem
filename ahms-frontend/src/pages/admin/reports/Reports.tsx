@@ -500,36 +500,36 @@ export default function Reports() {
               {/* TAB 9: REFERRALS & AFFILIATES */}
               {activeTab === 'referrals' && (
                 <>
-                  <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-                    <Card className="p-4 shadow-sm border-border">
+                  <div className="grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4">
+                    <Card className="p-3.5 sm:p-4 shadow-sm border-blue-200/80 dark:border-blue-900/60 bg-gradient-to-br from-blue-50/70 to-card dark:from-blue-950/30 dark:to-card">
                       <div className="flex items-center gap-3">
-                        <div className="p-2.5 rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400">
-                          <ArrowLeftRight size={20} />
+                        <div className="p-2.5 rounded-xl bg-blue-100 text-blue-600 dark:bg-blue-900/60 dark:text-blue-300 shrink-0">
+                          <ArrowLeftRight size={18} />
                         </div>
-                        <div>
-                          <p className="text-[10px] font-bold uppercase text-muted-foreground">Total Referrals</p>
+                        <div className="min-w-0">
+                          <p className="text-[10px] font-bold uppercase text-blue-700/80 dark:text-blue-300/80 truncate">Total Referrals</p>
                           <p className="text-xl font-bold text-foreground mt-0.5">{reportData.created ?? 0}</p>
                         </div>
                       </div>
                     </Card>
-                    <Card className="p-4 shadow-sm border-border">
+                    <Card className="p-3.5 sm:p-4 shadow-sm border-amber-200/80 dark:border-amber-900/60 bg-gradient-to-br from-amber-50/70 to-card dark:from-amber-950/30 dark:to-card">
                       <div className="flex items-center gap-3">
-                        <div className="p-2.5 rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950/40 dark:text-amber-400">
-                          <AlertTriangle size={20} />
+                        <div className="p-2.5 rounded-xl bg-amber-100 text-amber-600 dark:bg-amber-900/60 dark:text-amber-300 shrink-0">
+                          <AlertTriangle size={18} />
                         </div>
-                        <div>
-                          <p className="text-[10px] font-bold uppercase text-muted-foreground">Pending Review</p>
+                        <div className="min-w-0">
+                          <p className="text-[10px] font-bold uppercase text-amber-700/80 dark:text-amber-300/80 truncate">Pending Review</p>
                           <p className="text-xl font-bold text-foreground mt-0.5">{reportData.pending ?? 0}</p>
                         </div>
                       </div>
                     </Card>
-                    <Card className="p-4 shadow-sm border-border col-span-2 md:col-span-1">
+                    <Card className="p-3.5 sm:p-4 shadow-sm border-emerald-200/80 dark:border-emerald-900/60 bg-gradient-to-br from-emerald-50/70 to-card dark:from-emerald-950/30 dark:to-card col-span-2 md:col-span-1">
                       <div className="flex items-center gap-3">
-                        <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400">
-                          <CheckCircle2 size={20} />
+                        <div className="p-2.5 rounded-xl bg-emerald-100 text-emerald-600 dark:bg-emerald-900/60 dark:text-emerald-300 shrink-0">
+                          <CheckCircle2 size={18} />
                         </div>
-                        <div>
-                          <p className="text-[10px] font-bold uppercase text-muted-foreground">Completed Referrals</p>
+                        <div className="min-w-0">
+                          <p className="text-[10px] font-bold uppercase text-emerald-700/80 dark:text-emerald-300/80 truncate">Completed Referrals</p>
                           <p className="text-xl font-bold text-foreground mt-0.5">{reportData.completed ?? 0}</p>
                         </div>
                       </div>

@@ -14,6 +14,7 @@ export default function DepartmentNew() {
     name: '',
     code: '',
     type: 'Clinical',
+    room_no: '',
     description: '',
     default_fee: '0',
     is_active: true,
@@ -30,6 +31,7 @@ export default function DepartmentNew() {
         name: nameUpper,
         code: form.code.trim().toUpperCase() || undefined,
         type: form.type,
+        room_no: form.room_no.trim(),
         description: form.description.trim(),
         default_fee: Number(form.default_fee) || 0,
         is_active: form.is_active,
@@ -118,14 +120,12 @@ export default function DepartmentNew() {
               </Select>
             </Field>
 
-            <Field label="Default Consultation Fee (₹)" hint="Base OPD fee for this department">
+            <Field label="Room Number" hint="OPD / consultation room shown on token slips">
               <Input
-                type="number"
-                min="0"
-                step="1"
-                value={form.default_fee}
-                onChange={(e) => setForm({ ...form, default_fee: e.target.value })}
-                placeholder="e.g. 300"
+                value={form.room_no}
+                onChange={(e) => setForm({ ...form, room_no: e.target.value })}
+                placeholder="e.g. Room No. 01 (Ground Floor)"
+                maxLength={100}
               />
             </Field>
 
